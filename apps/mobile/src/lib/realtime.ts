@@ -33,6 +33,9 @@ export function useBroadcast(topic: string | null, onEvent: BroadcastHandler, on
       if (dead) return;
       await supabase.realtime.setAuth(data.session?.access_token ?? null);
       if (dead) return;
+      // supabase-js devuelve el canal viejo si el topic ya existe: se quita antes de crear el nuevo.
+      for (const old of supabase.getChannels().filter((c) => c.topic === `realtime:${topic}`)) await supabase.removeChannel(old);
+      if (dead) return;
       const ch = supabase.channel(topic, { config: { private: true } });
       channel = ch;
       ch.on('broadcast', { event: '*' }, (m) => handler.current(m.event, (m.payload ?? {}) as Record<string, unknown>)).subscribe((status) => {

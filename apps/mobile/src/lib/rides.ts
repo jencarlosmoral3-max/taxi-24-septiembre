@@ -111,6 +111,10 @@ export async function cancelRide(rideId: string, reason: string): Promise<void> 
   await unwrap(supabase.rpc('cancel_ride', { p_ride_id: rideId, p_reason: reason }));
 }
 
+export async function raiseRideFare(rideId: string, fareCents: number): Promise<void> {
+  await unwrap(supabase.rpc('raise_ride_fare', { p_ride_id: rideId, p_fare_cents: fareCents }));
+}
+
 export async function rateRide(rideId: string, stars: number, comment?: string): Promise<void> {
   await unwrap(supabase.rpc('rate_ride', { p_ride_id: rideId, p_stars: stars, p_comment: comment || undefined }));
 }

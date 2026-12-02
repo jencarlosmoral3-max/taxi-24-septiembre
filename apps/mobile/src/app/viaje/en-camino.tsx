@@ -8,7 +8,7 @@ import { VEHICLE_NOUN } from '@/demo/fare';
 import { distanceM, rideErrorMessage } from '@/lib/rideCore';
 import { goToCancel, RideMap, shareTrip, useHardwareBack, useRideGuard, useTripPoints } from '@/lib/rideUi';
 import { getRideContact } from '@/lib/rides';
-import { useActiveRide, useRideSession, useRidePin, useTripDriver } from '@/lib/useRide';
+import { useActiveRide, useRideSession, useRidePin, useTripDriver, DRIVER_PLACEHOLDER } from '@/lib/useRide';
 import { theme } from '@/theme/theme';
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -18,8 +18,10 @@ export default function EnCamino() {
   const { origin, destination } = useTripPoints();
   const { ride } = useActiveRide();
   const ok = useRideGuard(['assigned', 'driver_arrived']);
-  const driver = useTripDriver(ride?.driverId, ride?.vehicleId).data;
-  const pin = useRidePin(ride?.id, ok).data;
+  const driverQ = useTripDriver(ride?.driverId, ride?.vehicleId);
+  const driver = driverQ.data ?? DRIVER_PLACEHOLDER;
+  const pinQ = useRidePin(ride?.id, ok);
+  const pin = pinQ.data;
   const driverPos = useRideSession((s) => s.driverPos);
   const call = useMutation({
     mutationFn: () => getRideContact(ride!.id),
@@ -32,7 +34,7 @@ export default function EnCamino() {
   });
   useHardwareBack(goToCancel);
 
-  if (!ok || !ride || !driver) return null;
+  if (!ok || !ride) return null;
   const kind = ride.kind;
   const arrived = ride.status === 'driver_arrived';
   const pos = driverPos?.rideId === ride.id ? driverPos : undefined;
@@ -82,6 +84,15 @@ export default function EnCamino() {
           </View>
         )}
 
+        {pinQ.isError && (
+          <View style={styles.pinBox}>
+            <Text variant="body14" accessibilityRole="alert">
+              No pudimos cargar tu PIN de abordaje.
+            </Text>
+            <Button label="Reintentar" variant="secondary" loading={pinQ.isFetching} onPress={() => pinQ.refetch()} />
+          </View>
+        )}
+
         <View style={styles.driver}>
           <View style={styles.flex}>
             <Text variant="body16Medium">{name}</Text>
@@ -92,7 +103,7 @@ export default function EnCamino() {
           <RatingStars value={driver.rating} />
         </View>
 
-        <Button label="Compartir viaje" variant="secondary" onPress={() => shareTrip(driver, destination?.name ?? 'Sin destino')} />
+        <Button label="Compartir viaje" variant="secondary" disabled={!driverQ.data} onPress={() => shareTrip(driver, destination?.name ?? 'Sin destino')} />
         <View style={styles.actions}>
           <Button label="Cancelar" variant="secondary" onPress={goToCancel} style={styles.flex} />
           <Button

@@ -8,16 +8,13 @@ import { KIND_LABEL } from '@/demo/fare';
 import { formatMoney } from '@/lib/money';
 import { rideErrorMessage } from '@/lib/rideCore';
 import { goToCancel, Pulse, RideMap, useHardwareBack, useNow, useRideGuard, useTripPoints } from '@/lib/rideUi';
-import { acceptOffer, cancelRide, createRide } from '@/lib/rides';
+import { acceptOffer, raiseRideFare } from '@/lib/rides';
 import { useActiveRide, useOffers, useRefreshRide } from '@/lib/useRide';
-import { useTripDraft } from '@/store/tripDraft';
 import { theme } from '@/theme/theme';
 
 export default function Esperando() {
   const insets = useSafeAreaInsets();
   const { origin, destination } = useTripPoints();
-  const draftOrigin = useTripDraft((s) => s.origin);
-  const draftDestination = useTripDraft((s) => s.destination);
   const { ride } = useActiveRide();
   const refreshRide = useRefreshRide();
   const ok = useRideGuard(['requested']);
@@ -35,25 +32,13 @@ export default function Esperando() {
       refreshRide();
     },
   });
-  // No existe una RPC para cambiar la tarifa de un pedido abierto: se cancela y se vuelve a pedir con +1 Bs.
+  // Atómico en el servidor: sube la tarifa, vence las ofertas y renueva el pedido sin cancelarlo.
   const raise = useMutation({
-    mutationFn: async () => {
-      const from = ride?.origin ?? draftOrigin;
-      const to = ride?.destination ?? draftDestination;
-      if (!ride || !from || !to) throw new Error('sin coordenadas');
-      await cancelRide(ride.id, 'Subir tarifa');
-      await createRide({
-        kind: ride.kind,
-        origin: { lat: from.lat, lng: from.lng, text: ride.originText ?? origin.name },
-        destination: { lat: to.lat, lng: to.lng, text: ride.destinationText ?? destination?.name ?? '' },
-        fareCents: ride.fareCents + 100,
-        passengers: ride.passengers,
-        comment: ride.comment ?? undefined,
-      });
-    },
+    mutationFn: () => raiseRideFare(ride!.id, ride!.fareCents + 100),
     onError: (e) => Alert.alert('No se pudo subir la tarifa', rideErrorMessage(e)),
     onSettled: () => {
       setRejected([]);
+      offersQ.refetch();
       refreshRide();
     },
   });

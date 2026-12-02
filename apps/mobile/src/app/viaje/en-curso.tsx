@@ -7,7 +7,7 @@ import { Button, Text } from '@/components';
 import { rideErrorMessage, uuidv4 } from '@/lib/rideCore';
 import { RideMap, shareTrip, sosPosition, sosWhatsApp, useHardwareBack, useRideGuard, useTripPoints } from '@/lib/rideUi';
 import { triggerSos } from '@/lib/rides';
-import { useActiveRide, useTripDriver } from '@/lib/useRide';
+import { useActiveRide, useTripDriver, DRIVER_PLACEHOLDER } from '@/lib/useRide';
 import { useLongStop } from '@/lib/useLongStop';
 import { useTrustedContact } from '@/lib/useTrustedContact';
 import { theme } from '@/theme/theme';
@@ -20,7 +20,8 @@ export default function EnCurso() {
   const insets = useSafeAreaInsets();
   const { origin, destination } = useTripPoints();
   const { ride } = useActiveRide();
-  const driver = useTripDriver(ride?.driverId, ride?.vehicleId).data;
+  const driverQ = useTripDriver(ride?.driverId, ride?.vehicleId);
+  const driver = driverQ.data ?? DRIVER_PLACEHOLDER;
   const ok = useRideGuard(['in_progress']);
   // Un solo Modal para toda la secuencia (alerta de parada, confirmacion y enviada).
   const [sos, setSos] = useState<'closed' | 'stop' | 'confirm' | 'sent'>('closed');
@@ -62,7 +63,7 @@ export default function EnCurso() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sos, left]);
 
-  if (!ok || !ride || !driver) return null;
+  if (!ok || !ride) return null;
   const destName = destination?.name ?? 'Tu destino';
   const name = driver.name;
   const car = [driver.brand, driver.model].filter(Boolean).join(' ');
@@ -89,7 +90,7 @@ export default function EnCurso() {
           </Text>
         </View>
         <Button label="SOS" variant="danger" accessibilityLabel="SOS, pedir ayuda" onPress={() => setSos('confirm')} />
-        <Button label="Compartir viaje" variant="secondary" onPress={() => shareTrip(driver, destName)} />
+        <Button label="Compartir viaje" variant="secondary" disabled={!driverQ.data} onPress={() => shareTrip(driver, destName)} />
       </View>
 
       <Modal visible={sos !== 'closed'} transparent animationType="fade" onRequestClose={() => {

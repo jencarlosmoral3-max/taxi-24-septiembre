@@ -4,8 +4,9 @@
 // Mensajes de las excepciones de las RPC (supabase/migrations/*). Clave = texto del `raise exception`.
 const MESSAGES: Record<string, string> = {
   fare_below_minimum: 'La tarifa es menor al mínimo del sindicato. Súbela e inténtalo de nuevo.',
+  invalid_fare: 'La nueva tarifa debe ser mayor a la actual y no pasar del doble.',
   fare_too_high: 'La tarifa es demasiado alta.',
-  rate_limited: 'Hiciste muchos pedidos seguidos. Espera unos minutos e inténtalo de nuevo.',
+  rate_limited: 'Hiciste muchos pedidos o subidas de tarifa seguidos. Espera unos minutos e inténtalo de nuevo.',
   phone_required: 'Registra tu celular de contacto para pedir un viaje.',
   not_allowed: 'No tienes permiso para esta acción. Si usas una cuenta de prueba, inicia sesión con Google.',
   'not allowed': 'No tienes permiso para esta acción.',

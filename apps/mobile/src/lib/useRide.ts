@@ -2,9 +2,11 @@
 // Los eventos solo avisan "algo cambio": la verdad se relee de la base (un evento perdido no deja el estado viejo).
 import type { Enums } from '@vyro/db-types';
 import { focusManager, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
-import { AppState } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Alert, AppState } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
 
 import type { Place } from '@/store/tripDraft';
 
@@ -45,12 +47,18 @@ type Session = {
   driverPos: (LatLng & { rideId: string }) | null; // ultima posicion del conductor (evento `pos` de trip:{id})
   setDriverPos: (p: LatLng & { rideId: string }) => void;
 };
-export const useRideSession = create<Session>((set) => ({
-  dismissed: [],
-  dismiss: (id) => set((s) => ({ dismissed: [...s.dismissed, id] })),
-  driverPos: null,
-  setDriverPos: (driverPos) => set({ driverPos }),
-}));
+// `dismissed` se persiste: al reabrir la app un viaje ya calificado u omitido no vuelve a la pantalla de "fin".
+export const useRideSession = create<Session>()(
+  persist(
+    (set) => ({
+      dismissed: [],
+      dismiss: (id) => set((s) => ({ dismissed: [...s.dismissed, id].slice(-20) })),
+      driverPos: null,
+      setDriverPos: (driverPos) => set({ driverPos }),
+    }),
+    { name: 'ride-session', storage: createJSONStorage(() => AsyncStorage), partialize: (s) => ({ dismissed: s.dismissed }) },
+  ),
+);
 
 const isCurrent = (r: ActiveRide, dismissed: string[], now = Date.now()) =>
   r.status === 'requested'
@@ -94,7 +102,8 @@ export function useActiveRide() {
     },
   });
   const ride = q.data && isCurrent(q.data, dismissed) ? q.data : null;
-  return { ride, status: (ride?.status ?? 'idle') as RideStatus, loading: q.isPending && !!uid, error: q.error };
+  // rawStatus: estado del ultimo viaje aunque ya no sea "actual" (para avisar cancelaciones/vencimientos).
+  return { ride, status: (ride?.status ?? 'idle') as RideStatus, rawStatus: q.data?.status ?? null, rawId: q.data?.id ?? null, loading: q.isPending && !!uid, error: q.error };
 }
 
 // Relee el viaje y espera: las pantallas navegan por el estado, asi que hay que esperar el dato nuevo.
@@ -121,6 +130,9 @@ export function useRidePin(rideId: string | undefined, enabled: boolean) {
 
 export type TripDriver = { name: string; rating: number; unionNumber: string; plate: string; brand: string; model: string; color: string; kind: VehicleKind };
 
+// Mientras los datos del conductor no cargan (o fallaron) las pantallas muestran esto y siguen operativas (SOS incluido).
+export const DRIVER_PLACEHOLDER: TripDriver = { name: 'Cargando conductor…', rating: 0, unionNumber: '—', plate: '—', brand: '', model: '', color: '', kind: 'taxi' };
+
 // Datos del conductor y su vehiculo por RLS (el pasajero ve a su contraparte). Falta de algun dato = vacio, no error.
 export function useTripDriver(driverId: string | null | undefined, vehicleId: string | null | undefined) {
   return useQuery({
@@ -131,8 +143,10 @@ export function useTripDriver(driverId: string | null | undefined, vehicleId: st
       const [p, d, v] = await Promise.all([
         supabase.from('profiles').select('full_name,rating_avg').eq('id', driverId!).maybeSingle(),
         supabase.from('drivers').select('union_member_number').eq('profile_id', driverId!).maybeSingle(),
-        vehicleId ? supabase.from('vehicles').select('brand,model,color,plate,kind').eq('id', vehicleId).maybeSingle() : Promise.resolve({ data: null }),
+        vehicleId ? supabase.from('vehicles').select('brand,model,color,plate,kind').eq('id', vehicleId).maybeSingle() : Promise.resolve({ data: null, error: null }),
       ]);
+      const failed = p.error ?? d.error ?? v.error;
+      if (failed) throw new RideError(failed); // un fallo no se cachea como "sin datos": se reintenta
       return {
         name: p.data?.full_name || 'Conductor',
         rating: p.data?.rating_avg ?? 0,
@@ -151,11 +165,21 @@ export function useTripDriver(driverId: string | null | undefined, vehicleId: st
 export function RideSync(): null {
   const uid = useSession()?.user.id;
   const qc = useQueryClient();
-  const { ride } = useActiveRide();
+  const { ride, rawStatus, rawId } = useActiveRide();
   const refresh = () => {
     qc.invalidateQueries({ queryKey: rideKey(uid) });
     qc.invalidateQueries({ queryKey: ['offers'] });
   };
+
+  // Aviso al pasajero cuando su viaje abierto termina sin el: el guarda de ruta lo lleva a inicio.
+  const prev = useRef<{ id: string | null; status: RideStatus | null }>({ id: null, status: null });
+  useEffect(() => {
+    const p = prev.current;
+    if (p.id === rawId && p.status && OPEN.includes(p.status) && (rawStatus === 'cancelled_driver' || rawStatus === 'expired')) {
+      Alert.alert(rawStatus === 'cancelled_driver' ? 'El conductor canceló el viaje.' : 'Nadie aceptó tu pedido a tiempo.');
+    }
+    prev.current = { id: rawId, status: rawStatus };
+  }, [rawId, rawStatus]);
 
   // El respaldo por intervalo solo corre con la app en primer plano.
   useEffect(() => {

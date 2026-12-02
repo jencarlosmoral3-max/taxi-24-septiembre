@@ -8,7 +8,7 @@ import { formatMoney } from '@/lib/money';
 import { rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
 import { useHardwareBack, useRideGuard } from '@/lib/rideUi';
 import { rateRide } from '@/lib/rides';
-import { useActiveRide, useRideSession, useTripDriver } from '@/lib/useRide';
+import { useActiveRide, useRideSession, useTripDriver, DRIVER_PLACEHOLDER } from '@/lib/useRide';
 import { useTripDraft } from '@/store/tripDraft';
 import { theme } from '@/theme/theme';
 
@@ -17,7 +17,8 @@ const noop = () => {};
 export default function Fin() {
   const insets = useSafeAreaInsets();
   const { ride } = useActiveRide();
-  const driver = useTripDriver(ride?.driverId, ride?.vehicleId).data;
+  const driverQ = useTripDriver(ride?.driverId, ride?.vehicleId);
+  const driver = driverQ.data ?? DRIVER_PLACEHOLDER;
   const setDestination = useTripDraft((s) => s.setDestination);
   const ok = useRideGuard(['completed']);
   const [stars, setStars] = useState(0);
@@ -36,7 +37,7 @@ export default function Fin() {
     onError: (e) => rideErrorCode(e) === 'already_rated' && done(), // ya calificado antes: nada que reintentar
   });
 
-  if (!ok || !ride || !driver) return null;
+  if (!ok || !ride) return null;
   const finalFareCents = ride.finalFareCents;
 
   return (
