@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomSheet, Button, Chip, MoneyField, Text } from '@/components';
 import { Countdown, useCountdown } from '@/components/driver/Countdown';
 import { FareZone, KIND_LABEL, OFFER_TTL_MS, pickupSurchargeCents, ZONE_LABEL } from '@/demo/data';
-import { RideMap } from '@/demo/passengerExtras';
+import { RideMap } from '@/lib/rideUi';
 import { DEMO_ROUTE } from '@/demo/route';
 import { useDemoDriver } from '@/demo/useDemoDriver';
 import { useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
