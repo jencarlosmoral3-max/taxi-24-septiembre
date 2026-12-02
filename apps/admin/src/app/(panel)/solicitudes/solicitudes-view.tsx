@@ -2,7 +2,8 @@
 
 import { useRef, useState } from "react";
 import { usePanel, type Resolucion } from "@/components/panel-context";
-import { DOC_KINDS, solicitudes as inicial } from "@/mock/data";
+import { Vigencia } from "@/components/vigencia";
+import { DOC_KINDS, PROPIEDAD_LABEL, TIPO_LABEL, solicitudes as inicial, vencido } from "@/mock/data";
 
 export function SolicitudesView() {
   const { resueltas, resolver: resolverCtx } = usePanel();
@@ -14,6 +15,7 @@ export function SolicitudesView() {
   const [errorMotivo, setErrorMotivo] = useState(false);
 
   const sel = inicial.find((s) => s.id === selId) ?? null;
+  const bloqueado = !!sel && (vencido(sel.vehiculo.soatVence) || vencido(sel.vehiculo.inspeccionVence));
   const res = sel ? resueltas[sel.id] : undefined;
 
   function elegir(id: string) {
@@ -71,8 +73,11 @@ export function SolicitudesView() {
                       )}
                     </span>
                     <span className="mt-1 block text-sm text-text-muted">
-                      Interno {s.nroInterno} · {s.vehiculo.marca} {s.vehiculo.modelo}
+                      Interno {s.nroInterno} · {TIPO_LABEL[s.vehiculo.tipo]} {s.vehiculo.marca} {s.vehiculo.modelo}
                     </span>
+                    {(vencido(s.vehiculo.soatVence) || vencido(s.vehiculo.inspeccionVence)) && (
+                      <span className="chip mt-2 border border-danger bg-danger-strong text-white">Documentos vencidos</span>
+                    )}
                     <span className="mt-1 block text-xs text-text-muted">Enviada {s.enviada}</span>
                   </button>
                 </li>
@@ -107,13 +112,29 @@ export function SolicitudesView() {
               <section aria-labelledby="h-veh">
               <h3 id="h-veh" className="mb-3 text-base font-semibold">Vehículo</h3>
               <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-sm">
+                <dt className="text-text-muted">Tipo</dt><dd>{TIPO_LABEL[sel.vehiculo.tipo]}</dd>
+                <dt className="text-text-muted">Condición</dt>
+                <dd>
+                  {PROPIEDAD_LABEL[sel.vehiculo.propiedad]}
+                  {sel.vehiculo.propiedad === "chofer" && sel.vehiculo.dueno && <span className="block text-text-muted">Dueño: {sel.vehiculo.dueno}</span>}
+                </dd>
                 <dt className="text-text-muted">Marca y modelo</dt><dd>{sel.vehiculo.marca} {sel.vehiculo.modelo}</dd>
                 <dt className="text-text-muted">Año</dt><dd>{sel.vehiculo.anio}</dd>
                 <dt className="text-text-muted">Color</dt><dd>{sel.vehiculo.color}</dd>
                 <dt className="text-text-muted">Placa</dt><dd className="font-semibold">{sel.vehiculo.placa}</dd>
+                <dt className="text-text-muted">SOAT vence</dt><dd><Vigencia fecha={sel.vehiculo.soatVence} /></dd>
+                <dt className="text-text-muted">Inspección vence</dt><dd><Vigencia fecha={sel.vehiculo.inspeccionVence} /></dd>
               </dl>
               </section>
             </div>
+
+            {(vencido(sel.vehiculo.soatVence) || vencido(sel.vehiculo.inspeccionVence)) && (
+              <p role="alert" className="msg-error rounded-input border border-danger p-4 text-sm">
+                <strong>Atención:</strong>{" "}
+                {[vencido(sel.vehiculo.soatVence) && "el SOAT está vencido", vencido(sel.vehiculo.inspeccionVence) && "la inspección vehicular está vencida"].filter(Boolean).join(" y ")}.
+                Revisa antes de aprobar.
+              </p>
+            )}
 
             <div>
               <h3 className="mb-3 text-base font-semibold">Documentos</h3>
@@ -137,12 +158,17 @@ export function SolicitudesView() {
 
             {!res && !rechazando && (
               <div className="flex flex-wrap gap-3 border-t border-border pt-5">
-                <button type="button" className="btn-primary" onClick={() => resolver({ tipo: "aprobada" })}>
+                <button type="button" className="btn-primary" disabled={bloqueado} aria-describedby={bloqueado ? "aprobar-bloqueo" : undefined} onClick={() => resolver({ tipo: "aprobada" })}>
                   Aprobar
                 </button>
                 <button type="button" className="btn-danger" onClick={() => setRechazando(true)}>
                   Rechazar
                 </button>
+                {bloqueado && (
+                  <p id="aprobar-bloqueo" className="basis-full text-sm msg-error">
+                    No se puede aprobar con SOAT o inspección vencidos: pide la renovación.
+                  </p>
+                )}
               </div>
             )}
 

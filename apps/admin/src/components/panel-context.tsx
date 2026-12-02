@@ -28,6 +28,7 @@ export function PanelProvider({ children }: { children: ReactNode }) {
         {
           id: `c-${s.id}`, nombre: s.nombre, nroInterno: s.nroInterno, telefono: s.telefono,
           vehiculo: `${v.marca} ${v.modelo} ${v.anio} · ${v.color}`, placa: v.placa,
+          tipo: v.tipo, propiedad: v.propiedad, dueno: v.dueno, soatVence: v.soatVence, inspeccionVence: v.inspeccionVence,
           estado: "aprobado", viajes: 0, calificacion: 0,
         },
       ]);
