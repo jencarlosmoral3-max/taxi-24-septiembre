@@ -1,6 +1,6 @@
 # Plan · Requisitos de la reunión con el Sindicato 24 (motos, tarifas, seguridad) + fase 2
 
-Estado: aprobado por el CTO en sesión (2026-12-01). Hito activo: A1.
+Estado: aprobado por el CTO en sesión (2026-12-01). A2, A3 mergeados (#32–#35); A1 en PR #36; A4 en curso.
 
 
 ## Contexto

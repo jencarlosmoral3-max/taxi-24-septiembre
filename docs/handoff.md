@@ -3,7 +3,10 @@
 Documento vivo. Se actualiza al cerrar cada iteración o PR.
 
 ## Reanudación
-- **Hito activo (2026-12-01):** requisitos de la reunión con el sindicato (motos, tarifa por tipo × zona, recogida, SOAT/RUAT/inspección, propietario/chofer, PIN, compartir viaje, contacto de confianza, parada larga) + fase 2. Plan aprobado: [`docs/plan-reunion-sindicato.md`](plan-reunion-sindicato.md). Estado: A1 (migración) en rama `feat/service-kinds-fares-safety`.
+- **Hito activo (2026-12-01):** requisitos de la reunión con el sindicato (motos, tarifa por tipo × zona, recogida, SOAT/RUAT/inspección, propietario/chofer, PIN, compartir viaje, contacto de confianza, parada larga) + fase 2. Plan aprobado: [`docs/plan-reunion-sindicato.md`](plan-reunion-sindicato.md); decisiones en [`decisiones.md`](decisiones.md) (2026-12-01). La fase B de ese plan **es** [`plan-fase2.md`](plan-fase2.md), aprobada por el CTO el 2026-12-01 con los agregados del plan de la reunión. Estado:
+  - Mergeado: A2 base demo (#32), admin con motos/tarifas/vigencias (#33), conductor (#34), pasajero (#35).
+  - A1 (migración `service_kinds_fares_safety`, 542 pgTAP) en PR #36 tras /security-review (sin hallazgos) y review Opus (SHIP WITH FIXES, aplicados). **No aplicada al remoto**: requiere OK del CTO (el remoto tiene 0 conductores y 0 viajes, consultado 2026-12-01).
+  - A4: APK demo con motos en construcción desde `main`.
 - **Hito anterior:** M2 Backend núcleo (casi completo) + M3 App pasajero (arrancado con P-01).
 - **Plan:** [`docs/plan-planificacion-mvp.md`](plan-planificacion-mvp.md) (aprobado por el CTO 2026-11-25). Backlog vivo: [`docs/backlog.md`](backlog.md) (las "Nota" de cada issue son contrato).
 - **Siguiente paso concreto:**
@@ -46,7 +49,6 @@ Ver [`docs/decisiones.md`](decisiones.md). Últimas: sin Figma (diseño en códi
 - `geo` Geoapify: Codex no verificado (sin cuota hasta 2026-12-03). Hora exacta del reinicio diario de la cuota de Geoapify no verificada (el tope global deja margen 2700/3000).
 - P-03: "Ahora no" persistente al volver de segundo plano y error de tiles sin red (el dev client sin red no carga el bundle). Tras el estilo empaquetado (último commit) el flujo de ubicación no se pudo re-probar: el emulador quedó sin entregar ubicación tras un crash de GL (también con el código anterior, que antes funcionaba). Probar en el J7.
 - Mapa: contraste al sol directo y delta de tamaño del APK release sin medir. El estilo empaquetado es una copia parcheada de OpenFreeMap `dark` (2026-11-26); si OpenFreeMap cambia el esquema de tiles, regenerarlo.
-- `BottomSheet.tsx` tiene el mismo `KeyboardAvoidingView` con `behavior` undefined en Android que tenía `/phone` (corregido en PR del fix de teclado, 2026-11-26). Corregir igual cuando una hoja con input (contraoferta, tarifa) entre en una pantalla real. Codex `verify-fix` de ese fix: no verificado (sin cuota hasta 2026-12-03).
 - Unión real a canales Realtime por websocket, push, carga (B-17).
 - GPS en teléfonos con ahorro de batería de fabricante (solo emulador).
 - Branch protection: no disponible en plan Free con repo privado (403).
