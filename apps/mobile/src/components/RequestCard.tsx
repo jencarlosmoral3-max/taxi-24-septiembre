@@ -63,10 +63,12 @@ export function RequestCard(p: Props) {
 
   const expired = left <= 0;
   const surcharge = p.pickupSurchargeCents ?? 0;
-  const extraCents = pick === 'pickup' ? surcharge : (pick ?? 0) * 100;
+  const effectivePick = pick === 'pickup' && surcharge <= 0 ? null : pick; // chip oculto: descarta la seleccion
+  const extraCents = effectivePick === 'pickup' ? surcharge : (effectivePick ?? 0) * 100;
   const totalCents = p.offeredCents + extraCents;
-  const kmText = (p.pickupDistanceM !== undefined ? p.pickupDistanceM / 1000 : p.distanceKm).toFixed(1).replace('.', ',');
-  const distanceText = p.pickupDistanceM !== undefined ? `A ${kmText} km de ti` : `${kmText} km`;
+  const fmtKm = (km: number) => km.toFixed(1).replace('.', ',');
+  const tripText = `${fmtKm(p.distanceKm)} km`;
+  const distanceText = p.pickupDistanceM !== undefined ? `A ${fmtKm(p.pickupDistanceM / 1000)} km de ti · viaje ${tripText}` : tripText;
   const tag = [p.kind === 'moto' ? 'Moto' : p.kind === 'taxi' ? 'Taxi' : null, p.zoneLabel].filter(Boolean).join(' · ');
 
   return (
@@ -126,9 +128,9 @@ export function RequestCard(p: Props) {
         )}
       </View>
       <Button
-        label={pick === null ? `Aceptar ${formatMoney(p.offeredCents)}` : `Ofertar ${formatMoney(totalCents)}`}
+        label={effectivePick === null ? `Aceptar ${formatMoney(p.offeredCents)}` : `Ofertar ${formatMoney(totalCents)}`}
         disabled={expired}
-        onPress={() => (pick === null ? p.onAccept() : p.onCounter(totalCents))}
+        onPress={() => (effectivePick === null ? p.onAccept() : p.onCounter(totalCents))}
       />
       <Button label="Ignorar" variant="secondary" onPress={p.onIgnore} />
     </View>
