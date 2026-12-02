@@ -1,13 +1,13 @@
 import { Camera, type CameraRef, Marker, type LngLat } from '@maplibre/maplibre-react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Link, Redirect, router, useFocusEffect } from 'expo-router';
+import { Link, Redirect, router, useFocusEffect, useIsFocused } from 'expo-router';
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text, VyroMap } from '@/components';
-import { geoReverse } from '@/lib/geo';
+import { geoReverseTimed } from '@/lib/geo';
 import { distanceM } from '@/lib/rideCore';
 import { routeFor } from '@/lib/rideUi';
 import { useActiveRide } from '@/lib/useRide';
@@ -17,7 +17,6 @@ import { useAppMode } from '@/store/appMode';
 import { theme } from '@/theme/theme';
 
 const SANTA_CRUZ: LngLat = [-63.1821, -17.7833];
-const REVERSE_TIMEOUT_MS = 4000;
 
 type Perm = 'loading' | 'ask' | 'granted' | 'denied';
 
@@ -37,6 +36,7 @@ function PassengerHome() {
       if (to) router.push(to);
     }, [status]),
   );
+  const focused = useIsFocused(); // el home sigue montado bajo tarifa/viaje: sin GPS ni geocodificacion fuera de foco
   const camera = useRef<CameraRef>(null);
   const centered = useRef(false);
   const moved = useRef(false); // el usuario ya movio el mapa: los fixes siguientes no mueven camara ni punto
@@ -73,25 +73,29 @@ function PassengerHome() {
     return () => sub.remove();
   }, [check]);
 
+  // Al volver al inicio sin origen en el borrador (viaje terminado o cancelado) se parte de cero con el fix actual.
   useEffect(() => {
-    if (perm !== 'granted' || servicesOff) return;
+    if (focused && !useTripDraft.getState().origin) {
+      moved.current = false;
+      centered.current = false;
+    }
+  }, [focused]);
+
+  useEffect(() => {
+    if (perm !== 'granted' || servicesOff || !focused) return;
     let sub: Location.LocationSubscription | undefined;
     let gone = false;
     const onFix = (coords: { longitude: number; latitude: number }) => {
       const c: LngLat = [coords.longitude, coords.latitude];
       setFix(c);
-      const p = pickupRef.current;
-      if (moved.current || (p && near(c, { lat: p[1], lng: p[0] }))) return; // a mano o jitter <25 m: no saltar
+      // Solo el primer fix fija el punto y centra (cuota de geocodificacion); luego manda "Centrar" o el pin.
+      if (moved.current || centered.current) return;
+      centered.current = true;
       setPickup(c);
-      if (!centered.current) {
-        centered.current = true;
-        camera.current?.jumpTo({ center: c, zoom: 16 });
-      } else {
-        camera.current?.easeTo({ center: c, duration: 400 });
-      }
+      camera.current?.jumpTo({ center: c, zoom: 16 });
     };
-    // Centro instantaneo con la ultima posicion conocida; el watch afina despues.
-    Location.getLastKnownPositionAsync().then((l) => !gone && l && !centered.current && onFix(l.coords), () => {});
+    // Centro instantaneo con la ultima posicion conocida (<2 min, <100 m); el watch afina el dato del punto azul.
+    Location.getLastKnownPositionAsync({ maxAge: 120_000, requiredAccuracy: 100 }).then((l) => !gone && l && onFix(l.coords), () => {});
     Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, distanceInterval: 10 }, ({ coords }) => onFix(coords)).then(
       (s) => (gone ? s.remove() : (sub = s)),
       () => setServicesOff(true),
@@ -100,13 +104,13 @@ function PassengerHome() {
       gone = true;
       sub?.remove();
     };
-  }, [perm, servicesOff]);
+  }, [perm, servicesOff, focused]);
 
-  // Direccion del punto de recogida: con debounce al detenerse el mapa; sin respuesta en 4 s queda "Punto en el mapa".
+  // Direccion del punto de recogida: debounce de 800 ms (cuota del servicio geo); sin respuesta en 4 s queda "Punto en el mapa".
   const hasOrigin = !!origin;
   const resolving = !!pickup && !hasOrigin;
   useEffect(() => {
-    if (!pickup) return;
+    if (!pickup || !focused) return;
     const [lng, lat] = pickup;
     pickupRef.current = pickup;
     const cur = useTripDraft.getState().origin;
@@ -117,7 +121,7 @@ function PassengerHome() {
       let name = 'Punto en el mapa';
       let address = '';
       try {
-        const r = await Promise.race([geoReverse(lat, lng), new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), REVERSE_TIMEOUT_MS))]);
+        const r = await geoReverseTimed(lat, lng);
         name = r.name || r.address || name;
         address = r.address;
       } catch {
@@ -125,20 +129,20 @@ function PassengerHome() {
       }
       if (!live) return;
       setOrigin({ name, address, lat, lng });
-    }, 500);
+    }, 800);
     return () => {
       live = false;
       clearTimeout(t);
     };
-  }, [pickup?.[0], pickup?.[1], hasOrigin, setOrigin]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pickup?.[0], pickup?.[1], hasOrigin, focused, setOrigin]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Tras confirmar el punto sin GPS, con destino ya elegido se sigue a tarifa cuando la direccion queda lista.
   useEffect(() => {
-    if (goAfterConfirm.current && origin && destination) {
+    if (focused && goAfterConfirm.current && origin && destination) {
       goAfterConfirm.current = false;
       router.push('/viaje/tarifa');
     }
-  }, [origin, destination]);
+  }, [focused, origin, destination]);
 
   const centerOnFix = () => {
     if (!fix) return;
@@ -179,13 +183,13 @@ function PassengerHome() {
         style={styles.map}
         onDidFinishLoadingMap={() => setMapError(false)}
         onDidFailLoadingMap={() => setMapError(true)}
+        onRegionWillChange={(e) => {
+          if (e.nativeEvent.userInteraction) moved.current = true; // desde el inicio del gesto: un fix no arrebata el mapa
+        }}
         onRegionDidChange={(e) => {
           const c = e.nativeEvent.center as LngLat;
           lastCenter.current = c;
-          if (e.nativeEvent.userInteraction) {
-            moved.current = true;
-            setPickup(c);
-          }
+          if (e.nativeEvent.userInteraction) setPickup(c);
         }}
       >
         <Camera ref={camera} initialViewState={{ center: fix ?? SANTA_CRUZ, zoom: fix ? 16 : 14 }} />
@@ -202,6 +206,48 @@ function PassengerHome() {
         <Button label="Perfil" variant="secondary" onPress={() => router.push('/perfil')} />
       </View>
 
+      <View style={[styles.top, { top: insets.top + theme.spacing.xs * 2 + theme.size.ctaHeight }]} pointerEvents="box-none">
+    {mapError ? (
+      <Card
+        title="No pudimos cargar el mapa"
+        body="Revisa tu conexión e inténtalo de nuevo."
+      >
+        <Button label="Reintentar" onPress={() => { setMapError(false); setMapKey((k) => k + 1); }} />
+      </Card>
+    ) : perm === 'granted' && servicesOff ? (
+      <Card
+        title="Activa la ubicación"
+        body="Actívala o mueve el mapa para fijar tu punto."
+      >
+        <Button
+          label="Activar ubicación"
+          onPress={() => Location.enableNetworkProviderAsync().then(check, () => {})}
+        />
+      </Card>
+    ) : searching ? (
+      <View style={[styles.banner, styles.searching]} accessibilityLiveRegion="polite">
+        <ActivityIndicator color={theme.colors.primary} />
+        <Text variant="body16Medium">Buscando tu ubicación…</Text>
+      </View>
+    ) : perm === 'granted' && noFix ? (
+      <Card
+        title="No encontramos tu ubicación"
+        body="Mueve el mapa para fijar el punto de recogida."
+      />
+    ) : pinMode ? (
+      <Card
+        title="Fija tu punto en el mapa"
+        body="Mueve el mapa hasta donde quieres que te recojan."
+      >
+        {canAskAgain ? (
+          <Button label="Permitir ubicación" onPress={request} />
+        ) : (
+          <Button label="Abrir ajustes" onPress={() => Linking.openSettings()} />
+        )}
+      </Card>
+    ) : null}
+      </View>
+
       <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, theme.spacing.md) + theme.spacing.md }]}>
         {fix && !mapError && (
           <Pressable accessibilityRole="button" accessibilityLabel="Centrar en mi ubicación" onPress={centerOnFix} style={styles.locate}>
@@ -215,45 +261,6 @@ function PassengerHome() {
             </Text>
           </Link>
         )}
-        {mapError ? (
-          <Card
-            title="No pudimos cargar el mapa"
-            body="Revisa tu conexión a internet e inténtalo de nuevo."
-          >
-            <Button label="Reintentar" onPress={() => { setMapError(false); setMapKey((k) => k + 1); }} />
-          </Card>
-        ) : perm === 'granted' && servicesOff ? (
-          <Card
-            title="Activa la ubicación"
-            body="Tu teléfono tiene la ubicación apagada. Actívala o mueve el mapa para fijar tu punto."
-          >
-            <Button
-              label="Activar ubicación"
-              onPress={() => Location.enableNetworkProviderAsync().then(check, () => {})}
-            />
-          </Card>
-        ) : searching ? (
-          <View style={[styles.card, styles.searching]} accessibilityLiveRegion="polite">
-            <ActivityIndicator color={theme.colors.primary} />
-            <Text variant="body16Medium">Buscando tu ubicación…</Text>
-          </View>
-        ) : perm === 'granted' && noFix ? (
-          <Card
-            title="No encontramos tu ubicación"
-            body="Mueve el mapa para fijar el punto de recogida."
-          />
-        ) : pinMode ? (
-          <Card
-            title="Fija tu punto en el mapa"
-            body="Sin ubicación, mueve el mapa hasta que el punto quede donde quieres que te recojan."
-          >
-            {canAskAgain ? (
-              <Button label="Permitir ubicación" onPress={request} />
-            ) : (
-              <Button label="Abrir ajustes" onPress={() => Linking.openSettings()} />
-            )}
-          </Card>
-        ) : null}
         {!mapError && (pickup || needsConfirm) && (
           <View style={styles.pickup} accessible accessibilityLabel={origin ? `Recogida: ${origin.name}` : needsConfirm ? 'Recogida sin confirmar' : 'Buscando dirección de recogida'}>
             <MaterialCommunityIcons name="circle-slice-8" size={theme.size.icon} color={theme.colors.primary} />
@@ -339,9 +346,9 @@ function LocationPrePrompt({ onAllow, onSkip }: { onAllow: () => void; onSkip: (
 
 function Card({ title, body, children }: { title: string; body: string; children?: React.ReactNode }) {
   return (
-    <View style={styles.card}>
-      <Text variant="title18">{title}</Text>
-      <Text muted>{body}</Text>
+    <View style={styles.banner}>
+      <Text variant="body16Medium">{title}</Text>
+      <Text variant="body14" muted>{body}</Text>
       {children}
     </View>
   );
@@ -416,9 +423,10 @@ const styles = StyleSheet.create({
   preActions: { gap: theme.spacing.sm },
   preIcon: { width: PRE_ICON, height: PRE_ICON, borderRadius: theme.radii.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.surface2, alignSelf: 'center' },
   reason: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, minHeight: theme.size.touchMin },
-  card: {
-    gap: theme.spacing.sm,
-    padding: theme.spacing.lg,
+  top: { position: 'absolute', left: theme.size.screenPadding, right: theme.size.screenPadding },
+  banner: {
+    gap: theme.spacing.xs,
+    padding: theme.spacing.md,
     borderRadius: theme.radii.card,
     backgroundColor: theme.colors.surface,
     borderWidth: 1,

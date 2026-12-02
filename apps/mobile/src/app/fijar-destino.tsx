@@ -5,12 +5,11 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text, VyroMap } from '@/components';
-import { geoReverse, SERVICE_BBOX } from '@/lib/geo';
+import { geoReverseTimed, SERVICE_BBOX } from '@/lib/geo';
 import { useTripDraft, type SavedKind, SAVED_LABEL } from '@/store/tripDraft';
 import { theme } from '@/theme/theme';
 
 const SANTA_CRUZ: LngLat = [-63.1821, -17.7833];
-const REVERSE_TIMEOUT_MS = 4000;
 
 export default function FijarDestino() {
   const insets = useSafeAreaInsets();
@@ -29,17 +28,18 @@ export default function FijarDestino() {
   const key = `${point[0]},${point[1]}`;
   const resolving = resolved?.key !== key && slowKey !== key;
 
-  // Direccion del punto al detenerse el mapa (se muestra en el chip y se reutiliza al confirmar).
+  // Direccion del punto al detenerse el mapa (debounce de 800 ms por la cuota del servicio geo); se muestra en el chip y se reutiliza al confirmar.
   useEffect(() => {
     let live = true;
-    const slowT = setTimeout(() => live && setSlowKey(key), REVERSE_TIMEOUT_MS);
-    geoReverse(point[1], point[0]).then(
-      (r) => live && setResolved({ key, name: r.name, address: r.address }),
-      () => live && setSlowKey(key),
-    );
+    const t = setTimeout(() => {
+      geoReverseTimed(point[1], point[0]).then(
+        (r) => live && setResolved({ key, name: r.name, address: r.address }),
+        () => live && setSlowKey(key), // timeout o error: se permite confirmar con coordenadas
+      );
+    }, 800);
     return () => {
       live = false;
-      clearTimeout(slowT);
+      clearTimeout(t);
     };
   }, [point, key]);
 

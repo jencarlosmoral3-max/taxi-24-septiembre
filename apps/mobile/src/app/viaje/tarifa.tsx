@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Chip, MoneyField, Text, TextField } from '@/components';
 import { KIND_LABEL, MAX_PASSENGERS, ZONE_LABEL } from '@/lib/labels';
 import { useRoute } from '@/lib/geo';
-import { formatMoney } from '@/lib/money';
+import { formatKm, formatMoney } from '@/lib/money';
 import { distanceM, rideErrorMessage } from '@/lib/rideCore';
 import { useRideGuard } from '@/lib/rideUi';
 import { createRide, quoteFare, type VehicleKind } from '@/lib/rides';
@@ -20,8 +20,6 @@ const KINDS: { kind: VehicleKind; icon: 'car' | 'motorbike' }[] = [
   { kind: 'taxi', icon: 'car' },
   { kind: 'moto', icon: 'motorbike' },
 ];
-
-const fmtKm = (m: number) => `${(m / 1000).toFixed(1).replace('.', ',')} km`;
 
 export default function Tarifa() {
   const insets = useSafeAreaInsets();
@@ -113,16 +111,18 @@ export default function Tarifa() {
         </View>
 
         {!!distM && (
-          <Text variant="body14" muted accessibilityLabel={`Distancia aproximada ${fmtKm(distM)}, duración ${Math.max(1, Math.round(durS / 60))} minutos`}>
-            {fmtKm(distM)} · {Math.max(1, Math.round(durS / 60))} min
+          <Text variant="body14" muted accessibilityLabel={`Distancia aproximada ${formatKm(distM)}, duración ${Math.max(1, Math.round(durS / 60))} minutos`}>
+            {formatKm(distM)} · {Math.max(1, Math.round(durS / 60))} min
           </Text>
         )}
-        {quote.isError || (waiting && slow) ? (
+        {quote.isError || (waiting && slow && !!origin) ? (
           <View style={styles.card}>
             <Text accessibilityRole="alert" color={theme.colors.danger}>
               {quote.isError ? rideErrorMessage(quote.error) : 'La cotización tarda demasiado. Revisa tu conexión.'}
             </Text>
-            <Button label="Reintentar" variant="secondary" onPress={() => { setTries((n) => n + 1); route.refetch(); quote.refetch(); }} />
+            <Button label="Reintentar" variant="secondary" onPress={() => { setTries((n) => n + 1); if (route.isError || route.isLoading) route.refetch();
+              else quote.refetch();
+            }} />
           </View>
         ) : !q ? (
           <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Calculando tarifa sugerida" />

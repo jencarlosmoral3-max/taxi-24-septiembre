@@ -8,6 +8,9 @@ export function formatMoney(cents: number): string {
   return `${cents < 0 ? '-' : ''}Bs ${bs}${c ? `,${String(c).padStart(2, '0')}` : ''}`;
 }
 
+// Metros -> "6,2 km" (coma decimal).
+export const formatKm = (m: number): string => `${(m / 1000).toFixed(1).replace('.', ',')} km`;
+
 // Movil boliviano pegado/tipeado -> hasta 8 digitos (sin +591 ni 0 inicial).
 export function parsePhoneDigits(input: string): string {
   let d = input.replace(/\D/g, '');

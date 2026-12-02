@@ -23,6 +23,15 @@ export async function geoReverse(lat: number, lng: number): Promise<{ name: stri
   return data as { name: string; address: string };
 }
 
+export const REVERSE_TIMEOUT_MS = 4000;
+// geoReverse con tope de espera (rechaza con 'timeout'); limpia su timer al resolver.
+export function geoReverseTimed(lat: number, lng: number): ReturnType<typeof geoReverse> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout')), REVERSE_TIMEOUT_MS);
+    geoReverse(lat, lng).then(resolve, reject).finally(() => clearTimeout(t));
+  });
+}
+
 export const httpStatus = (e: unknown) => (e instanceof FunctionsHttpError ? (e.context as Response).status : undefined);
 
 type LatLng = { lat: number; lng: number };
