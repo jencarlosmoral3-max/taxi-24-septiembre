@@ -1,21 +1,24 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { Button, OnlineToggle, Text } from '@/components';
+import { CancelNotice } from '@/components/driver/CancelNotice';
+import { LocationBannerInline } from '@/components/driver/LocationBanner';
 import { MapScreen } from '@/components/driver/MapScreen';
 import { driverTag } from '@/lib/driverCore';
-import { useDriverPhaseGuard } from '@/lib/driverFlow';
+import { useDriverPhaseGuardInfo } from '@/lib/driverFlow';
 import { formatMoney } from '@/lib/money';
 import { rideErrorMessage } from '@/lib/rideCore';
-import { goOnline, useApplicationState, useDriverLocal, useEarnings } from '@/lib/useDriver';
+import { goOnline, showBatteryTipOnce, useApplicationState, useDriverLocal, useEarnings } from '@/lib/useDriver';
+import { alertDriverError } from '@/lib/unionContact';
 import { theme } from '@/theme/theme';
 
 const SANTA_CRUZ: [number, number] = [-63.1821, -17.7833];
 
 export default function ConductorHome() {
-  const idle = useDriverPhaseGuard(['idle']);
+  const { ok: idle, loading, rideFailed, rideError, refetchRide, rideFetching, connectionLost } = useDriverPhaseGuardInfo(['idle']);
   const q = useApplicationState();
   const application = q.state;
   const profile = q.data ?? null;
@@ -25,13 +28,33 @@ export default function ConductorHome() {
   const [going, setGoing] = useState(false);
   if (!idle) return null;
 
+  if (loading || rideFailed) {
+    return (
+      <MapScreen center={SANTA_CRUZ} zoom={14} top={<Button label="Perfil" variant="secondary" onPress={() => router.push('/perfil')} />}>
+        {loading ? (
+          <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Cargando tu viaje" />
+        ) : (
+          <>
+            <Text variant="title18">No pudimos cargar tus datos de conductor</Text>
+            <Text muted>{rideErrorMessage(rideError)}</Text>
+            <Button label="Reintentar" onPress={refetchRide} loading={rideFetching} />
+          </>
+        )}
+      </MapScreen>
+    );
+  }
+
   const toggle = async (on: boolean) => {
-    if (!on) return useDriverLocal.getState().setOnline(false);
+    if (!on) {
+      useDriverLocal.getState().setOnline(false);
+      void showBatteryTipOnce();
+      return;
+    }
     setGoing(true);
     try {
       await goOnline();
     } catch (e) {
-      Alert.alert('No pudimos ponerte en línea', rideErrorMessage(e));
+      alertDriverError('No pudimos ponerte en línea', e);
     } finally {
       setGoing(false);
     }
@@ -100,9 +123,11 @@ export default function ConductorHome() {
             </Text>
             <MaterialCommunityIcons name="chevron-right" size={theme.size.icon} color={theme.colors.textMuted} />
           </Pressable>
+          <LocationBannerInline />
+          <CancelNotice />
           <OnlineToggle online={online} onToggle={toggle} disabled={going} />
           <Text muted accessibilityLiveRegion="polite" style={styles.hint}>
-            {online ? 'Buscando pedidos cerca de ti…' : 'Ponte en línea para recibir pedidos.'}
+            {online ? (connectionLost ? 'Sin conexión: no recibirás pedidos hasta que vuelva la señal.' : 'Buscando pedidos cerca de ti…') : 'Ponte en línea para recibir pedidos.'}
           </Text>
         </>
       )}
