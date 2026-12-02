@@ -46,7 +46,7 @@ jobs:
 
   deploy:
     needs: build
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && vars.NEXT_PUBLIC_SUPABASE_URL != '' # sin configurar, Pages conserva el panel demo anterior
     runs-on: ubuntu-latest
     permissions:
       pages: write
