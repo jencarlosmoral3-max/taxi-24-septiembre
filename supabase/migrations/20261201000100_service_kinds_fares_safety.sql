@@ -31,7 +31,10 @@ comment on column public.vehicles.inspection_expires_at is 'Vencimiento de la in
 -- kind/ownership son públicos (los ve la contraparte como el resto de columnas); owner_name e inspection_expires_at no, como ruat/soat.
 grant select (kind, ownership) on public.vehicles to authenticated;
 grant insert (kind, ownership, owner_name, inspection_expires_at) on public.vehicles to authenticated;
-grant update (kind, ownership, owner_name, inspection_expires_at) on public.vehicles to authenticated;
+grant update (kind, ownership, owner_name) on public.vehicles to authenticated;
+-- Las fechas de vigencia son AUTODECLARADAS por el conductor: puede declararlas al registrar el vehículo (INSERT, pendiente) pero
+-- no cambiarlas después. Solo el admin las fija (admin_set_vehicle_docs) tras revisar los documentos subidos, y en cada renovación.
+revoke update (soat_expires_at) on public.vehicles from authenticated;
 
 -- Tipos de servicio y tarifas -------------------------------------------------------------------------------------------
 create table public.service_kinds (
@@ -56,7 +59,7 @@ create table public.fare_rates (
   updated_at timestamptz not null default now(),
   primary key (kind, zone)
 );
-comment on table public.fare_rates is 'Tarifa por tipo x zona (centavos de Bs). Escritura solo admin (auditada).';
+comment on table public.fare_rates is 'Tarifa por tipo x zona (centavos de Bs). Escritura solo admin (auditada). Con service_kinds, rige los pedidos: app_config.min_fare_cents y search_radius_m ya no gobiernan viajes (solo suggest_fare/legado).';
 -- PLACEHOLDERS a confirmar con el sindicato, salvo lo dictado en la reunión 2026-12-01: taxi urbano 3 Bs/km (300) y moto ~1 Bs/km (100).
 insert into public.fare_rates (kind, zone, base_cents, per_km_cents, per_min_cents, min_fare_cents) values
   ('taxi', 'urban',          500, 300, 50, 1000),
@@ -102,6 +105,8 @@ end $$;
 alter table public.app_config add column long_stop_s integer not null default 300 check (long_stop_s between 60 and 3600);
 grant select (long_stop_s) on public.app_config to authenticated;
 grant update (long_stop_s) on public.app_config to authenticated;
+comment on column public.app_config.min_fare_cents is 'LEGADO: ya no gobierna los viajes (rige fare_rates por tipo x zona); solo suggest_fare.';
+comment on column public.app_config.search_radius_m is 'LEGADO: ya no gobierna los viajes (rige service_kinds por tipo); solo suggest_fare/código legado.';
 
 -- Zonas geográficas ------------------------------------------------------------------------------------------------------
 create table public.fare_zones (
@@ -415,6 +420,9 @@ begin
     raise exception 'vehicle_kind_mismatch' using errcode = 'P0001';
   end if;
   select fr.min_fare_cents into v_min from public.fare_rates fr where fr.kind = v_ride.service_kind and fr.zone = v_ride.fare_zone;
+  if v_min is null then
+    raise exception 'config_missing' using errcode = 'P0001';
+  end if;
   if p_price_cents < v_min then
     raise exception 'fare_below_minimum' using errcode = 'P0001';
   end if;
@@ -523,7 +531,9 @@ begin
   return v_ride.id;
 end $$;
 
--- upsert_driver_location: mismo cuerpo vigente + al ponerse en línea (sin viaje activo) exige vehículo con documentos vigentes.
+-- upsert_driver_location: mismo cuerpo vigente + al ponerse en línea (transición offline -> online, sin viaje activo) exige
+-- vehículo con documentos vigentes. No se exige en cada latido: un conductor ya en línea cuyos documentos vencen sigue enviando
+-- su posición sin error (el matching ya lo filtra por documentos vigentes) y al reconectar sí debe estar al día.
 -- Con viaje activo no se exige: un vencimiento a mitad de viaje no debe cortar el seguimiento.
 create or replace function public.upsert_driver_location(
   p_lng double precision, p_lat double precision, p_heading real default null, p_speed real default null,
@@ -555,7 +565,8 @@ begin
   if v_ride is not null and not p_is_online then
     raise exception 'driver_busy' using errcode = 'P0001';
   end if;
-  if p_is_online and v_ride is null then
+  select * into v_prev from public.driver_locations where driver_id = v_uid for update;
+  if p_is_online and v_ride is null and (v_prev.driver_id is null or not v_prev.is_online) then
     select * into v_veh from private.active_vehicle(v_uid);
     if v_veh.id is null then
       raise exception 'driver_has_no_vehicle' using errcode = 'P0001';
@@ -566,8 +577,7 @@ begin
   end if;
 
   v_loc := extensions.st_setsrid(extensions.st_makepoint(p_lng, p_lat), 4326)::extensions.geography;
-  select * into v_prev from public.driver_locations where driver_id = v_uid for update;
-  if found then
+  if v_prev.driver_id is not null then
     if not p_is_online or v_prev.updated_at > now() - interval '5 seconds' then
       if v_prev.is_online is distinct from p_is_online then
         update public.driver_locations set is_online = p_is_online where driver_id = v_uid;
@@ -616,9 +626,10 @@ begin
       'ruat_registered', coalesce(btrim(v.ruat) <> '', false))
     from public.ride_offers o
     join public.profiles p on p.id = o.driver_id
-    join public.drivers d on d.profile_id = o.driver_id
+    join public.drivers d on d.profile_id = o.driver_id and d.status = 'approved'
     cross join lateral private.active_vehicle(o.driver_id) v
     where o.ride_id = p_ride_id and o.status = 'active' and o.expires_at > now()
+      and private.vehicle_docs_valid(v.soat_expires_at, v.inspection_expires_at)
     order by o.price_cents, o.created_at;
 end $$;
 revoke all on function public.get_ride_offers(uuid) from public, anon;
@@ -644,6 +655,7 @@ grant execute on function public.get_my_ride_pin(uuid) to authenticated;
 --   {"ok": false, "error": "pin_locked", "attempts_left": 0}  -> el 5.º fallo y todo intento posterior (aunque el PIN sea correcto)
 -- Bloqueado no hay desbloqueo en el MVP: el pasajero puede cancelar (cancel_ride) y pedir otro viaje.
 -- Los demás errores (no es el conductor, estado inválido) siguen lanzando: no tocan ningún estado.
+-- CLIENTES: un PIN incorrecto responde HTTP 200 con {ok:false,...}; tratar todo `ok !== true` como fallo, nunca como éxito.
 drop function public.start_ride(uuid);
 create function public.start_ride(p_ride_id uuid, p_pin text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -731,3 +743,36 @@ revoke all on function public.set_my_trusted_contact(text, text), public.get_my_
   public.admin_get_sos_contact(uuid) from public, anon;
 grant execute on function public.set_my_trusted_contact(text, text), public.get_my_trusted_contact(), public.clear_my_trusted_contact(),
   public.admin_get_sos_contact(uuid) to authenticated;
+
+-- Vigencia de documentos: solo admin ------------------------------------------------------------------------------------------
+-- Lectura para el sindicato (el conductor no puede leer ruat ni fechas por API). El vehículo es cualquiera, no solo el activo.
+create function public.admin_get_vehicle_docs(p_vehicle_id uuid)
+returns table (ruat text, soat_expires_at date, inspection_expires_at date, kind public.vehicle_kind,
+               ownership public.vehicle_ownership, owner_name text)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if private.is_anon() or not private.is_admin() then raise exception 'not_allowed' using errcode = '42501'; end if;
+  return query select v.ruat, v.soat_expires_at, v.inspection_expires_at, v.kind, v.ownership, v.owner_name
+    from public.vehicles v where v.id = p_vehicle_id;
+  if not found then raise exception 'vehicle_not_found' using errcode = 'P0001'; end if;
+end $$;
+
+-- El sindicato fija las fechas tras revisar los documentos subidos y en cada renovación.
+create function public.admin_set_vehicle_docs(p_vehicle_id uuid, p_soat_expires_at date, p_inspection_expires_at date) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if private.is_anon() or not private.is_admin() then raise exception 'not_allowed' using errcode = '42501'; end if;
+  if p_soat_expires_at is null or p_inspection_expires_at is null
+     or p_soat_expires_at > private.today_bo() + 3650 or p_inspection_expires_at > private.today_bo() + 3650 then
+    raise exception 'invalid_input' using errcode = 'P0001';
+  end if;
+  update public.vehicles set soat_expires_at = p_soat_expires_at, inspection_expires_at = p_inspection_expires_at
+  where id = p_vehicle_id;
+  if not found then raise exception 'vehicle_not_found' using errcode = 'P0001'; end if;
+end $$;
+revoke all on function public.admin_get_vehicle_docs(uuid), public.admin_set_vehicle_docs(uuid, date, date) from public, anon;
+grant execute on function public.admin_get_vehicle_docs(uuid), public.admin_set_vehicle_docs(uuid, date, date) to authenticated;
+
+-- Backfill: viajes ya asignados antes de esta migración necesitan su PIN de abordaje (en remoto no hay ninguno; inocuo).
+insert into private.ride_pins (ride_id, pin) select id, private.new_pin() from public.rides where status in ('assigned', 'driver_arrived')
+on conflict do nothing;

@@ -361,6 +361,14 @@ isOneToOne: false
               "name": string,"phone": string
             }[]
                            },
+"admin_get_vehicle_docs":
+{ Args: { "p_vehicle_id": string }; Returns: {
+              "inspection_expires_at": string,"kind": Database["public"]['Enums']["vehicle_kind"],"owner_name": string,"ownership": Database["public"]['Enums']["vehicle_ownership"],"ruat": string,"soat_expires_at": string
+            }[]
+                           },
+"admin_set_vehicle_docs":
+{ Args: { "p_inspection_expires_at": string,"p_soat_expires_at": string,"p_vehicle_id": string }; Returns: undefined
+                           },
 "cancel_ride":
 { Args: { "p_reason"?: string,"p_ride_id": string }; Returns: undefined
                            },

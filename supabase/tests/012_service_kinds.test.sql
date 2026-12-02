@@ -1,5 +1,5 @@
 begin;
-select plan(109);
+select plan(126);
 
 -- Usuarios (ids de 2 hex): pasajeros a1..d1; conductores e1 (taxi válido), e2 (moto válido), e3 (taxi SOAT vencido),
 -- e4 (taxi sin inspección), e5 (pendiente, para vehículos); ad (admin); f1 (anónimo).
@@ -114,15 +114,26 @@ reset role;
 select is((select count(*)::int from private.nearby_driver_ids(pg_temp.g('rb'))), 0, 'nearby_driver_ids usa el radio del tipo');
 update public.service_kinds set search_radius_m = 3000 where kind = 'moto';
 
--- Documentos vencidos y reglas de oferta (10)
-select pg_temp.login(pg_temp.id('e3'));
-select throws_ok($$select public.upsert_driver_location(-63.18, -17.78)$$, 'P0001', 'documents_expired', 'SOAT vencido: no puede ponerse en línea');
+-- Documentos vencidos y reglas de oferta (14)
 select pg_temp.login(pg_temp.id('e4'));
-select throws_ok($$select public.upsert_driver_location(-63.18, -17.78)$$, 'P0001', 'documents_expired', 'sin inspección: no puede ponerse en línea');
 select throws_ok(format($$select public.make_offer(%L, 1200)$$, pg_temp.g('ra')), 'P0001', 'documents_expired', 'sin inspección: no puede ofertar');
+-- Los documentos solo se exigen al pasar de fuera de línea a en línea, no en cada latido.
+select pg_temp.login(pg_temp.id('e3'));
+select lives_ok($$select public.upsert_driver_location(-63.18, -17.78)$$, 'ya en línea con SOAT vencido: el latido no falla (el matching ya lo filtra)');
+select lives_ok($$select public.upsert_driver_location(-63.18, -17.78, null, null, false)$$, 'SOAT vencido: puede ponerse fuera de línea');
+select throws_ok($$select public.upsert_driver_location(-63.18, -17.78)$$, 'P0001', 'documents_expired', 'SOAT vencido: no puede volver a ponerse en línea');
+select pg_temp.login(pg_temp.id('e4'));
+select lives_ok($$select public.upsert_driver_location(-63.18, -17.78, null, null, false)$$, 'sin inspección: puede ponerse fuera de línea');
+select throws_ok($$select public.upsert_driver_location(-63.18, -17.78)$$, 'P0001', 'documents_expired', 'sin inspección: no puede ponerse en línea');
 select pg_temp.login(pg_temp.id('e1'));
 select lives_ok($$select public.upsert_driver_location(-63.18, -17.78)$$, 'documentos vigentes: se pone en línea');
 select throws_ok(format($$select public.make_offer(%L, 999)$$, pg_temp.g('ra')), 'P0001', 'fare_below_minimum', 'oferta bajo el mínimo del tipo x zona');
+reset role;
+delete from public.fare_rates where kind = 'taxi' and zone = 'urban';
+select pg_temp.login(pg_temp.id('e1'));
+select throws_ok(format($$select public.make_offer(%L, 1200)$$, pg_temp.g('ra')), 'P0001', 'config_missing', 'sin tarifa para (tipo, zona): config_missing');
+reset role;
+insert into public.fare_rates (kind, zone, base_cents, per_km_cents, per_min_cents, min_fare_cents) values ('taxi', 'urban', 500, 300, 50, 1000);
 select pg_temp.login(pg_temp.id('e2'));
 select throws_ok(format($$select public.make_offer(%L, 1200)$$, pg_temp.g('ra')), 'P0001', 'vehicle_kind_mismatch', 'la moto no oferta a un pedido de taxi');
 select throws_ok(format($$select public.make_offer(%L, 499)$$, pg_temp.g('rb')), 'P0001', 'fare_below_minimum', 'oferta de moto bajo su mínimo');
@@ -137,14 +148,12 @@ select pg_temp.login(pg_temp.id('a1'));
 select throws_ok(format($$select public.accept_offer(%L)$$, pg_temp.id('c3')), 'P0001', 'documents_expired', 'accept_offer rechaza al conductor con SOAT vencido');
 
 -- get_ride_offers (9)
-select is((select count(*)::int from public.get_ride_offers(pg_temp.g('ra'))), 2, 'el pasajero ve las 2 ofertas activas');
+select is((select count(*)::int from public.get_ride_offers(pg_temp.g('ra'))), 1, 'el pasajero ve solo la oferta con documentos vigentes (la de SOAT vencido se oculta)');
 select results_eq(format($$select (j->>'offer_id')::uuid, (j->>'price_cents')::int, j->>'vehicle_kind', j->>'ownership', (j->>'soat_valid')::bool,
   (j->>'inspection_valid')::bool, (j->>'ruat_registered')::bool, j->>'union_member_number', j->>'vehicle_plate'
   from public.get_ride_offers(%L) j where (j->>'offer_id')::uuid = %L$$, pg_temp.g('ra'), pg_temp.g('oe1')),
   $$values (pg_temp.g('oe1'), 1200, 'taxi', 'hired', true, true, true, 'S-1', '1111AAA')$$, 'insignias del conductor válido (booleanas)');
-select results_eq(format($$select (j->>'soat_valid')::bool, (j->>'inspection_valid')::bool, (j->>'ruat_registered')::bool
-  from public.get_ride_offers(%L) j where (j->>'offer_id')::uuid = %L$$, pg_temp.g('ra'), pg_temp.id('c3')),
-  $$values (false, true, false)$$, 'insignias del conductor con SOAT vencido y sin RUAT');
+select is((select count(*)::int from public.get_ride_offers(pg_temp.g('ra')) j where (j->>'offer_id')::uuid = pg_temp.id('c3')), 0, 'oferta de conductor con SOAT vencido no se lista');
 select ok(not exists (select 1 from public.get_ride_offers(pg_temp.g('ra')) j
   where j ?| array['ruat', 'owner_name', 'soat_expires_at', 'inspection_expires_at', 'ci_number', 'license_number']), 'sin claves crudas');
 select ok(not exists (select 1 from public.get_ride_offers(pg_temp.g('ra')) j
@@ -241,6 +250,32 @@ select lives_ok($$insert into public.vehicles (driver_id, plate, kind, ownership
   values (pg_temp.id('e5'), '5555EEE', 'moto', 'hired', 'Don Pedro', current_date + 100)$$, 'el conductor registra tipo, chofer, dueño e inspección');
 select throws_ok($$insert into public.vehicles (driver_id, plate, ownership) values (pg_temp.id('e5'), '6666FFF', 'hired')$$, '23514', null, 'chofer sin nombre del dueño rechazado');
 select is((select kind::text || '/' || ownership::text from public.vehicles where plate = '5555EEE'), 'moto/hired', 'kind y ownership legibles por el conductor');
+
+-- Vigencia de documentos: solo admin (12)
+reset role;
+select pg_temp.login(pg_temp.id('e1'));
+select throws_ok($$update public.vehicles set soat_expires_at = current_date + 900 where plate = '1111AAA'$$, '42501', null, 'el conductor no cambia soat_expires_at');
+select throws_ok($$update public.vehicles set inspection_expires_at = current_date + 900 where plate = '1111AAA'$$, '42501', null, 'el conductor no cambia inspection_expires_at');
+select throws_ok(format($$select * from public.admin_get_vehicle_docs(%L)$$, gen_random_uuid()), '42501', 'not_allowed', 'un no-admin no lee los documentos del vehículo');
+select throws_ok(format($$select public.admin_set_vehicle_docs(%L, current_date + 30, current_date + 30)$$, gen_random_uuid()), '42501', 'not_allowed', 'un no-admin no fija las fechas');
+select pg_temp.login(pg_temp.id('f1'), null, true);
+select throws_ok(format($$select public.admin_set_vehicle_docs(%L, current_date + 30, current_date + 30)$$, gen_random_uuid()), '42501', 'not_allowed', 'anon: admin_set_vehicle_docs');
+select pg_temp.login(pg_temp.id('ad'), 'admin');
+select results_eq($$select ruat, kind::text, ownership::text, owner_name from public.admin_get_vehicle_docs((select id from public.vehicles where plate = '1111AAA'))$$,
+  $$values ('R-123', 'taxi', 'hired', 'Dueño Secreto')$$, 'el admin lee ruat, tipo, propiedad y dueño');
+select throws_ok(format($$select public.admin_set_vehicle_docs(%L, null, current_date + 30)$$, gen_random_uuid()), 'P0001', 'invalid_input', 'fecha nula rechazada');
+select throws_ok(format($$select public.admin_set_vehicle_docs(%L, current_date + 30, current_date + 4000)$$, gen_random_uuid()), 'P0001', 'invalid_input', 'fecha absurda (> 10 años) rechazada');
+select throws_ok(format($$select public.admin_set_vehicle_docs(%L, current_date + 30, current_date + 30)$$, gen_random_uuid()), 'P0001', 'vehicle_not_found', 'vehículo inexistente');
+select lives_ok($$select public.admin_set_vehicle_docs((select id from public.vehicles where plate = '3333CCC'), current_date + 60, current_date + 90)$$, 'el admin renueva los documentos de e3');
+select results_eq($$select soat_expires_at - current_date, inspection_expires_at - current_date from public.admin_get_vehicle_docs((select id from public.vehicles where plate = '3333CCC'))$$,
+  $$values (60, 90)$$, 'las fechas quedaron fijadas');
+reset role;
+-- e2 deja vencer su SOAT estando en línea: el latido sigue sin error pero deja de ser emparejado.
+update public.vehicles set soat_expires_at = current_date - 2 where plate = '2222BBB';
+select pg_temp.login(pg_temp.id('e2'));
+select lives_ok($$select public.upsert_driver_location(-63.18, -17.78)$$, 'e2 en línea con SOAT recién vencido: el latido no falla');
+reset role;
+select is((select count(*)::int from private.nearby_driver_ids(pg_temp.g('rb'))), 0, 'y ya no es emparejado');
 
 select * from finish();
 rollback;
