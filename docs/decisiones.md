@@ -100,3 +100,15 @@ Aprobado por: chairman, dentro del plan aprobado por el CTO el 2026-12-01. PR #3
 | El mapa en vivo del panel queda como lista | Chairman | Evita cargar MapLibre en el panel; suficiente para el tamaño del sindicato | — |
 
 Pendiente registrado: conductor rechazado sin vía de reenvío (B2), listas de padrón y solicitudes sin paginar, rol admin vigente ~1 h tras quitarlo (A-01). Codex: no verificado (sin cuota hasta 2026-12-03).
+
+## 2026-12-02 · Fase B: pasajero real (B1)
+Aprobado por: chairman, dentro del plan aprobado por el CTO el 2026-12-01. PR #39.
+
+| Decisión | Quién / por qué | Riesgo / evidencia | Cómo revertir |
+|---|---|---|---|
+| "Subir +1 Bs" usa la RPC `raise_ride_fare` (antes cancel + create en el cliente) | Chairman tras review Opus | Lo anterior no era atómico y chocaba con `rate_limited` en la 5.ª subida, dejando al pasajero sin pedido | Migración que borre la RPC |
+| El vencimiento de pedidos y ofertas lo decide el servidor; el cliente no filtra por su reloj | Review Sonnet | Un teléfono adelantado escondía todas las ofertas | — |
+| Tiempo real por Broadcast privado más polling de 5 s como respaldo | Chairman | Sin push (B4) la app debe estar abierta | — |
+| La cuenta anónima de prueba no pide viajes reales (`not_allowed`) | Guardas de `anon_demo_guard` | El botón de prueba solo sirve para mirar | Relajar la guarda |
+
+No verificado: E2E en dispositivo contra el remoto, `Date.parse` de Hermes con microsegundos, formato `geography` devuelto por PostgREST (el parser cubre GeoJSON y EWKB). Codex: no verificado (sin cuota hasta 2026-12-03).

@@ -80,7 +80,7 @@ export default function Perfil() {
         })}
       </View>
 
-      {mode === 'passenger' && <TrustedContactSection />}
+      {mode === 'passenger' && !session?.user.is_anonymous && <TrustedContactSection />}
       <Row icon="history" label="Historial" onPress={() => router.push('/historial')} />
       <Row icon="lifebuoy" label="Soporte" onPress={() => router.push('/soporte')} />
       <Row icon="logout" label="Cerrar sesión" onPress={confirmSignOut} />

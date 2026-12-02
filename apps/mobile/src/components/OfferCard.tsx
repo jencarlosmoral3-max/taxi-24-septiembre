@@ -17,7 +17,7 @@ type Props = {
   carColor: string;
   plate: string;
   unionNumber: string; // "Nº interno" del sindicato
-  etaMin: number;
+  etaMin?: number; // el backend aun no calcula ETA por oferta
   priceCents: number;
   kind?: 'taxi' | 'moto';
   ownership?: 'owner' | 'hired';
@@ -82,7 +82,7 @@ export function OfferCard(p: Props) {
         <Text variant="body14" muted>
           Nº interno {p.unionNumber}
         </Text>
-        <Text variant="body14Medium">{p.etaMin} min</Text>
+        {p.etaMin !== undefined && <Text variant="body14Medium">{p.etaMin} min</Text>}
       </View>
       <View style={[styles.actions, stack && styles.stacked]}>
         <Button label="Rechazar" variant="secondary" onPress={p.onReject} style={stack ? undefined : styles.flex} />

@@ -1,8 +1,7 @@
 // Fase 1 (demo): datos de ejemplo. Se borra en fase 2 (plan-pantallas.md).
 import { create } from 'zustand';
 
-import { DEMO_EARNINGS, DEMO_REQUEST, fareZone, quoteFareCents, type DemoRequest, type FareZone, type Ownership, type VehicleKind } from './data';
-import { distanceKm } from './passengerExtras';
+import { DEMO_EARNINGS, DEMO_REQUEST, fareZone, haversineKm, quoteFareCents, type DemoRequest, type FareZone, type Ownership, type VehicleKind } from './data';
 
 export type DriverApplicationData = { kind: VehicleKind; ownership: Ownership; ownerName: string | null; inspection: string; member: string };
 export type DriverRequest = DemoRequest & { kind: VehicleKind; zone: FareZone };
@@ -48,7 +47,7 @@ export const useDemoDriver = create<State>((set, get) => {
       if (online && phase === 'idle') {
         const kind = get().profile?.kind ?? 'taxi';
         const { pickup, dropoff } = DEMO_REQUEST;
-        const offered = kind === 'moto' ? quoteFareCents('moto', pickup, dropoff, distanceKm(pickup, dropoff)) : DEMO_REQUEST.offered_fare_cents;
+        const offered = kind === 'moto' ? quoteFareCents('moto', pickup, dropoff, haversineKm(pickup, dropoff)) : DEMO_REQUEST.offered_fare_cents;
         set({ phase: 'incoming', request: { ...DEMO_REQUEST, offered_fare_cents: offered, distanceKm: PICKUP_DEMO_KM, kind, zone: fareZone(pickup, dropoff) } });
       }
     }, REQUEST_AFTER_MS);

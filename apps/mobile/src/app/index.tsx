@@ -1,12 +1,14 @@
 import { Camera, type CameraRef, Marker, type LngLat } from '@maplibre/maplibre-react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Link, Redirect, router } from 'expo-router';
+import { Link, Redirect, router, useFocusEffect } from 'expo-router';
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text, VyroMap } from '@/components';
+import { routeFor } from '@/lib/rideUi';
+import { useActiveRide } from '@/lib/useRide';
 import { useOnboarding } from '@/store/onboarding';
 import { useTripDraft } from '@/store/tripDraft';
 import { useAppMode } from '@/store/appMode';
@@ -24,6 +26,14 @@ export default function Index() {
 
 function PassengerHome() {
   const insets = useSafeAreaInsets();
+  // Reanudar: al abrir la app (o volver al inicio) con un viaje abierto, ir a la pantalla de su estado.
+  const { status } = useActiveRide();
+  useFocusEffect(
+    useCallback(() => {
+      const to = routeFor(status);
+      if (to) router.push(to);
+    }, [status]),
+  );
   const camera = useRef<CameraRef>(null);
   const centered = useRef(false);
   const [perm, setPerm] = useState<Perm>('loading');

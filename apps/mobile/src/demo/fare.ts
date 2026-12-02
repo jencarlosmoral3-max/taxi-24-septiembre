@@ -4,10 +4,7 @@ export type VehicleKind = 'taxi' | 'moto';
 export type FareZone = 'urban' | 'intermunicipal' | 'express';
 type Point = { lat: number; lng: number };
 
-export const KIND_LABEL: Record<VehicleKind, string> = { taxi: 'Taxi', moto: 'Moto' };
-export const VEHICLE_NOUN: Record<VehicleKind, { tu: string; el: string }> = { taxi: { tu: 'tu taxi', el: 'el taxi' }, moto: { tu: 'tu moto', el: 'la moto' } };
-export const ZONE_LABEL: Record<FareZone, string> = { urban: 'Urbano', intermunicipal: 'Intermunicipal', express: 'Expreso aeropuerto' };
-export const MAX_PASSENGERS: Record<VehicleKind, number> = { taxi: 4, moto: 1 };
+export { KIND_LABEL, MAX_PASSENGERS, VEHICLE_NOUN, ZONE_LABEL } from '../lib/labels.ts';
 export const PICKUP_FREE_M = 1000; // recogida sin recargo hasta 1 km
 
 type Rate = { base: number; perKm: number; perMin: number; minFare: number };
@@ -31,7 +28,7 @@ const CENTER: Point = { lat: -17.7834, lng: -63.1821 }; // Plaza 24 de Septiembr
 const URBAN_RADIUS_KM = 9;
 const ASSUMED_KMH = 25;
 
-function haversineKm(a: Point, b: Point): number {
+export function haversineKm(a: Point, b: Point): number {
   const rad = (d: number) => (d * Math.PI) / 180;
   const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
   return 12742 * Math.asin(Math.sqrt(h));

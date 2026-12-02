@@ -1,47 +1,65 @@
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, OfferCard, Text } from '@/components';
-import { goToCancel, Pulse, RideMap, useHardwareBack, useNow, useRideGuard, useRideOrigin } from '@/demo/passengerExtras';
-import { DEMO_DRIVERS, KIND_LABEL } from '@/demo/data';
-import { useDemoRide } from '@/demo/useDemoRide';
+import { KIND_LABEL } from '@/lib/labels';
 import { formatMoney } from '@/lib/money';
-import { useTripDraft } from '@/store/tripDraft';
+import { rideErrorMessage } from '@/lib/rideCore';
+import { goToCancel, Pulse, RideMap, useHardwareBack, useNow, useRideGuard, useTripPoints } from '@/lib/rideUi';
+import { acceptOffer, raiseRideFare } from '@/lib/rides';
+import { useActiveRide, useOffers, useRefreshRide } from '@/lib/useRide';
 import { theme } from '@/theme/theme';
 
 export default function Esperando() {
   const insets = useSafeAreaInsets();
-  const origin = useRideOrigin();
-  const destination = useTripDraft((s) => s.destination);
-  const { kind, fareCents, offers, raiseFare, requestRide, acceptOffer } = useDemoRide();
+  const { origin, destination } = useTripPoints();
+  const { ride } = useActiveRide();
+  const refreshRide = useRefreshRide();
   const ok = useRideGuard(['requested']);
+  const offersQ = useOffers(ride?.id, ok);
   const now = useNow();
   const [rejected, setRejected] = useState<string[]>([]);
-  const [since, setSince] = useState(Date.now); // inicio de la busqueda actual
+  const [lastRaiseAt, setLastRaiseAt] = useState(0);
   useHardwareBack(goToCancel);
 
-  if (!ok) return null;
-  const visible = offers.filter((o) => !rejected.includes(o.id) && o.expiresAt > now);
-  const empty = visible.length === 0 && now - since > 6000; // el store solo genera ofertas al pedir el viaje
-  const status = visible.length
-    ? `${visible.length} ${visible.length === 1 ? 'oferta' : 'ofertas'} para tu ${KIND_LABEL[kind].toLowerCase()}`
-    : empty
-      ? 'Sin ofertas por ahora. Sube la tarifa o cancela.'
-      : `Buscando ${kind === 'moto' ? 'motos' : 'taxis'} cercanos…`;
-  const raise = () => {
-    const next = (fareCents ?? 0) + 100;
-    if (empty) {
-      // Sin ofertas vivas: pedir de nuevo con la tarifa mayor para que lleguen ofertas nuevas.
-      requestRide(next, { kind });
+  const accept = useMutation({
+    mutationFn: acceptOffer,
+    onSuccess: () => refreshRide(), // el guarda de ruta lleva a en-camino
+    onError: (e) => {
+      Alert.alert('No se pudo aceptar', rideErrorMessage(e));
+      offersQ.refetch();
+      refreshRide();
+    },
+  });
+  // Atómico en el servidor: sube la tarifa, vence las ofertas y renueva el pedido sin cancelarlo.
+  const raise = useMutation({
+    mutationFn: () => raiseRideFare(ride!.id, ride!.fareCents + 100),
+    onSuccess: () => setLastRaiseAt(Date.now()),
+    onError: (e) => Alert.alert('No se pudo subir la tarifa', rideErrorMessage(e)),
+    // Se espera la recarga: isPending la cubre y un doble toque no manda una tarifa vieja.
+    onSettled: async () => {
       setRejected([]);
-      setSince(Date.now());
-    } else raiseFare(next);
-  };
+      await Promise.all([offersQ.refetch(), refreshRide()]);
+    },
+  });
+
+  if (!ok || !ride) return null;
+  const kind = ride.kind;
+  const offers = (offersQ.data ?? []).filter((o) => !rejected.includes(o.id));
+  const empty = offers.length === 0 && now - Math.max(ride.createdAt, lastRaiseAt) > 15_000;
+  const status = offersQ.isError
+    ? rideErrorMessage(offersQ.error)
+    : offers.length
+      ? `${offers.length} ${offers.length === 1 ? 'oferta' : 'ofertas'} para tu ${KIND_LABEL[kind].toLowerCase()}`
+      : empty
+        ? 'Sin ofertas por ahora. Sube la tarifa o cancela.'
+        : `Buscando ${kind === 'moto' ? 'motos' : 'taxis'} cercanos…`;
 
   return (
     <View style={styles.root}>
-      <RideMap origin={origin} destination={destination ?? undefined} />
+      <RideMap origin={origin} destination={destination} kind={kind} />
       <View style={[styles.panel, { paddingBottom: insets.bottom + theme.spacing.md }]}>
         <View style={styles.head}>
           <Pulse />
@@ -49,42 +67,38 @@ export default function Esperando() {
             <Text variant="title18" accessibilityRole="header" accessibilityLiveRegion="polite">
               {status}
             </Text>
+            {offersQ.isError ? <Button label="Reintentar" variant="secondary" onPress={() => offersQ.refetch()} /> : null}
             <Text variant="body14" muted>
-              Tu tarifa: {fareCents === null ? '—' : formatMoney(fareCents)}
+              Tu tarifa: {formatMoney(ride.fareCents)}
             </Text>
           </View>
         </View>
         <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
-          {visible.map((o) => {
-            const d = DEMO_DRIVERS.find((x) => x.profile.id === o.driver_id);
-            if (!d) return null;
-            return (
-              <View key={o.id} style={styles.offer}>
-                <Text variant="body14" muted>
-                  Expira en {Math.max(0, Math.ceil((o.expiresAt - now) / 1000))} s
-                </Text>
-                <OfferCard
-                  driverName={d.profile.full_name ?? 'Conductor'}
-                  rating={d.profile.rating_avg ?? 0}
-                  carModel={`${d.vehicle.brand ?? ""} ${d.vehicle.model ?? ""}`.trim()}
-                  carColor={d.vehicle.color ?? ""}
-                  plate={d.vehicle.plate}
-                  unionNumber={d.unionNumber}
-                  etaMin={o.etaMin}
-                  priceCents={o.price_cents}
-                  kind={d.vehicle.kind}
-                  ownership={d.ownership}
-                  badges={d.badges}
-                  onAccept={() => acceptOffer(o.id)}
-                  onReject={() => setRejected((r) => [...r, o.id])}
-                />
-              </View>
-            );
-          })}
+          {offers.map((o) => (
+            <View key={o.id} style={styles.offer}>
+              <Text variant="body14" muted>
+                Expira en {Math.max(0, Math.ceil((o.expiresAt - now) / 1000))} s
+              </Text>
+              <OfferCard
+                driverName={o.driverName}
+                rating={o.rating}
+                carModel={`${o.brand} ${o.model}`.trim()}
+                carColor={o.color}
+                plate={o.plate}
+                unionNumber={o.unionNumber}
+                priceCents={o.priceCents}
+                kind={o.kind}
+                ownership={o.ownership}
+                badges={o.badges}
+                onAccept={() => accept.mutate(o.id)}
+                onReject={() => setRejected((r) => [...r, o.id])}
+              />
+            </View>
+          ))}
         </ScrollView>
         <View style={styles.actions}>
-          <Button label="Cancelar" variant="secondary" onPress={goToCancel} style={styles.flex} />
-          <Button label="Subir +1 Bs" accessibilityLabel="Subir tarifa un boliviano" onPress={raise} style={styles.flex} />
+          <Button label="Cancelar" variant="secondary" disabled={accept.isPending || raise.isPending} onPress={goToCancel} style={styles.flex} />
+          <Button label="Subir +1 Bs" accessibilityLabel="Subir tarifa un boliviano" loading={raise.isPending} disabled={accept.isPending} onPress={() => raise.mutate()} style={styles.flex} />
         </View>
       </View>
     </View>

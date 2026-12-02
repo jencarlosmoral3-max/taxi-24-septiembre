@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { useTrustedContact } from '@/store/trustedContact';
+import { rideErrorMessage } from '@/lib/rideCore';
+import { useTrustedContact } from '@/lib/useTrustedContact';
 import { theme } from '@/theme/theme';
 
 import { Button } from './Button';
@@ -13,7 +14,7 @@ const INVALID = 'Ingresa un celular válido: 8 dígitos que empiecen con 6 o 7.'
 
 // Seccion de perfil: agregar, editar y quitar el contacto de confianza del pasajero.
 export function TrustedContactSection() {
-  const { contact, setContact, clear } = useTrustedContact();
+  const { contact, loading, save: saveContact, clear: clearContact } = useTrustedContact();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
   const [digits, setDigits] = useState('');
@@ -25,16 +26,16 @@ export function TrustedContactSection() {
     setDigits(contact?.phone ?? '');
     setEditing(true);
   };
-  const remove = () => {
-    clear();
-    setName('');
-    setDigits('');
-    setEditing(false);
-  };
-  const save = () => {
-    setContact({ name: name.trim(), phone: digits });
-    setEditing(false);
-  };
+  const remove = () =>
+    clearContact.mutate(undefined, {
+      onSuccess: () => {
+        setName('');
+        setDigits('');
+        setEditing(false);
+      },
+    });
+  const save = () => saveContact.mutate({ name: name.trim(), phone: digits }, { onSuccess: () => setEditing(false) });
+  const failed = saveContact.error ?? clearContact.error;
 
   return (
     <View style={styles.card}>
@@ -44,11 +45,11 @@ export function TrustedContactSection() {
       <Text variant="body14" muted>
         Si usas SOS, te ayudamos a avisarle por WhatsApp.
       </Text>
-      {form ? (
+      {loading ? null : form ? (
         <>
           <TextField label="Nombre" value={name} onChangeText={setName} maxLength={40} autoComplete="name" placeholder="Ej.: Mamá" />
           <PhoneField value={digits} onChange={setDigits} label="Celular" error={digits.length === 8 && !isValidBoMobile(digits) ? INVALID : undefined} />
-          <Button label="Guardar contacto" disabled={!valid} onPress={save} />
+          <Button label="Guardar contacto" loading={saveContact.isPending} disabled={!valid} onPress={save} />
           {contact && <Button label="Cancelar" variant="secondary" onPress={() => setEditing(false)} />}
         </>
       ) : (
@@ -60,8 +61,13 @@ export function TrustedContactSection() {
             </Text>
           </View>
           <Button label="Editar contacto" variant="secondary" onPress={edit} />
-          <Button label="Quitar contacto" variant="secondary" onPress={remove} />
+          <Button label="Quitar contacto" variant="secondary" loading={clearContact.isPending} onPress={remove} />
         </>
+      )}
+      {failed && (
+        <Text variant="body14" accessibilityRole="alert" color={theme.colors.danger}>
+          {rideErrorMessage(failed)}
+        </Text>
       )}
     </View>
   );

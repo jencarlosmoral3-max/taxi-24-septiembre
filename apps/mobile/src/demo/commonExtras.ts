@@ -1,6 +1,4 @@
 // Fase 1 (demo): datos de ejemplo. Se borra en fase 2 (plan-pantallas.md).
-import type { DemoTrip } from './data';
-
 export const FAQ = [
   { q: '¿Cómo funciona la puja?', a: 'Tú ofreces cuánto quieres pagar. Los conductores cercanos aceptan tu precio o te proponen otro. Tú eliges la oferta que más te convenga.' },
   { q: '¿Cómo pago?', a: 'En efectivo, directamente al conductor al terminar el viaje. Por ahora no hay pagos dentro de la app.' },
@@ -11,10 +9,10 @@ export const FAQ = [
 ] as const;
 
 const TRIP_STATUS: Record<string, { label: string; ok: boolean }> = { completed: { label: 'Completado', ok: true } };
-export const tripStatus = (s: DemoTrip['status']) => TRIP_STATUS[s] ?? { label: 'Cancelado', ok: false };
+export const tripStatus = (s: string) => TRIP_STATUS[s] ?? { label: 'Cancelado', ok: false };
 
 // Cancelados no tienen completed_at: cae a cancelled_at.
-export const tripDate = (t: DemoTrip) => t.completed_at ?? t.cancelled_at;
+export const tripDate = (t: { completed_at: string | null; cancelled_at: string | null }) => t.completed_at ?? t.cancelled_at;
 
 export function formatDateTime(iso: string | null, withTime = true): string {
   if (!iso) return 'Sin fecha';

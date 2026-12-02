@@ -1,20 +1,29 @@
 import { router } from 'expo-router';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Chip, Text } from '@/components';
-import { useRideGuard } from '@/demo/passengerExtras';
-import { useDemoRide } from '@/demo/useDemoRide';
+import { rideErrorMessage } from '@/lib/rideCore';
+import { useRideGuard } from '@/lib/rideUi';
+import { cancelRide } from '@/lib/rides';
+import { useActiveRide, useRefreshRide } from '@/lib/useRide';
 import { theme } from '@/theme/theme';
 
 const REASONS = ['El conductor tarda mucho', 'Cambié de planes', 'Pedí por error', 'El conductor pidió cancelar', 'Otro'];
 
 export default function Cancelar() {
   const insets = useSafeAreaInsets();
-  const { cancel, reset } = useDemoRide();
+  const { ride } = useActiveRide();
+  const refreshRide = useRefreshRide();
   const ok = useRideGuard(['requested', 'assigned', 'driver_arrived']);
   const [reason, setReason] = useState<string | null>(null);
+  const cancel = useMutation({
+    mutationFn: (r: string) => cancelRide(ride!.id, r),
+    onError: (e) => Alert.alert('No se pudo cancelar', rideErrorMessage(e)),
+    onSettled: () => refreshRide(), // la guarda de ruta lleva a inicio al quedar sin viaje (o a la pantalla del nuevo estado)
+  });
 
   if (!ok) return null;
   return (
@@ -30,17 +39,7 @@ export default function Cancelar() {
         </View>
       </ScrollView>
       <View style={styles.actions}>
-        {/* La guarda de ruta lleva a inicio al quedar el viaje en 'idle'. */}
-        <Button
-          label="Cancelar viaje"
-          variant="danger"
-          disabled={!reason}
-          onPress={() => {
-            if (!reason) return;
-            cancel(reason);
-            reset();
-          }}
-        />
+        <Button label="Cancelar viaje" variant="danger" loading={cancel.isPending} disabled={!reason || !ride} onPress={() => reason && cancel.mutate(reason)} />
         <Button label="Volver" variant="secondary" onPress={() => router.back()} />
       </View>
     </View>
