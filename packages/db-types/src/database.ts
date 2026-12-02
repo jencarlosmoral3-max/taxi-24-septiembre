@@ -452,7 +452,7 @@ isOneToOne: false
                            },
 "push_claim":
 { Args: { "p_limit"?: number }; Returns: {
-              "id": number,"kind": string,"payload": Json,"tokens": (string)[]
+              "id": number,"kind": string,"payload": Json,"sent_tokens": (string)[],"tokens": (string)[]
             }[]
                            },
 "push_done":
@@ -460,6 +460,9 @@ isOneToOne: false
                            },
 "push_drop_token":
 { Args: { "p_token": string }; Returns: undefined
+                           },
+"push_mark_sent":
+{ Args: { "p_id": number,"p_tokens": (string)[] }; Returns: undefined
                            },
 "quote_fare":
 { Args: { "p_dest_lat": number,"p_dest_lng": number,"p_distance_m": number,"p_duration_s": number,"p_kind": Database["public"]['Enums']["vehicle_kind"],"p_origin_lat": number,"p_origin_lng": number }; Returns: {

@@ -44,8 +44,14 @@ async function register() {
 // Antes de cerrar sesión: este teléfono deja de recibir avisos de la cuenta. Nunca bloquea el cierre de sesión.
 export async function unregisterPush() {
   try {
-    const token = registered ?? (Platform.OS === 'android' ? ((await Notifications.getDevicePushTokenAsync()).data as string) : null);
-    if (token) await supabase.rpc('unregister_push_token', { p_token: token });
+    // Tope de 3 s: sin red o sin Play Services el cierre de sesión no puede quedarse esperando.
+    await Promise.race([
+      (async () => {
+        const token = registered ?? (Platform.OS === 'android' ? ((await Notifications.getDevicePushTokenAsync()).data as string) : null);
+        if (token) await supabase.rpc('unregister_push_token', { p_token: token });
+      })(),
+      new Promise<void>((resolve) => setTimeout(resolve, 3000)),
+    ]);
   } catch (e) {
     console.warn('[push] no se pudo desregistrar el token', e);
   }

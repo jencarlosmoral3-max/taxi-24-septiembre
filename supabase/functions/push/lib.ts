@@ -4,7 +4,7 @@
 
 export type Fetch = typeof fetch;
 export type ServiceAccount = { client_email: string; private_key: string; project_id: string };
-export type Row = { id: number; kind: string; payload: Record<string, unknown>; tokens: string[] };
+export type Row = { id: number; kind: string; payload: Record<string, unknown>; tokens: string[]; sent_tokens?: string[] };
 export type Rpc = (fn: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
 export type Deps = { fetch: Fetch; sa: ServiceAccount | null; secret: string; rpc: Rpc; now?: () => number };
 
@@ -50,6 +50,7 @@ export async function accessToken(f: Fetch, sa: ServiceAccount, nowMs: number): 
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }),
+    signal: AbortSignal.timeout(10_000),
   });
   if (!r.ok) throw new Error(`oauth ${r.status}`);
   const j = await r.json() as { access_token?: string; expires_in?: number };
@@ -88,12 +89,17 @@ export function buildMessage(token: string, kind: string, p: Record<string, unkn
       token,
       notification: { title: t.title, body: t.body },
       data: { kind, ride_id: String(p.ride_id ?? "") },
-      android: { priority: "HIGH", notification: { channel_id: CHANNEL, sound: "default" } },
+      android: {
+        priority: "HIGH",
+        ttl: "120s",
+        notification: { channel_id: CHANNEL, sound: "default", visibility: "PRIVATE", tag: String(p.ride_id ?? "") },
+      },
     },
   };
 }
 
-export type SendResult = "ok" | "unregistered" | "error";
+// ok | unregistered (borrar token) | retry (429, 5xx, red o timeout) | done (cualquier otro 4xx: reintentar no sirve)
+export type SendResult = "ok" | "unregistered" | "retry" | "done";
 
 export async function sendOne(f: Fetch, sa: ServiceAccount, access: string, body: unknown): Promise<SendResult> {
   let r: Response;
@@ -102,13 +108,15 @@ export async function sendOne(f: Fetch, sa: ServiceAccount, access: string, body
       method: "POST",
       headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10_000),
     });
   } catch {
-    return "error";
+    return "retry";
   }
   if (r.ok) return "ok";
   const txt = await r.text().catch(() => "");
-  return r.status === 404 || txt.includes("UNREGISTERED") ? "unregistered" : "error";
+  if (txt.includes("UNREGISTERED")) return "unregistered";
+  return r.status === 429 || r.status >= 500 ? "retry" : "done";
 }
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -142,16 +150,23 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
   const dead = new Set<string>();
   let sent = 0;
   for (const row of rows) {
-    let retry = false;
-    for (const token of row.tokens) {
+    const already = new Set(row.sent_tokens ?? []);
+    const todo = row.tokens.filter((t) => !already.has(t));
+    const results = await Promise.allSettled(todo.map(async (token) => {
       const body = buildMessage(token, row.kind, row.payload ?? {});
-      if (!body) continue;
-      const res = await sendOne(d.fetch, d.sa, access, body);
+      return body ? await sendOne(d.fetch, d.sa!, access, body) : "done";
+    }));
+    const handled: string[] = [];
+    let retry = false;
+    results.forEach((r, i) => {
+      const res = r.status === "fulfilled" ? r.value : "retry";
+      if (res === "retry") { retry = true; return; }
+      handled.push(todo[i]);
       if (res === "ok") sent++;
-      else if (res === "unregistered") dead.add(token);
-      else retry = true;
-    }
+      else if (res === "unregistered") dead.add(todo[i]);
+    });
     if (!retry) done.push(row.id);
+    else if (handled.length) await d.rpc("push_mark_sent", { p_id: row.id, p_tokens: handled });
   }
   if (done.length) await d.rpc("push_done", { p_ids: done });
   for (const token of dead) await d.rpc("push_drop_token", { p_token: token });

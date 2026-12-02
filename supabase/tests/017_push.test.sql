@@ -1,5 +1,5 @@
 begin;
-select plan(22);
+select plan(31);
 
 create function pg_temp.id(p text) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-0000000000' || p)::uuid $$;
 insert into auth.users (id, instance_id, aud, role, phone, is_anonymous)
@@ -31,6 +31,7 @@ select lives_ok($$select public.register_push_token(repeat('a', 40), 'android')$
 select throws_ok($$select public.register_push_token('corto', 'android')$$, 'P0001', 'invalid_input', 'token demasiado corto');
 select throws_ok($$select public.register_push_token(repeat('a', 20) || ' ' || repeat('b', 20), 'android')$$, 'P0001', 'invalid_input', 'token con espacios');
 select throws_ok($$select public.register_push_token(repeat('c', 40), 'web')$$, 'P0001', 'invalid_input', 'plataforma invalida');
+select throws_ok($$select public.register_push_token(repeat('c', 40), 'ios')$$, 'P0001', 'invalid_input', 'ios aun no');
 select lives_ok($$select public.register_push_token(repeat('a', 40), 'android')$$, 'registrar de nuevo es idempotente');
 reset role;
 select is((select count(*)::int from private.push_tokens where user_id = pg_temp.id('a1')), 1, 'un solo token');
@@ -54,6 +55,14 @@ select public.unregister_push_token(repeat('a', 40));
 reset role;
 select is((select count(*)::int from private.push_tokens), 0, 'unregister borra el propio');
 
+-- Tope: solo los 5 tokens más recientes por usuario
+select pg_temp.login(pg_temp.id('a1'));
+select public.register_push_token(repeat(i::text, 40), 'android') from generate_series(1, 7) i;
+reset role;
+select is((select count(*)::int from private.push_tokens where user_id = pg_temp.id('a1')), 5, 'tope de 5 tokens');
+select is((select array_agg(left(token, 1) order by token) from private.push_tokens where user_id = pg_temp.id('a1')), array['3','4','5','6','7'], 'quedan los 5 mas nuevos');
+delete from private.push_tokens;
+
 -- Bandeja: solo eventos de la lista, solo con token --------------------------------------------------------------------
 insert into private.push_tokens (token, user_id, platform) values (repeat('d', 40), pg_temp.id('e1'), 'android'), (repeat('e', 40), pg_temp.id('e1'), 'ios');
 select private.notify('driver:' || pg_temp.id('e1'), 'ride_requested', '{"ride_id":"r1"}');
@@ -72,9 +81,32 @@ select is((select count(*)::int from private.push_outbox where sent_at is not nu
 select public.push_drop_token(repeat('d', 40));
 select is((select count(*)::int from private.push_tokens), 1, 'push_drop_token borra el token muerto');
 
+-- Reclamo: avisos de mas de 2 min no se entregan; mas de 1 dia se borran; sent_tokens se acumula
+insert into private.push_outbox (user_id, kind, payload, created_at) values
+  (pg_temp.id('e1'), 'ride_requested', '{}', now() - interval '3 minutes'),
+  (pg_temp.id('e1'), 'ride_requested', '{}', now() - interval '2 days');
+select is((select count(*)::int from public.push_claim(10)), 0, 'aviso de mas de 2 min no se reclama');
+select is((select count(*)::int from private.push_outbox where created_at < now() - interval '1 day'), 0, 'la limpieza borra lo de mas de 1 dia');
+insert into private.push_outbox (user_id, kind, payload) values (pg_temp.id('e1'), 'ride_requested', '{}');
+select public.push_mark_sent((select max(id) from private.push_outbox), array['x']);
+select public.push_mark_sent((select max(id) from private.push_outbox), array['x', 'y']);
+select is((select sent_tokens from private.push_outbox order by id desc limit 1), array['x', 'y'], 'push_mark_sent acumula sin duplicar');
+select ok(not has_function_privilege('authenticated', 'public.push_mark_sent(bigint,text[])', 'execute')
+  and has_function_privilege('service_role', 'public.push_mark_sent(bigint,text[])', 'execute'), 'push_mark_sent solo service_role');
+
 -- Con config, el trigger encola la llamada sin fallar ------------------------------------------------------------------
 insert into private.push_config values ('url', 'http://127.0.0.1:9/push'), ('secret', 'x');
 select lives_ok($$select private.notify('rider:' || pg_temp.id('e1'), 'ride_assigned', '{}')$$, 'trigger con config no rompe');
+
+-- Una llamada por transaccion y ninguna si el insert no agrega filas (la bandera push.dispatched vive en la transaccion)
+select set_config('push.dispatched', '', true);
+create temp table q0 as select count(*)::int n from net.http_request_queue;
+insert into private.push_outbox (user_id, kind) select user_id, kind from private.push_outbox where false;
+select is((select count(*)::int from net.http_request_queue), (select n from q0), 'insert de 0 filas no llama a net.http_post');
+select private.notify('rider:' || pg_temp.id('e1'), 'driver_arrived', '{}');
+select private.notify('rider:' || pg_temp.id('e1'), 'ride_cancelled', '{}');
+select private.notify('rider:' || pg_temp.id('e1'), 'ride_assigned', '{}');
+select is((select count(*)::int from net.http_request_queue), (select n from q0) + 1, 'varios inserts en la transaccion: una sola llamada');
 
 select * from finish();
 rollback;

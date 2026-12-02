@@ -32,7 +32,7 @@ Deno.test("buildMessage: textos en español, data y prioridad alta", () => {
   const m = buildMessage("tok", "ride_requested", { ride_id: "r1", origin_text: "Casa", destination_text: "Centro", offered_fare_cents: 1500 })!.message;
   eq(m.notification, { title: "Nuevo pedido cerca", body: "Casa → Centro · Bs 15" });
   eq(m.data, { kind: "ride_requested", ride_id: "r1" });
-  eq(m.android, { priority: "HIGH", notification: { channel_id: "pedidos", sound: "default" } });
+  eq(m.android, { priority: "HIGH", ttl: "120s", notification: { channel_id: "pedidos", sound: "default", visibility: "PRIVATE", tag: "r1" } });
   eq(buildMessage("t", "offer_received", { price_cents: 1250 })!.message.notification.body, "Un conductor te ofrece Bs 12.50");
   eq(buildMessage("t", "otro", {}), null);
 });
@@ -82,4 +82,56 @@ Deno.test("handle: UNREGISTERED borra el token; error transitorio deja la fila p
   eq(await r.json(), { sent: 1, dropped: 1 });
   eq(t.rpcs.filter(([f]) => f === "push_drop_token"), [["push_drop_token", { p_token: "muerto" }]]);
   eq(t.rpcs.find(([f]) => f === "push_done"), ["push_done", { p_ids: [1] }]);
+});
+
+Deno.test("handle: 400 cuenta como hecho (sin reintento ni borrado); 503 y 429 dejan la fila", async () => {
+  const t = mk({
+    rows: [{ id: 1, kind: "driver_arrived", payload: {}, tokens: ["malo"] }, { id: 2, kind: "driver_arrived", payload: {}, tokens: ["caido"] }, { id: 3, kind: "driver_arrived", payload: {}, tokens: ["lento"] }],
+    fcm: (tok) => tok === "malo" ? new Response("INVALID_ARGUMENT", { status: 400 }) : tok === "caido" ? new Response("x", { status: 503 }) : new Response("x", { status: 429 }),
+  });
+  eq(await (await handle(req("s3cret"), await t.mkDeps())).json(), { sent: 0, dropped: 0 });
+  eq(t.rpcs.find(([f]) => f === "push_done"), ["push_done", { p_ids: [1] }]);
+  eq(t.rpcs.some(([f]) => f === "push_drop_token"), false);
+});
+
+Deno.test("handle: un 404 sin UNREGISTERED no borra el token", async () => {
+  const t = mk({ rows: [{ id: 1, kind: "driver_arrived", payload: {}, tokens: ["a"] }], fcm: () => new Response("nope", { status: 404 }) });
+  eq(await (await handle(req("s3cret"), await t.mkDeps())).json(), { sent: 0, dropped: 0 });
+  eq(t.rpcs.some(([f]) => f === "push_drop_token"), false);
+});
+
+Deno.test("handle: error de red deja la fila pendiente", async () => {
+  const t = mk({ rows: [{ id: 1, kind: "driver_arrived", payload: {}, tokens: ["a"] }], fcm: () => { throw new Error("red"); } });
+  await handle(req("s3cret"), await t.mkDeps());
+  eq(t.rpcs.some(([f]) => f === "push_done"), false);
+});
+
+Deno.test("handle: reintento parcial guarda los atendidos y no les reenvia", async () => {
+  const t = mk({
+    rows: [{ id: 1, kind: "driver_arrived", payload: {}, tokens: ["ok", "falla", "ya"], sent_tokens: ["ya"] }],
+    fcm: (tok) => tok === "falla" ? new Response("x", { status: 503 }) : Response.json({}),
+  });
+  const sentTo: string[] = [];
+  const d = await t.mkDeps();
+  const inner = d.fetch;
+  d.fetch = ((u: string, init?: RequestInit) => { if (!u.includes("oauth")) sentTo.push(JSON.parse(String(init!.body)).message.token); return inner(u, init); }) as typeof fetch;
+  eq(await (await handle(req("s3cret"), d)).json(), { sent: 1, dropped: 0 });
+  eq(sentTo.sort(), ["falla", "ok"]);
+  eq(t.rpcs.find(([f]) => f === "push_mark_sent"), ["push_mark_sent", { p_id: 1, p_tokens: ["ok"] }]);
+  eq(t.rpcs.some(([f]) => f === "push_done"), false);
+});
+
+Deno.test("handle: los tokens de una fila se envian en paralelo", async () => {
+  const t = mk({ rows: [{ id: 1, kind: "driver_arrived", payload: {}, tokens: ["a", "b", "c"] }] });
+  const d = await t.mkDeps();
+  let inflight = 0, peak = 0;
+  d.fetch = (async (u: string) => {
+    if (u.includes("oauth")) return Response.json({ access_token: "AT", expires_in: 3600 });
+    peak = Math.max(peak, ++inflight);
+    await new Promise((r) => setTimeout(r, 10));
+    inflight--;
+    return Response.json({});
+  }) as typeof fetch;
+  eq(await (await handle(req("s3cret"), d)).json(), { sent: 3, dropped: 0 });
+  eq(peak, 3);
 });
