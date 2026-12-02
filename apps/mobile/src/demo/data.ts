@@ -48,6 +48,7 @@ export const PLACES = {
 
 export const DEMO_PASSENGER: DemoProfile = { id: 'demo-pasajero', full_name: 'María Fernández', rating_avg: 4.9, rating_count: 23 };
 
+// Todas las insignias en verde: el backend no deja ofertar con SOAT o inspección vencidos ni sin RUAT.
 export const DEMO_DRIVERS: DemoDriver[] = [
   {
     profile: { id: 'demo-conductor-1', full_name: 'Carlos Mamani', rating_avg: 4.9, rating_count: 312 },
@@ -68,7 +69,7 @@ export const DEMO_DRIVERS: DemoDriver[] = [
     unionNumber: '207',
     vehicle: { id: 'demo-veh-3', brand: 'Nissan', model: 'Tiida', color: 'Negro', plate: '2764 BCD', year: 2012, kind: 'taxi' },
     ownership: 'owner',
-    badges: { soatValid: true, inspectionValid: false, ruatRegistered: true },
+    badges: { soatValid: true, inspectionValid: true, ruatRegistered: true },
   },
   {
     profile: { id: 'demo-conductor-4', full_name: 'Diego Cuéllar', rating_avg: 4.8, rating_count: 176 },
@@ -82,7 +83,7 @@ export const DEMO_DRIVERS: DemoDriver[] = [
     unionNumber: '328',
     vehicle: { id: 'demo-veh-5', brand: 'Yamaha', model: 'YBR125', color: 'Negro', plate: '5678 DEF', year: 2019, kind: 'moto' },
     ownership: 'hired',
-    badges: { soatValid: true, inspectionValid: true, ruatRegistered: false },
+    badges: { soatValid: true, inspectionValid: true, ruatRegistered: true },
   },
 ];
 
