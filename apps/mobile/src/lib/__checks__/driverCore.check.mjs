@@ -109,7 +109,6 @@ assert.equal(parseRequest({ ride_id: 'r', expires_in_s: 42 }).expiresInS, 42);
 assert.equal(staleMinutes(100_000, 150_000), null);
 assert.equal(staleMinutes(100_000, 170_000), 1);
 assert.equal(staleMinutes(100_000, 100_000 + 5 * 60_000 + 1), 5);
-console.log('driverCore.check OK');
 
 // Latidos: intervalo por fase y clasificacion de rechazos.
 assert.equal(locationIntervalMs(false), 15000);
@@ -119,3 +118,4 @@ assert.equal(heartbeatFailure('documents_expired', true), 'ignore'); // en viaje
 assert.equal(heartbeatFailure('implausible_location', false), 'ignore');
 assert.equal(heartbeatFailure(undefined, false), 'count');
 assert.equal(heartbeatFailure('network', true), 'count');
+console.log('driverCore.check OK');

@@ -23,7 +23,7 @@ type RideStatus = Enums<'ride_status'>;
 export type DriverPos = LatLng & { heading: number | null };
 type Local = { background: boolean; setBackground: (v: boolean) => void; gpsFailing: boolean; setGpsFailing: (v: boolean) => void; online: boolean; setOnline: (on: boolean) => void; ignored: string[]; ignore: (id: string) => void; pos: DriverPos | null; setPos: (p: DriverPos) => void; wipe: () => void };
 export const useDriverLocal = create<Local>((set) => ({
-  background: false, // permiso "todo el tiempo" concedido: la ubicacion sigue con la app en segundo plano
+  background: false, // servicio en primer plano de Android activo: la ubicacion sigue con la app en segundo plano
   setBackground: (background) => set({ background }),
   gpsFailing: false, // 3 latidos seguidos sin llegar al servidor
   setGpsFailing: (gpsFailing) => set({ gpsFailing }),
@@ -209,7 +209,7 @@ export async function goOnline(): Promise<void> {
   try {
     const perm = await Location.requestForegroundPermissionsAsync();
     if (!perm.granted) throw new RideError({ message: 'location_denied' });
-    useDriverLocal.getState().setBackground(await ensureBackgroundPermission());
+    await ensureNotificationPermission();
     // GPS frio puede tardar mucho: 10 s y se usa la ultima posicion conocida.
     const fix = await Promise.race([Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), new Promise<null>((r) => setTimeout(() => r(null), 10_000))]);
     const p = fix ?? (await Location.getLastKnownPositionAsync());
@@ -230,11 +230,13 @@ export const heartbeatNow = (): Promise<boolean> => (lastPos ? setDriverLocation
 export const goOfflineNow = (ms = 3000): Promise<void> =>
   lastPos ? Promise.race([setDriverLocation({ pos: lastPos, online: false }).catch(() => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve();
 
-// --- Ubicacion en segundo plano: servicio en primer plano de Android (aviso fijo) con una tarea de expo-task-manager. ---
+// --- Ubicacion en segundo plano (solo Android): servicio en primer plano con una tarea de expo-task-manager. Corre con el permiso "en uso":
+// Android lo trata como "en uso" mientras el servicio se haya iniciado con la app visible, asi que no hace falta "todo el tiempo". ---
 const TASK = 'vyro-driver-location';
 let fails = 0; // latidos seguidos sin llegar al servidor
 let taskInRide = false; // shortcut: en un arranque en frio de la tarea (app cerrada) vale false hasta que la app se abra; solo afecta si un rechazo definitivo saca de linea en viaje
-let stopped = false; // un fix que llega despues de detener no debe volver a ponerte en linea
+let stopped = true; // nadie pidio rastreo en este contexto JS: una tarea restaurada por el sistema (crash, actualizacion, reinicio) se detiene sola
+let appliedRide: boolean | null = null; // opciones con las que corre el servicio (null = no iniciado por esta sesion)
 
 // Un latido al servidor (lo usan la tarea y el respaldo en primer plano). Cuenta fallos, sin lanzar.
 async function report(pos: LatLng, heading: number | null, speed: number | null, inRide: boolean): Promise<void> {
@@ -260,27 +262,41 @@ async function report(pos: LatLng, heading: number | null, speed: number | null,
 
 // Registrada al importar este modulo (lo importa _layout), asi tambien existe cuando Android arranca la app solo para la tarea.
 TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ data, error }) => {
-  const c = data?.locations?.at(-1)?.coords; // Android puede juntar varios fixes: basta el ultimo
-  if (error || !c || stopped) return;
+  if (error || !data) return;
+  if (stopped) {
+    void Location.stopLocationUpdatesAsync(TASK).catch(() => {}); // restaurada sin que nadie la pidiera: no envia nada
+    return;
+  }
+  const c = data.locations?.at(-1)?.coords; // Android puede juntar varios fixes: basta el ultimo
+  if (!c) return;
   const pos = { lat: c.latitude, lng: c.longitude };
   useDriverLocal.getState().setPos({ ...pos, heading: c.heading != null && c.heading >= 0 ? c.heading : null });
   await report(pos, c.heading, c.speed, taskInRide);
 });
 
-// Reiniciar con otro intervalo es volver a llamar (mismo nombre de tarea): evita soltar y volver a pedir el servicio con la app en segundo plano.
-const startBackgroundLocation = (inRide: boolean) => {
+// Solo con la app activa: iniciar el servicio en segundo plano lanza ForegroundServiceStartNotAllowedException. Reiniciar con otro intervalo es volver a llamar.
+// true = el servicio corre (con estas opciones o las anteriores si el reinicio fallo).
+async function startBackgroundLocation(inRide: boolean): Promise<boolean> {
   stopped = false;
   taskInRide = inRide;
-  return Location.startLocationUpdatesAsync(TASK, {
-    accuracy: Location.Accuracy.High,
-    timeInterval: locationIntervalMs(inRide),
-    distanceInterval: 0,
-    pausesUpdatesAutomatically: false,
-    foregroundService: { notificationTitle: 'Vyro en línea', notificationBody: 'Compartiendo tu ubicación con el sindicato y el pasajero', killServiceOnDestroy: false },
-  });
-};
+  try {
+    if (appliedRide === inRide && (await Location.hasStartedLocationUpdatesAsync(TASK))) return true;
+    await Location.startLocationUpdatesAsync(TASK, {
+      accuracy: inRide ? Location.Accuracy.High : Location.Accuracy.Balanced,
+      timeInterval: locationIntervalMs(inRide),
+      distanceInterval: 0,
+      pausesUpdatesAutomatically: false,
+      foregroundService: { notificationTitle: 'Vyro en línea', notificationBody: 'Compartiendo tu ubicación con el sindicato y el pasajero', killServiceOnDestroy: true },
+    });
+    appliedRide = inRide;
+    return true;
+  } catch {
+    return await Location.hasStartedLocationUpdatesAsync(TASK).catch(() => false); // si ya corria, un reinicio fallido no la mata
+  }
+}
 export async function stopBackgroundLocation(): Promise<void> {
   stopped = true;
+  appliedRide = null;
   try {
     if (await Location.hasStartedLocationUpdatesAsync(TASK)) await Location.stopLocationUpdatesAsync(TASK);
   } catch {
@@ -288,37 +304,19 @@ export async function stopBackgroundLocation(): Promise<void> {
   }
 }
 
-let bgAsked = false; // se explica y se pide una vez por sesion: si dice que no, no se insiste en cada "en linea"
-// Permiso "Permitir todo el tiempo" (+ aviso del servicio en Android 13+). false = modo solo primer plano.
-async function ensureBackgroundPermission(): Promise<boolean> {
+let notifAsked = false; // se explica y se pide una vez por sesion
+// Android 13+: sin el permiso de notificaciones el servicio corre pero sin aviso visible. Se explica antes de pedirlo.
+async function ensureNotificationPermission(): Promise<void> {
   try {
-    if ((await Location.getBackgroundPermissionsAsync()).granted) return true;
-    if (bgAsked) return false;
-    bgAsked = true;
-    const go = await new Promise<boolean>((res) =>
-      Alert.alert(
-        'Ubicación todo el tiempo',
-        'Para que el pasajero vea tu taxi aunque uses Google Maps o apagues la pantalla, en la siguiente pantalla elige "Permitir todo el tiempo". Mientras estés en línea verás un aviso fijo de Vyro.',
-        [
-          { text: 'Ahora no', style: 'cancel', onPress: () => res(false) },
-          { text: 'Continuar', onPress: () => res(true) },
-        ],
-        { cancelable: false },
-      ),
-    );
-    if (!go) return false;
-    // Sin este permiso (Android 13+) el servicio corre pero sin aviso visible.
-    if (Platform.OS === 'android' && Platform.Version >= 33) await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
-    return (await Location.requestBackgroundPermissionsAsync()).granted;
+    const perm = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
+    if (Platform.OS !== 'android' || Platform.Version < 33 || notifAsked || (await PermissionsAndroid.check(perm))) return;
+    notifAsked = true;
+    await new Promise<void>((res) => Alert.alert('Aviso de Vyro', 'Mientras estés en línea verás un aviso fijo de Vyro: así el pasajero te sigue viendo aunque uses Google Maps o apagues la pantalla.', [{ text: 'Continuar', onPress: () => res() }], { cancelable: false }));
+    await PermissionsAndroid.request(perm);
   } catch {
-    return false;
+    /* sin aviso el servicio igual corre */
   }
 }
-const refreshBackground = () =>
-  Location.getBackgroundPermissionsAsync().then(
-    (p) => useDriverLocal.getState().setBackground(p.granted),
-    () => {},
-  );
 
 // Se monta una sola vez (en el layout, modo conductor): canal driver:{uid}, ubicacion en primer plano y refresco de consultas.
 export function DriverSync(): null {
@@ -349,21 +347,39 @@ export function DriverSync(): null {
   const background = useDriverLocal((s) => s.background);
   const tracking = online || inRide;
 
-  // Con permiso en segundo plano: una sola fuente, la tarea (sirve tambien con la app abierta). Se reinicia al cambiar el intervalo (viaje).
+  // Android: el servicio es la unica fuente (sirve tambien con la app abierta). Nunca se (re)inicia fuera de 'active': si cambia el intervalo/precision
+  // (viaje) en segundo plano, queda pendiente y se aplica al volver a primer plano.
   useEffect(() => {
-    if (tracking && background) startBackgroundLocation(inRide).catch(() => useDriverLocal.getState().setBackground(false)); // sin servicio: respaldo en primer plano
-  }, [tracking, background, inRide]);
+    if (Platform.OS !== 'android' || !tracking) return;
+    let alive = true;
+    const apply = async () => {
+      if (!alive || AppState.currentState !== 'active') return;
+      const ok = await startBackgroundLocation(inRide);
+      if (alive) useDriverLocal.getState().setBackground(ok); // sin servicio: respaldo en primer plano
+    };
+    void apply();
+    const sub = AppState.addEventListener('change', (st) => st === 'active' && void apply());
+    return () => {
+      alive = false;
+      sub.remove();
+    };
+  }, [tracking, inRide]);
   useEffect(() => {
-    if (tracking && background) return () => void stopBackgroundLocation();
-    void stopBackgroundLocation(); // tambien en arranque en frio: un servicio de una sesion anterior no debe seguir enviando
-  }, [tracking, background]);
+    if (!tracking) void stopBackgroundLocation(); // tambien en arranque en frio: un servicio de una sesion anterior no debe seguir enviando
+    return () => {
+      void stopBackgroundLocation();
+      useDriverLocal.getState().setBackground(false);
+    };
+  }, [tracking]);
+  // Termino el viaje y ya no esta en linea: el servidor podria seguir en linea (el aviso de fuera de linea fue rechazado con viaje activo). Sirve para ambas fuentes.
   useEffect(() => {
-    refreshBackground();
-    const sub = AppState.addEventListener('change', (st) => st === 'active' && refreshBackground()); // pudo cambiarlo en Ajustes
-    return () => sub.remove();
-  }, []);
+    if (!inRide) return;
+    return () => {
+      if (lastPos && !useDriverLocal.getState().online) setDriverLocation({ pos: lastPos, online: false }).catch(() => {});
+    };
+  }, [inRide]);
 
-  // Respaldo en primer plano (sin permiso en segundo plano): watch + latido; al pasar a segundo plano se detiene.
+  // Respaldo en primer plano (iOS, o Android si el servicio no arranco): watch + latido; al pasar a segundo plano se detiene.
   useEffect(() => {
     if (!tracking || background) {
       useDriverLocal.getState().setGpsFailing(false);
@@ -420,8 +436,6 @@ export function DriverSync(): null {
       clearInterval(timer);
       app.remove();
       stop();
-      // Termino el viaje y ya no esta en linea: el servidor podria seguir en linea (el aviso de fuera de linea fue rechazado con viaje activo).
-      if (inRide && lastPos && !useDriverLocal.getState().online) setDriverLocation({ pos: lastPos, online: false }).catch(() => {});
     };
   }, [tracking, background, inRide]);
 

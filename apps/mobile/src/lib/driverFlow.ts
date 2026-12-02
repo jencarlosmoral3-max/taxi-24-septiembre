@@ -55,7 +55,7 @@ export function useBackConfirm(title: string, message: string, confirmLabel?: st
   );
 }
 
-// Solo sin permiso de ubicacion en segundo plano: al abrir otra app el pasajero deja de ver al conductor. Aviso una vez por sesion.
+// Solo si el servicio de ubicacion no arranco (iOS o fallo): al abrir otra app el pasajero deja de ver al conductor. Aviso una vez por sesion.
 let navWarned = false;
 export function openNavigation(lat: number, lng: number) {
   if (navWarned || useDriverLocal.getState().background) return launchNavigation(lat, lng);
