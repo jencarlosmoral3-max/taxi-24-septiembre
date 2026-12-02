@@ -2,10 +2,11 @@ import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 
 import { resetDemo } from '@/demo/reset';
+import { useRideSession } from '@/lib/useRide';
+import { queryClient } from '@/lib/queryClient';
 import { useAppMode } from '@/store/appMode';
 import { useProfileSetup } from '@/store/profileSetup';
 import { useTripDraft } from '@/store/tripDraft';
-import { useTrustedContact } from '@/store/trustedContact';
 
 import { supabase } from './supabase';
 
@@ -61,10 +62,11 @@ export async function signOut() {
   // Privacidad: otra cuenta en el mismo telefono no debe ver recientes ni viaje anterior.
   useTripDraft.getState().reset();
   useProfileSetup.getState().reset();
-  useTrustedContact.getState().clear();
   useAppMode.getState().setMode('passenger');
   resetDemo();
+  useRideSession.setState({ dismissed: [], driverPos: null });
+  queryClient.clear();
   await useTripDraft.persist.clearStorage();
   await useProfileSetup.persist.clearStorage();
-  await useTrustedContact.persist.clearStorage();
+  await useRideSession.persist.clearStorage();
 }

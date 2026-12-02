@@ -1,8 +1,6 @@
-// Fase 1 (demo): deja ambos stores demo en blanco (cierre de sesion, cambio de modo).
+// Fase 1 (demo): deja el store demo del conductor en blanco (cierre de sesion, cambio de modo).
 import { useDemoDriver } from './useDemoDriver';
-import { useDemoRide } from './useDemoRide';
 
 export const resetDemo = () => {
-  useDemoRide.getState().reset();
   useDemoDriver.getState().wipe();
 };

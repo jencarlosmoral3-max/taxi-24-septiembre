@@ -1,11 +1,14 @@
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, RatingStars, Text, TextField } from '@/components';
-import { useHardwareBack, useRideGuard } from '@/demo/passengerExtras';
-import { useDemoRide } from '@/demo/useDemoRide';
 import { formatMoney } from '@/lib/money';
+import { rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
+import { useHardwareBack, useRideGuard } from '@/lib/rideUi';
+import { rateRide } from '@/lib/rides';
+import { useActiveRide, useRideSession, useTripDriver, DRIVER_PLACEHOLDER } from '@/lib/useRide';
 import { useTripDraft } from '@/store/tripDraft';
 import { theme } from '@/theme/theme';
 
@@ -13,19 +16,29 @@ const noop = () => {};
 
 export default function Fin() {
   const insets = useSafeAreaInsets();
-  const { driver, finalFareCents, reset } = useDemoRide();
+  const { ride } = useActiveRide();
+  const driverQ = useTripDriver(ride?.driverId, ride?.vehicleId);
+  const driver = driverQ.data ?? DRIVER_PLACEHOLDER;
   const setDestination = useTripDraft((s) => s.setDestination);
   const ok = useRideGuard(['completed']);
   const [stars, setStars] = useState(0);
   const [comment, setComment] = useState('');
   useHardwareBack(noop);
 
-  if (!ok || !driver) return null;
-  // La guarda de ruta lleva a inicio al quedar el viaje en 'idle'.
+  // Cerrar = marcar el viaje como visto; la guarda de ruta lleva a inicio al quedar sin viaje.
   const done = () => {
+    if (!ride) return;
     setDestination(null);
-    reset();
+    useRideSession.getState().dismiss(ride.id);
   };
+  const rate = useMutation({
+    mutationFn: () => rateRide(ride!.id, stars, comment.trim()),
+    onSuccess: done,
+    onError: (e) => rideErrorCode(e) === 'already_rated' && done(), // ya calificado antes: nada que reintentar
+  });
+
+  if (!ok || !ride) return null;
+  const finalFareCents = ride.finalFareCents;
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + theme.spacing.xl, paddingBottom: insets.bottom + theme.spacing.md }]}>
@@ -41,15 +54,20 @@ export default function Fin() {
           </Text>
         </View>
         <Text>
-          Conductor: <Text variant="body16Medium">{driver.profile.full_name ?? 'Conductor'}</Text>
+          Conductor: <Text variant="body16Medium">{driver.name}</Text>
         </Text>
         <Text variant="title18">¿Cómo estuvo tu viaje?</Text>
         <RatingStars value={stars} onChange={setStars} />
         <TextField label="Comentario (opcional)" value={comment} onChangeText={setComment} maxLength={200} multiline />
       </ScrollView>
       <View style={styles.actions}>
-        <Button label="Enviar calificación" disabled={stars === 0} onPress={done} />
-        <Button label="Omitir" variant="secondary" onPress={done} />
+        {rate.isError && (
+          <Text variant="body14" accessibilityRole="alert" color={theme.colors.danger}>
+            {rideErrorMessage(rate.error)}
+          </Text>
+        )}
+        <Button label="Enviar calificación" loading={rate.isPending} disabled={stars === 0} onPress={() => rate.mutate()} />
+        <Button label="Omitir" variant="secondary" disabled={rate.isPending} onPress={done} />
       </View>
     </KeyboardAvoidingView>
     </View>

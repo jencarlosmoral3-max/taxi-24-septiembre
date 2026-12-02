@@ -1,5 +1,5 @@
 import { Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, useFonts } from '@expo-google-fonts/poppins';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -9,6 +9,8 @@ import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { SessionProvider, useMyPhone, useSession } from '@/lib/auth';
+import { queryClient } from '@/lib/queryClient';
+import { RideSync } from '@/lib/useRide';
 import { Button, Text } from '@/components';
 import { useAppMode } from '@/store/appMode';
 import { useOnboarding } from '@/store/onboarding';
@@ -20,7 +22,6 @@ import '../spike/gps-task'; // SPIKE F-06: registra la task tambien en arranque 
 export { ErrorBoundary } from 'expo-router';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
-const queryClient = new QueryClient();
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
@@ -98,6 +99,8 @@ function Gate() {
   const hasPhone = anon || !!phone.data;
   const inApp = hasSession && hasPhone && profileDone;
   return (
+    <>
+    {inApp && mode === 'passenger' && <RideSync />}
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}>
       <Stack.Protected guard={!hasSession && !seenOnboarding}>
         <Stack.Screen name="onboarding" />
@@ -144,5 +147,6 @@ function Gate() {
         <Stack.Screen name="spike-gps" />
       </Stack.Protected>
     </Stack>
+    </>
   );
 }

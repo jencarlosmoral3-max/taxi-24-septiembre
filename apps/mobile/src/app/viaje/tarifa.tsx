@@ -1,14 +1,18 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Chip, MoneyField, Text, TextField } from '@/components';
-import { fareZone, KIND_LABEL, MAX_PASSENGERS, minFareCents, ZONE_LABEL, type VehicleKind } from '@/demo/fare';
-import { suggestedFareCents, useRideGuard } from '@/demo/passengerExtras';
-import { useDemoRide } from '@/demo/useDemoRide';
+import { KIND_LABEL, MAX_PASSENGERS, ZONE_LABEL } from '@/lib/labels';
+import { useRoute } from '@/lib/geo';
 import { formatMoney } from '@/lib/money';
+import { distanceM, rideErrorMessage } from '@/lib/rideCore';
+import { useRideGuard } from '@/lib/rideUi';
+import { createRide, quoteFare, type VehicleKind } from '@/lib/rides';
+import { useRefreshRide } from '@/lib/useRide';
 import { useTripDraft } from '@/store/tripDraft';
 import { theme } from '@/theme/theme';
 
@@ -21,22 +25,40 @@ export default function Tarifa() {
   const insets = useSafeAreaInsets();
   const origin = useTripDraft((s) => s.origin);
   const destination = useTripDraft((s) => s.destination);
-  const requestRide = useDemoRide((s) => s.requestRide);
+  const refreshRide = useRefreshRide();
   const ok = useRideGuard(['idle']);
   const [fare, setFare] = useState<number | null | undefined>(undefined); // undefined = aun la sugerida
   const [kind, setKind] = useState<VehicleKind>('taxi');
   const [passengers, setPassengers] = useState(1);
   const [comment, setComment] = useState('');
 
+  // Distancia y duracion de la ruta por calles; si la ruta falla se usa la recta x1,3 a 25 km/h (solo para cotizar).
+  // shortcut: el servidor valida el minimo y la zona; la distancia es del cliente. Si hace falta, recalcular en el servidor.
+  const route = useRoute(origin, destination);
+  const straight = origin && destination ? distanceM(origin, destination) * 1.3 : 0;
+  const distM = route.data?.distanceM ?? straight;
+  const durS = route.data?.durationS ?? straight / (25 / 3.6);
+  const routeSettled = !!origin && !route.isLoading;
+  const quote = useQuery({
+    queryKey: ['quote', kind, origin?.lat, origin?.lng, destination?.lat, destination?.lng, Math.round(distM), Math.round(durS)],
+    enabled: routeSettled && !!destination,
+    retry: false,
+    queryFn: () => quoteFare({ kind, origin: origin!, destination: destination!, distanceM: distM, durationS: durS }),
+  });
+  const request = useMutation({
+    mutationFn: createRide,
+    onSettled: () => refreshRide(), // el guarda de ruta lleva a esperando (o a la pantalla del viaje abierto)
+  });
+
   if (!destination) return <Redirect href="/" />;
   if (!ok) return null;
 
-  const zone = fareZone(origin ?? destination, destination);
-  const minCents = minFareCents(kind, zone);
   const maxPassengers = MAX_PASSENGERS[kind];
-  const suggested = suggestedFareCents(origin, destination, kind);
-  const cents = fare === undefined ? suggested : fare;
-  const error = cents === null ? 'Ingresa tu tarifa.' : cents < minCents ? `El mínimo del sindicato es ${formatMoney(minCents)}.` : undefined;
+  const q = quote.data;
+  const minCents = q?.minFareCents ?? 0;
+  const suggested = q?.fareCents ?? 0;
+  const cents = fare === undefined ? (q ? suggested : null) : fare;
+  const error = !q ? undefined : cents === null ? 'Ingresa tu tarifa.' : cents < minCents ? `El mínimo del sindicato es ${formatMoney(minCents)}.` : undefined;
   const pickKind = (k: VehicleKind) => {
     if (k === kind) return;
     setKind(k);
@@ -76,15 +98,26 @@ export default function Tarifa() {
           <Row icon="map-marker" color={theme.colors.text} label="Destino" value={destination.name} />
         </View>
 
-        <View style={styles.suggested}>
-          <View>
-            <Text muted>Sugerida</Text>
-            <Text variant="body14" muted>
-              Zona: {ZONE_LABEL[zone]}
+        {quote.isError ? (
+          <View style={styles.card}>
+            <Text accessibilityRole="alert" color={theme.colors.danger}>
+              {rideErrorMessage(quote.error)}
             </Text>
+            <Button label="Reintentar" variant="secondary" onPress={() => quote.refetch()} />
           </View>
-          <Text variant="amount20">{formatMoney(suggested)}</Text>
-        </View>
+        ) : !q ? (
+          <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Calculando tarifa sugerida" />
+        ) : (
+          <View style={styles.suggested}>
+            <View>
+              <Text muted>Sugerida</Text>
+              <Text variant="body14" muted>
+                Zona: {ZONE_LABEL[q.zone]}
+              </Text>
+            </View>
+            <Text variant="amount20">{formatMoney(suggested)}</Text>
+          </View>
+        )}
         <MoneyField valueCents={cents} onChangeCents={setFare} error={error} />
         <View style={styles.chips}>
           {[-1, 1, 2].map((d) => (
@@ -119,11 +152,18 @@ export default function Tarifa() {
             Falta tu punto de recogida. Vuelve al inicio y fíjalo.
           </Text>
         )}
+        {request.isError && (
+          <Text variant="body14" accessibilityRole="alert" color={theme.colors.danger}>
+            {rideErrorMessage(request.error)}
+          </Text>
+        )}
         <Button
           label="Buscar conductor"
-          disabled={!!error || !origin}
+          loading={request.isPending}
+          disabled={!!error || !origin || !q || cents === null}
           onPress={() => {
-            if (origin && cents !== null && !error) requestRide(cents, { kind, passengers, comment: comment.trim() });
+            if (origin && q && cents !== null && !error)
+              request.mutate({ kind, origin: { ...origin, text: origin.name }, destination: { ...destination, text: destination.name }, fareCents: cents, passengers, comment: comment.trim() });
           }}
         />
       </View>

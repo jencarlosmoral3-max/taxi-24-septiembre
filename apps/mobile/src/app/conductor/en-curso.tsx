@@ -6,7 +6,7 @@ import { AccessibilityInfo, Alert, StyleSheet, useWindowDimensions, View } from 
 
 import { Button, Text } from '@/components';
 import { MapScreen } from '@/components/driver/MapScreen';
-import { useReduceMotion } from '@/demo/passengerExtras';
+import { useReduceMotion } from '@/lib/rideUi';
 import { VEHICLE_NOUN } from '@/demo/fare';
 import { DEMO_MANEUVERS, DEMO_ROUTE, pointAt, ROUTE_CUM, ROUTE_METERS } from '@/demo/route';
 import { useDemoDriver } from '@/demo/useDemoDriver';

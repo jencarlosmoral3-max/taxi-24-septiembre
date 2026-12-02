@@ -1,18 +1,28 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
-import { Text } from '@/components';
+import { Button, Text } from '@/components';
 import { CommonScreen, rowStyles } from '@/demo/CommonScreen';
 import { formatDateTime, tripDate, tripStatus } from '@/demo/commonExtras';
-import { DEMO_TRIPS } from '@/demo/data';
 import { formatMoney } from '@/lib/money';
+import { rideErrorMessage } from '@/lib/rideCore';
+import { useTrips } from '@/lib/useTrips';
 import { theme } from '@/theme/theme';
 
 export default function Historial() {
+  const trips = useTrips();
+  const list = trips.data ?? [];
   return (
     <CommonScreen title="Historial de viajes">
-      {DEMO_TRIPS.length === 0 && (
+      {trips.isPending && <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Cargando viajes" />}
+      {trips.isError && (
+        <>
+          <Text accessibilityRole="alert">{rideErrorMessage(trips.error)}</Text>
+          <Button label="Reintentar" variant="secondary" onPress={() => trips.refetch()} />
+        </>
+      )}
+      {trips.isSuccess && list.length === 0 && (
         <View style={styles.empty}>
           <MaterialCommunityIcons name="taxi" size={theme.size.icon * 2} color={theme.colors.textMuted} />
           <Text muted style={styles.center}>
@@ -20,7 +30,7 @@ export default function Historial() {
           </Text>
         </View>
       )}
-      {DEMO_TRIPS.map((t) => {
+      {list.map((t) => {
         const st = tripStatus(t.status);
         const date = formatDateTime(tripDate(t), false);
         return (
