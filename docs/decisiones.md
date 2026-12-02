@@ -152,3 +152,14 @@ Aprobado por: CTO ("Lo creo ahora", 2026-12-02); diseño del chairman tras revie
 | Disparo con `pg_net` desde un trigger (una llamada por transacción), no con cron | Un pedido no puede esperar 60 s | Si falla la entrega, se reintenta solo con el siguiente evento; avisos de más de 2 min se descartan | Agregar cron si hiciera falta |
 | Secreto compartido en `private.push_config` (sin acceso de clientes) en vez de Vault | Vault solo agrega cifrado en backups; el secreto solo permite vaciar la bandeja | — | Mover a Vault |
 | Texto del aviso al conductor con origen → destino y tarifa, visibilidad privada en pantalla bloqueada | Es lo que el conductor ya ve en la app | Direcciones pasan por servidores de Google | Quitar el detalle del cuerpo |
+
+## 2026-12-02 · Formularios, baja de cuenta y rol admin
+Aprobado por: CTO en sesión (2026-12-02). PRs #47 y #49.
+
+| Decisión | Por qué | Riesgo | Cómo revertir |
+|---|---|---|---|
+| Fechas de SOAT e inspección del conductor se guardan como **propuesta** (`vehicles.proposed_*`), el sindicato las confirma | Antes se pedían y se descartaban; guardarlas en las columnas reales dejaba aprobar sin revisar | Ninguno para la aprobación: las reales solo las fija `admin_set_vehicle_docs` | Dejar de enviar `soat_expires_at`/`inspection_expires_at` desde la app |
+| Selector de fecha nativo en vez de texto MM/AAAA | Errores de escritura | Librería nativa nueva (requiere build) | Volver al `TextField` |
+| Eliminación de cuenta **real** (Google Play) por anonimización, no borrado de `auth.users` | Las FK `restrict` conservan viajes, calificaciones y SOS para el sindicato | Placa del conductor eliminado sigue ocupada; datos de viajes (origen/destino, ruta) se conservan sin nombre | Revocar `delete_my_account` y quitar el botón |
+| Rol admin para `jencarlosmoral3@gmail.com` | Pedido del CTO para operar el panel | Cuenta con acceso a datos personales de conductores | `runbook-admin.md` (quitar `role` de `raw_app_meta_data`) |
+| Secretos de push cargados por la CLI con la sesión del CTO; nunca por el chat | La clave de la cuenta de servicio no pasa por el modelo | Rotación manual de `PUSH_SHARED_SECRET` + fila `secret` | `runbook-push.md` |
