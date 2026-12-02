@@ -11,6 +11,7 @@ type Vehiculo = {
   id: string; plate: string; brand: string | null; model: string | null; color: string | null; year: number | null; ruat: string | null;
   kind: Enums["vehicle_kind"]; ownership: Enums["vehicle_ownership"]; owner_name: string | null;
   soat_expires_at: string | null; inspection_expires_at: string | null;
+  proposed_soat_expires_at: string | null; proposed_inspection_expires_at: string | null;
 };
 type Solicitud = {
   driver_id: string; created_at: string; updated_at: string; full_name: string | null; phone: string | null; union_member_number: string | null;
@@ -45,8 +46,10 @@ export function SolicitudesView() {
   const sel = lista?.find((s) => s.driver_id === selId) ?? lista?.[0] ?? null;
   const v = sel?.vehicle ?? null;
   // Los campos de fecha parten de lo guardado y solo se desvían mientras se edita ese mismo vehículo.
-  const soat = ed && ed.vid === v?.id ? ed.soat : (v?.soat_expires_at ?? "");
-  const insp = ed && ed.vid === v?.id ? ed.insp : (v?.inspection_expires_at ?? "");
+  const soat = ed && ed.vid === v?.id ? ed.soat : (v?.soat_expires_at ?? v?.proposed_soat_expires_at ?? "");
+  const insp = ed && ed.vid === v?.id ? ed.insp : (v?.inspection_expires_at ?? v?.proposed_inspection_expires_at ?? "");
+  const propSoat = !v?.soat_expires_at && !!v?.proposed_soat_expires_at;
+  const propInsp = !v?.inspection_expires_at && !!v?.proposed_inspection_expires_at;
   const faltantes = sel ? DOC_TYPES.filter((t) => !docActual(sel, t) || docActual(sel, t)?.status === "rejected") : [];
   const vigente = !!v?.soat_expires_at && !!v.inspection_expires_at && !vencido(v.soat_expires_at) && !vencido(v.inspection_expires_at);
   const motivos = [
@@ -185,15 +188,17 @@ export function SolicitudesView() {
             {v && (
               <section aria-labelledby="h-vig" className="rounded-input border border-border bg-surface-2 p-4">
                 <h3 id="h-vig" className="text-base font-semibold">Vigencias</h3>
-                <p className="mt-1 text-sm text-text-muted">Si el conductor propuso fechas, ya aparecen aquí: compáralas con los documentos subidos, corrígelas si hace falta y pulsa «Guardar vigencias». Sin fechas vigentes no se puede aprobar.</p>
+                <p className="mt-1 text-sm text-text-muted">Fíjalas según los documentos subidos. Si el conductor propuso fechas, aparecen aquí como punto de partida, pero no valen hasta que pulses «Guardar vigencias». Sin fechas vigentes no se puede aprobar.</p>
                 <div className="mt-3 flex flex-wrap items-end gap-4">
                   <div className="w-full sm:w-48">
                     <label htmlFor="soat" className="label">SOAT vence</label>
                     <input id="soat" type="date" min={hoyBo()} value={soat} onChange={(e) => v && setEd({ vid: v.id, soat: e.target.value, insp })} className="field" />
+                    {propSoat && !ed && <p className="mt-1 text-xs text-text-muted">Propuesta por el conductor</p>}
                   </div>
                   <div className="w-full sm:w-48">
                     <label htmlFor="insp" className="label">Inspección vence</label>
                     <input id="insp" type="date" min={hoyBo()} value={insp} onChange={(e) => v && setEd({ vid: v.id, soat, insp: e.target.value })} className="field" />
+                    {propInsp && !ed && <p className="mt-1 text-xs text-text-muted">Propuesta por el conductor</p>}
                   </div>
                   <button type="button" className="btn-secondary" disabled={ocupado} onClick={guardarVigencias}>Guardar vigencias</button>
                 </div>

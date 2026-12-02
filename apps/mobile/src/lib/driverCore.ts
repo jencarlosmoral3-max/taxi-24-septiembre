@@ -124,7 +124,7 @@ export function parseApplication(row: Obj | null | undefined): DriverApplication
     unionNumber: str(row.union_member_number),
     ci: str(row.ci_number),
     vehicle: v
-      ? { kind: v.kind === 'moto' ? 'moto' : 'taxi', plate: str(v.plate), brand: str(v.brand), model: str(v.model), color: str(v.color), year: num(v.year), ruat: str(v.ruat), ownership: v.ownership === 'hired' ? 'hired' : 'owner', ownerName: typeof v.owner_name === 'string' ? v.owner_name : null, soatExpiresAt: typeof v.soat_expires_at === 'string' ? v.soat_expires_at : null, inspectionExpiresAt: typeof v.inspection_expires_at === 'string' ? v.inspection_expires_at : null }
+      ? { kind: v.kind === 'moto' ? 'moto' : 'taxi', plate: str(v.plate), brand: str(v.brand), model: str(v.model), color: str(v.color), year: num(v.year), ruat: str(v.ruat), ownership: v.ownership === 'hired' ? 'hired' : 'owner', ownerName: typeof v.owner_name === 'string' ? v.owner_name : null, soatExpiresAt: typeof v.proposed_soat_expires_at === 'string' ? v.proposed_soat_expires_at : null, inspectionExpiresAt: typeof v.proposed_inspection_expires_at === 'string' ? v.proposed_inspection_expires_at : null }
       : null,
     documents,
   };

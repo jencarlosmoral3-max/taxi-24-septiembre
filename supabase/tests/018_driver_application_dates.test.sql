@@ -1,5 +1,5 @@
 begin;
-select plan(14);
+select plan(18);
 
 -- d1 alta con fechas; d2 sin fechas; d3 fechas inválidas; d4 rechazado que reenvía (y cambia de placa).
 create function pg_temp.id(p text) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-0000000000' || p)::uuid $$;
@@ -25,18 +25,35 @@ begin
   execute 'set local role authenticated';
 end $$;
 create function pg_temp.dates(d uuid) returns text language sql security definer as $$
+  select coalesce(v.proposed_soat_expires_at::text, 'null') || '/' || coalesce(v.proposed_inspection_expires_at::text, 'null') from private.active_vehicle(d) v $$;
+-- Fechas reales (las que valen para emparejar y aprobar): solo las fija el admin.
+create function pg_temp.real_dates(d uuid) returns text language sql security definer as $$
   select coalesce(v.soat_expires_at::text, 'null') || '/' || coalesce(v.inspection_expires_at::text, 'null') from private.active_vehicle(d) v $$;
+create function pg_temp.try_approve(d uuid) returns void language plpgsql security definer as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', pg_temp.id('d1'), 'role', 'authenticated', 'is_anonymous', false,
+    'app_metadata', json_build_object('role', 'admin'))::text, true);
+  perform public.admin_review_driver(d, true, null,
+    (select array_agg(id) from public.driver_documents where driver_id = d and status = 'pending'), (select updated_at from public.drivers where profile_id = d));
+end $$;
 create function pg_temp.soon(n int) returns text language sql stable security definer as $$ select (private.today_bo() + n)::text $$;
 
-grant execute on function pg_temp.id(text), pg_temp.payload(text, jsonb, jsonb), pg_temp.login(uuid), pg_temp.dates(uuid), pg_temp.soon(int) to public;
+grant execute on function pg_temp.id(text), pg_temp.payload(text, jsonb, jsonb), pg_temp.login(uuid), pg_temp.dates(uuid), pg_temp.real_dates(uuid), pg_temp.try_approve(uuid), pg_temp.soon(int) to public;
 select pg_temp.login(pg_temp.id('d1'));
 select lives_ok($$select public.submit_driver_application(pg_temp.payload('d1', jsonb_build_object('soat_expires_at', pg_temp.soon(100), 'inspection_expires_at', pg_temp.soon(200))))$$, 'd1: envía con fechas');
 reset role;
 select is(pg_temp.dates(pg_temp.id('d1')), pg_temp.soon(100) || '/' || pg_temp.soon(200), 'd1: fechas guardadas en el vehículo');
 select pg_temp.login(pg_temp.id('d1'));
-select is((select (vehicle ->> 'soat_expires_at') || '/' || (vehicle ->> 'inspection_expires_at') from public.get_my_driver_application()),
-  pg_temp.soon(100) || '/' || pg_temp.soon(200), 'd1: get_my_driver_application las devuelve');
+select is((select (vehicle ->> 'proposed_soat_expires_at') || '/' || (vehicle ->> 'proposed_inspection_expires_at') from public.get_my_driver_application()),
+  pg_temp.soon(100) || '/' || pg_temp.soon(200), 'd1: get_my_driver_application devuelve la propuesta');
 select lives_ok($$select public.submit_driver_application(pg_temp.payload('d1', jsonb_build_object('soat_expires_at', pg_temp.soon(0), 'inspection_expires_at', pg_temp.soon(3650))))$$, 'd1: hoy y hoy+3650 son válidos (límites)');
+
+reset role;
+select is(pg_temp.dates(pg_temp.id('d1')), pg_temp.soon(0) || '/' || pg_temp.soon(3650), 'd1: la propuesta quedó en las columnas proposed_*');
+select is(pg_temp.real_dates(pg_temp.id('d1')), 'null/null', 'd1: las fechas reales siguen NULL (solo las fija el admin)');
+select throws_ok($$select pg_temp.try_approve(pg_temp.id('d1'))$$, 'P0001', 'documents_expired', 'd1: con solo propuestas, aprobar sigue bloqueado (documents_expired)');
+select pg_temp.login(pg_temp.id('d1'));
+select throws_ok($$update public.vehicles set proposed_soat_expires_at = current_date + 5$$, '42501', null, 'd1: no escribe las columnas propuestas por API');
 
 select pg_temp.login(pg_temp.id('d2'));
 select lives_ok($$select public.submit_driver_application(pg_temp.payload('d2'))$$, 'd2: sin fechas');

@@ -1,7 +1,14 @@
--- Las fechas de SOAT e inspección que el conductor escribe en el formulario ahora se guardan como PROPUESTA en
--- vehicles.soat_expires_at / inspection_expires_at (las mismas columnas que fija admin_set_vehicle_docs). Opcionales; ausentes = NULL.
--- El sindicato las confirma o corrige antes de aprobar (admin_set_vehicle_docs las sobrescribe). Mismo contrato, grants y checks que antes.
--- Cada envío reemplaza ambas fechas con las del formulario (un reenvío sin fechas las deja en NULL).
+-- Las fechas de SOAT e inspección que el conductor escribe en el formulario se guardan como PROPUESTA en columnas aparte
+-- (vehicles.proposed_soat_expires_at / proposed_inspection_expires_at). Las columnas reales (soat_expires_at / inspection_expires_at,
+-- las que miran vehicle_docs_valid y admin_review_driver) siguen fijándose SOLO con admin_set_vehicle_docs: la aprobación no cambia.
+-- El panel admin muestra la propuesta como valor inicial de sus campos; el sindicato la confirma o corrige con "Guardar vigencias".
+-- Opcionales; ausentes = NULL. Cada envío reemplaza ambas propuestas. Mismo contrato, grants y checks que antes.
+-- Sin grants de columna nuevos: authenticated no puede leer ni escribir las columnas propuestas por API (solo RPC definer).
+-- El trigger vehicles_reset_docs no las toca: cada envío las reescribe de todos modos.
+
+alter table public.vehicles add column proposed_soat_expires_at date, add column proposed_inspection_expires_at date;
+comment on column public.vehicles.proposed_soat_expires_at is 'Vencimiento del SOAT propuesto por el conductor al postular. No vale para el emparejamiento: el sindicato lo confirma con admin_set_vehicle_docs.';
+comment on column public.vehicles.proposed_inspection_expires_at is 'Vencimiento de la inspección propuesto por el conductor al postular. No vale para el emparejamiento: el sindicato lo confirma con admin_set_vehicle_docs.';
 
 create or replace function public.submit_driver_application(p jsonb) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -120,8 +127,8 @@ begin
   exception when unique_violation then
     raise exception 'plate_taken' using errcode = 'P0001';
   end;
-  -- Aparte del insert/update: el trigger vehicles_reset_docs anula las fechas cuando cambian tipo, placa, RUAT o propiedad.
-  update public.vehicles set soat_expires_at = v_soat, inspection_expires_at = v_insp
+  -- Solo las propuestas; las fechas reales las fija el admin.
+  update public.vehicles set proposed_soat_expires_at = v_soat, proposed_inspection_expires_at = v_insp
     where id = (select av.id from private.active_vehicle(v_uid) av);
 
   -- Documentos: el pendiente con otra ruta se borra; el de la misma ruta se conserva.
@@ -136,3 +143,40 @@ end $$;
 
 revoke all on function public.submit_driver_application(jsonb) from public, anon;
 grant execute on function public.submit_driver_application(jsonb) to authenticated;
+
+-- Lectura: el panel admin y el propio conductor (para precargar un reenvío) ven la propuesta.
+create or replace function public.admin_list_driver_applications() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  return coalesce((
+    select jsonb_agg(to_jsonb(x) order by x.created_at) from (
+      select d.profile_id as driver_id, d.created_at, d.updated_at, p.full_name, cp.phone, d.union_member_number, d.license_number, d.ci_number,
+        (select to_jsonb(v) from (
+          select av.id, av.plate, av.brand, av.model, av.color, av.year, av.ruat, av.kind, av.ownership, av.owner_name,
+                 av.soat_expires_at, av.inspection_expires_at, av.proposed_soat_expires_at, av.proposed_inspection_expires_at
+          from private.active_vehicle(d.profile_id) av) v) as vehicle,
+        coalesce((select jsonb_agg(jsonb_build_object('id', dd.id, 'type', dd.type, 'storage_path', dd.storage_path,
+                  'status', dd.status, 'reason', dd.reason, 'created_at', dd.created_at) order by dd.created_at desc)
+                  from public.driver_documents dd where dd.driver_id = d.profile_id), '[]'::jsonb) as documents
+      from public.drivers d
+      join public.profiles p on p.id = d.profile_id
+      left join private.contact_phones cp on cp.profile_id = d.profile_id
+      where d.status = 'pending') x), '[]'::jsonb);
+end $$;
+
+create or replace function public.get_my_driver_application()
+returns table (status public.driver_status, rejected_reason text, approved_at timestamptz, union_member_number text,
+               ci_number text, license_number text, updated_at timestamptz, vehicle jsonb, documents jsonb)
+language sql stable security definer set search_path = '' as $$
+  select d.status, d.rejected_reason, d.approved_at, d.union_member_number, d.ci_number, d.license_number, d.updated_at,
+    (select to_jsonb(v) from (
+       select av.id, av.kind, av.plate, av.brand, av.model, av.color, av.year, av.ruat, av.ownership, av.owner_name,
+              av.soat_expires_at, av.inspection_expires_at, av.proposed_soat_expires_at, av.proposed_inspection_expires_at
+       from private.active_vehicle(d.profile_id) av) v),
+    coalesce((select jsonb_agg(jsonb_build_object('id', dd.id, 'type', dd.type, 'storage_path', dd.storage_path, 'status', dd.status,
+                'reason', dd.reason, 'created_at', dd.created_at) order by dd.created_at desc, dd.id)
+              from public.driver_documents dd
+              where dd.driver_id = d.profile_id), '[]'::jsonb)
+  from public.drivers d where d.profile_id = (select auth.uid())
+$$;
