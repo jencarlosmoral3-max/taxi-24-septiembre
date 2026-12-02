@@ -228,18 +228,25 @@ let lastPos: LatLng | null = null; // ultima posicion enviada: sirve para avisar
 export const heartbeatNow = (): Promise<boolean> => (lastPos ? setDriverLocation({ pos: lastPos, online: true }).then(() => true, () => false) : Promise.resolve(false));
 // Cierre de sesion en linea: avisa fuera de linea sin esperar mas de `ms`. Mejor esfuerzo.
 export const goOfflineNow = (ms = 3000): Promise<void> =>
-  lastPos ? Promise.race([setDriverLocation({ pos: lastPos, online: false }).catch(() => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve();
+  lastPos ? Promise.race([sendOffline(lastPos), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve();
+// Aviso "fuera de linea": espera (max 3 s) un latido en vuelo para que no llegue despues y deje al conductor en linea.
+const sendOffline = async (pos: LatLng): Promise<void> => {
+  await Promise.race([inflight, new Promise<void>((r) => setTimeout(r, 3000))]);
+  await setDriverLocation({ pos, online: false }).catch(() => {});
+};
 
 // --- Ubicacion en segundo plano (solo Android): servicio en primer plano con una tarea de expo-task-manager. Corre con el permiso "en uso":
 // Android lo trata como "en uso" mientras el servicio se haya iniciado con la app visible, asi que no hace falta "todo el tiempo". ---
 const TASK = 'vyro-driver-location';
 let fails = 0; // latidos seguidos sin llegar al servidor
-let taskInRide = false; // shortcut: en un arranque en frio de la tarea (app cerrada) vale false hasta que la app se abra; solo afecta si un rechazo definitivo saca de linea en viaje
+let taskInRide = false;
 let stopped = true; // nadie pidio rastreo en este contexto JS: una tarea restaurada por el sistema (crash, actualizacion, reinicio) se detiene sola
 let appliedRide: boolean | null = null; // opciones con las que corre el servicio (null = no iniciado por esta sesion)
 
 // Un latido al servidor (lo usan la tarea y el respaldo en primer plano). Cuenta fallos, sin lanzar.
-async function report(pos: LatLng, heading: number | null, speed: number | null, inRide: boolean): Promise<void> {
+let inflight: Promise<void> = Promise.resolve(); // ultimo latido en curso
+const report = (pos: LatLng, heading: number | null, speed: number | null, inRide: boolean): Promise<void> => (inflight = reportNow(pos, heading, speed, inRide));
+async function reportNow(pos: LatLng, heading: number | null, speed: number | null, inRide: boolean): Promise<void> {
   lastPos = pos;
   try {
     await setDriverLocation({ pos, heading, speed, online: true });
@@ -276,7 +283,11 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ 
 
 // Solo con la app activa: iniciar el servicio en segundo plano lanza ForegroundServiceStartNotAllowedException. Reiniciar con otro intervalo es volver a llamar.
 // true = el servicio corre (con estas opciones o las anteriores si el reinicio fallo).
-async function startBackgroundLocation(inRide: boolean): Promise<boolean> {
+// Las llamadas nativas de inicio/parada se serializan para que no se mezclen.
+let chain: Promise<unknown> = Promise.resolve();
+const serial = <T,>(fn: () => Promise<T>): Promise<T> => (chain = chain.then(fn, fn)) as Promise<T>;
+const startBackgroundLocation = (inRide: boolean): Promise<boolean> => serial(() => startNow(inRide));
+async function startNow(inRide: boolean): Promise<boolean> {
   stopped = false;
   taskInRide = inRide;
   try {
@@ -288,13 +299,21 @@ async function startBackgroundLocation(inRide: boolean): Promise<boolean> {
       pausesUpdatesAutomatically: false,
       foregroundService: { notificationTitle: 'Vyro en línea', notificationBody: 'Compartiendo tu ubicación con el sindicato y el pasajero', killServiceOnDestroy: true },
     });
+    if (stopped) { // se pidio parar mientras arrancaba
+      await Location.stopLocationUpdatesAsync(TASK).catch(() => {});
+      return false;
+    }
     appliedRide = inRide;
     return true;
   } catch {
     return await Location.hasStartedLocationUpdatesAsync(TASK).catch(() => false); // si ya corria, un reinicio fallido no la mata
   }
 }
-export async function stopBackgroundLocation(): Promise<void> {
+export function stopBackgroundLocation(): Promise<void> {
+  stopped = true; // sincrono: un arranque en curso lo ve y se cancela
+  return serial(stopNow);
+}
+async function stopNow(): Promise<void> {
   stopped = true;
   appliedRide = null;
   try {
@@ -365,7 +384,10 @@ export function DriverSync(): null {
     };
   }, [tracking, inRide]);
   useEffect(() => {
-    if (!tracking) void stopBackgroundLocation(); // tambien en arranque en frio: un servicio de una sesion anterior no debe seguir enviando
+    if (!tracking) {
+      void stopBackgroundLocation(); // tambien en arranque en frio: un servicio de una sesion anterior no debe seguir enviando
+      return;
+    }
     return () => {
       void stopBackgroundLocation();
       useDriverLocal.getState().setBackground(false);
@@ -375,7 +397,7 @@ export function DriverSync(): null {
   useEffect(() => {
     if (!inRide) return;
     return () => {
-      if (lastPos && !useDriverLocal.getState().online) setDriverLocation({ pos: lastPos, online: false }).catch(() => {});
+      if (lastPos && !useDriverLocal.getState().online) void sendOffline(lastPos);
     };
   }, [inRide]);
 
@@ -443,7 +465,7 @@ export function DriverSync(): null {
   useEffect(() => {
     if (!online) return;
     return () => {
-      if (lastPos) setDriverLocation({ pos: lastPos, online: false }).catch(() => {});
+      if (lastPos) void sendOffline(lastPos);
     };
   }, [online]);
 
