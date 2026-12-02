@@ -93,6 +93,9 @@ function DevComponentsScreen() {
           unionNumber="24"
           etaMin={4}
           priceCents={1500}
+          kind="moto"
+          ownership="hired"
+          badges={{ soatValid: true, inspectionValid: false, ruatRegistered: true }}
           onAccept={noop}
           onReject={noop}
         />
@@ -103,6 +106,10 @@ function DevComponentsScreen() {
           destination="Aeropuerto Viru Viru"
           distanceKm={12.4}
           offeredCents={3500}
+          kind="taxi"
+          zoneLabel="Expreso aeropuerto"
+          pickupDistanceM={1800}
+          pickupSurchargeCents={300}
           expiresAt={expiresAt}
           onAccept={noop}
           onCounter={noop}

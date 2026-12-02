@@ -12,9 +12,10 @@ import { theme } from '@/theme/theme';
 
 import { useTripDraft } from '@/store/tripDraft';
 
+import { minFareCents, quoteFareCents, type VehicleKind } from './fare';
 import { useDemoRide, type RideStatus } from './useDemoRide';
 
-export const MIN_FARE_CENTS = 1000; // minimo del sindicato (app_config)
+export const MIN_FARE_CENTS = minFareCents('taxi', 'urban'); // minimo del sindicato (app_config)
 
 // Si no hay origen en el borrador (p. ej. recarga de la app), las pantallas del viaje usan el centro de Santa Cruz de la Sierra en vez de quedar en blanco.
 const FALLBACK_ORIGIN: Place = { name: 'Mi ubicación', address: 'Santa Cruz de la Sierra', lat: -17.7833, lng: -63.1821 };
@@ -27,10 +28,9 @@ export function distanceKm(a: Place, b: Place): number {
   return 12742 * Math.asin(Math.sqrt(h));
 }
 
-// Bs 10 base + Bs 4/km, redondeado a Bs enteros, nunca bajo el minimo.
-export function suggestedFareCents(origin: Place | null, destination: Place): number {
-  const km = origin ? distanceKm(origin, destination) : 0;
-  return Math.max(MIN_FARE_CENTS, Math.round(10 + 4 * km) * 100);
+// Tarifa del modelo del sindicato (demo/fare.ts) sobre la distancia en linea recta.
+export function suggestedFareCents(origin: Place | null, destination: Place, kind: VehicleKind = 'taxi'): number {
+  return quoteFareCents(kind, origin ?? destination, destination, origin ? distanceKm(origin, destination) : 0);
 }
 
 export function useNow(ms = 1000): number {

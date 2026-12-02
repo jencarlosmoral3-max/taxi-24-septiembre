@@ -2,7 +2,7 @@
 import type { Enums } from '@vyro/db-types';
 import { create } from 'zustand';
 
-import { DEMO_OFFER_TEMPLATES, OFFER_TTL_MS, type DemoDriver, type DemoOffer } from './data';
+import { DEMO_DRIVERS, DEMO_OFFER_TEMPLATES_BY_KIND, OFFER_TTL_MS, type DemoDriver, type DemoOffer, type VehicleKind } from './data';
 
 export type RideStatus = Enums<'ride_status'> | 'idle'; // 'idle' = sin viaje
 
@@ -18,7 +18,11 @@ type State = {
   etaMin: number; // minutos hasta que llega el conductor
   finalFareCents: number | null;
   cancelReason: string | null;
-  requestRide: (fareCents: number) => void;
+  kind: VehicleKind;
+  passengers: number;
+  comment: string;
+  // Sin opts, un re-pedido en curso conserva tipo/pasajeros/comentario; un pedido nuevo usa taxi, 1 pasajero.
+  requestRide: (fareCents: number, opts?: { kind?: VehicleKind; passengers?: number; comment?: string }) => void;
   raiseFare: (cents: number) => void;
   acceptOffer: (offerId: string) => void;
   startRide: () => void;
@@ -27,7 +31,7 @@ type State = {
   reset: () => void;
 };
 
-const INITIAL: Omit<State, 'requestRide' | 'raiseFare' | 'acceptOffer' | 'startRide' | 'completeRide' | 'cancel' | 'reset'> = { status: 'idle', fareCents: null, offers: [], driver: null, etaMin: 0, finalFareCents: null, cancelReason: null };
+const INITIAL: Omit<State, 'requestRide' | 'raiseFare' | 'acceptOffer' | 'startRide' | 'completeRide' | 'cancel' | 'reset'> = { status: 'idle', fareCents: null, offers: [], driver: null, etaMin: 0, finalFareCents: null, cancelReason: null, kind: 'taxi', passengers: 1, comment: '' };
 
 let timers: ReturnType<typeof setTimeout>[] = [];
 const later = (fn: () => void, ms: number) => void timers.push(setTimeout(fn, ms));
@@ -38,10 +42,13 @@ const clearTimers = () => {
 
 export const useDemoRide = create<State>((set, get) => ({
   ...INITIAL,
-  requestRide: (fareCents) => {
+  requestRide: (fareCents, opts) => {
     clearTimers();
-    set({ ...INITIAL, status: 'requested', fareCents });
-    DEMO_OFFER_TEMPLATES.forEach((t, i) =>
+    const cur = get();
+    const prev = cur.status === 'requested' ? cur : INITIAL; // solo re-pedir conserva el pedido anterior
+    const kind = opts?.kind ?? prev.kind;
+    set({ ...INITIAL, status: 'requested', fareCents, kind, passengers: opts?.passengers ?? prev.passengers, comment: opts?.comment ?? prev.comment });
+    DEMO_OFFER_TEMPLATES_BY_KIND[kind].forEach((t, i) =>
       later(() => {
         const { status, fareCents: fare } = get();
         if (status !== 'requested' || fare === null) return;
@@ -64,7 +71,7 @@ export const useDemoRide = create<State>((set, get) => ({
   acceptOffer: (offerId) => {
     const { status, offers } = get();
     const offer = offers.find((o) => o.id === offerId);
-    const driver = DEMO_OFFER_TEMPLATES.find((t) => t.driver.profile.id === offer?.driver_id)?.driver;
+    const driver = DEMO_DRIVERS.find((d) => d.profile.id === offer?.driver_id);
     if (status !== 'requested' || !offer || !driver || offer.expiresAt < Date.now()) return;
     clearTimers();
     set({ status: 'assigned', driver, etaMin: offer.etaMin, finalFareCents: offer.price_cents, offers: [] });

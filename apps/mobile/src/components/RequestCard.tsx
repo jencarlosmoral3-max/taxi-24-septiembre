@@ -17,6 +17,10 @@ type Props = {
   destination: string;
   distanceKm: number;
   offeredCents: number;
+  kind?: 'taxi' | 'moto';
+  zoneLabel?: string; // p. ej. "Urbano"
+  pickupDistanceM?: number; // distancia del conductor al pasajero
+  pickupSurchargeCents?: number; // recargo por recoger lejos; > 0 habilita el chip "Con recogida"
   expiresAt: number; // ms epoch; el card cuenta hacia atras y llama onExpire una sola vez
   onAccept: () => void;
   onCounter: (totalCents: number) => void; // monto total ofertado (oferta + chip elegido)
@@ -27,7 +31,7 @@ type Props = {
 export function RequestCard(p: Props) {
   const { expiresAt, onExpire } = p;
   const [left, setLeft] = useState(() => secondsLeft(expiresAt));
-  const [extraBs, setExtraBs] = useState<number | null>(null);
+  const [pick, setPick] = useState<number | 'pickup' | null>(null); // chip elegido: +N Bs o el recargo de recogida
   const deadlineRef = useRef(expiresAt);
   const onExpireRef = useRef(onExpire);
   const firedRef = useRef(false);
@@ -58,13 +62,20 @@ export function RequestCard(p: Props) {
   }, []);
 
   const expired = left <= 0;
-  const totalCents = p.offeredCents + (extraBs ?? 0) * 100;
+  const surcharge = p.pickupSurchargeCents ?? 0;
+  const effectivePick = pick === 'pickup' && surcharge <= 0 ? null : pick; // chip oculto: descarta la seleccion
+  const extraCents = effectivePick === 'pickup' ? surcharge : (effectivePick ?? 0) * 100;
+  const totalCents = p.offeredCents + extraCents;
+  const fmtKm = (km: number) => km.toFixed(1).replace('.', ',');
+  const tripText = `${fmtKm(p.distanceKm)} km`;
+  const distanceText = p.pickupDistanceM !== undefined ? `A ${fmtKm(p.pickupDistanceM / 1000)} km de ti · viaje ${tripText}` : tripText;
+  const tag = [p.kind === 'moto' ? 'Moto' : p.kind === 'taxi' ? 'Taxi' : null, p.zoneLabel].filter(Boolean).join(' · ');
 
   return (
     <View style={styles.card}>
       <View style={styles.row}>
         <Text variant="body14" muted>
-          {p.distanceKm.toFixed(1).replace('.', ',')} km
+          {distanceText}
         </Text>
         <View style={styles.timer} accessible accessibilityLabel={`Expira en ${left} segundos`}>
           {left <= 5 && !expired && (
@@ -73,6 +84,14 @@ export function RequestCard(p: Props) {
           <Text variant="body14Medium">{left} s</Text>
         </View>
       </View>
+      {!!tag && (
+        <View style={styles.place}>
+          <MaterialCommunityIcons name={p.kind === 'moto' ? 'motorbike' : 'car'} size={theme.size.icon} color={theme.colors.textMuted} />
+          <Text variant="body14Medium" muted>
+            {tag}
+          </Text>
+        </View>
+      )}
       <View style={styles.place}>
         <MaterialCommunityIcons name="circle-medium" size={theme.size.icon} color={theme.colors.primary} />
         <Text variant="body16Medium" style={styles.flex}>
@@ -92,16 +111,26 @@ export function RequestCard(p: Props) {
             neutral
             label={`+${n} Bs`}
             accessibilityLabel={`Contraofertar ${formatMoney((p.offeredCents + n * 100))}`}
-            selected={extraBs === n}
+            selected={pick === n}
             disabled={expired}
-            onPress={() => setExtraBs(extraBs === n ? null : n)}
+            onPress={() => setPick(pick === n ? null : n)}
           />
         ))}
+        {surcharge > 0 && (
+          <Chip
+            neutral
+            label={`Con recogida +${formatMoney(surcharge)}`}
+            accessibilityLabel={`Contraofertar ${formatMoney(p.offeredCents + surcharge)} con recargo de recogida`}
+            selected={pick === 'pickup'}
+            disabled={expired}
+            onPress={() => setPick(pick === 'pickup' ? null : 'pickup')}
+          />
+        )}
       </View>
       <Button
-        label={extraBs === null ? `Aceptar ${formatMoney(p.offeredCents)}` : `Ofertar ${formatMoney(totalCents)}`}
+        label={effectivePick === null ? `Aceptar ${formatMoney(p.offeredCents)}` : `Ofertar ${formatMoney(totalCents)}`}
         disabled={expired}
-        onPress={() => (extraBs === null ? p.onAccept() : p.onCounter(totalCents))}
+        onPress={() => (effectivePick === null ? p.onAccept() : p.onCounter(totalCents))}
       />
       <Button label="Ignorar" variant="secondary" onPress={p.onIgnore} />
     </View>
