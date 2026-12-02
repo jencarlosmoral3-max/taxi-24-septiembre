@@ -5,15 +5,17 @@ import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text } from '@/components';
-import { driverTag } from '@/lib/driverCore';
+import { PHOTO_LABELS } from '@/components/driver/PhotoSlot';
+import { driverTag, photoStep, type PhotoKey } from '@/lib/driverCore';
 import { openUrl, UNION_WHATSAPP } from '@/lib/driverFlow';
 import { useApplicationState } from '@/lib/useDriver';
+import { useSlow } from '@/lib/useSlow';
 import { rideErrorMessage } from '@/lib/rideCore';
 import { theme } from '@/theme/theme';
 
 const NEXT = [
   'El sindicato revisa tus documentos y tu vehículo.',
-  'Te avisamos cuando tu solicitud esté aprobada.',
+  'Abre Vyro para ver si ya te aprobaron.',
   'Entras a Vyro y te pones en línea para recibir pedidos.',
 ];
 
@@ -21,6 +23,7 @@ export default function Pendiente() {
   const insets = useSafeAreaInsets();
   const q = useApplicationState();
   const app = q.data ?? null;
+  const slow = useSlow(q.isPending);
   const leave = q.state === 'approved' || q.state === 'none';
   // dismissTo vuelve al inicio que ya esta en la pila (un Redirect apilaria un segundo inicio).
   useEffect(() => {
@@ -31,6 +34,12 @@ export default function Pendiente() {
     return (
       <View style={[styles.root, styles.content, pad]}>
         <ActivityIndicator color={theme.colors.primary} />
+        {slow && (
+          <>
+            <Text muted>Esto tarda más de lo normal. Revisa tu conexión.</Text>
+            <Button label="Reintentar" onPress={() => q.refetch()} />
+          </>
+        )}
       </View>
     );
   }
@@ -46,6 +55,8 @@ export default function Pendiente() {
   }
   if (leave) return null; // aprobada (o sin solicitud): el inicio decide
   const rejected = q.state === 'rejected';
+  const rejectedDocs = (Object.entries(app?.documents ?? {}) as [PhotoKey, { status: string; reason: string | null }][]).filter(([, d]) => d.status === 'rejected');
+  const firstStep = rejectedDocs.length ? Math.min(...rejectedDocs.map(([k]) => photoStep(k))) : undefined;
   const suspended = q.state === 'suspended';
   const wa = UNION_WHATSAPP && `https://wa.me/${UNION_WHATSAPP}?text=${encodeURIComponent('Hola, consulto por mi solicitud de conductor en Vyro.')}`;
   return (
@@ -65,7 +76,18 @@ export default function Pendiente() {
           <View style={styles.card}>
             <Text>{app?.rejectedReason || 'Sin motivo indicado. Escribe al sindicato.'}</Text>
           </View>
-          <Button label="Corregir y reenviar" onPress={() => router.replace('/conductor/registro')} />
+          {rejectedDocs.length > 0 && (
+            <View style={styles.card}>
+              <Text variant="title18">Documentos a corregir</Text>
+              {rejectedDocs.map(([k, d]) => (
+                <Text key={k}>
+                  <Text variant="body16Medium">{PHOTO_LABELS[k]}</Text>
+                  {d.reason ? `: ${d.reason}` : ''}
+                </Text>
+              ))}
+            </View>
+          )}
+          <Button label="Corregir solicitud" onPress={() => router.replace(firstStep ? `/conductor/registro?paso=${firstStep}` : '/conductor/registro')} />
         </>
       ) : (
         <>

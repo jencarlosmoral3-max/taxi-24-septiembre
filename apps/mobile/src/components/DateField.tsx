@@ -1,10 +1,11 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 
 import { theme } from '@/theme/theme';
 
+import { Button } from './Button';
 import { Text } from './Text';
 import { fieldStyles } from './TextField';
 
@@ -25,8 +26,11 @@ type Props = {
 // Fecha elegida con el selector nativo; se ve como un TextField. Con valor, la X lo vacía.
 export function DateField({ label, value, onChange, minimumDate, maximumDate, error, placeholder = 'Elegir fecha' }: Props) {
   const [open, setOpen] = useState(false);
-  // Android-only (por ahora): el diálogo nativo se cierra al elegir; en iOS el selector sería en línea y esto lo cerraría al primer cambio.
+  const [temp, setTemp] = useState<Date | null>(null); // iOS: fecha del spinner hasta tocar "Listo"
+  const ios = Platform.OS === 'ios';
+  // Android: el diálogo nativo se cierra al elegir. iOS: el spinner solo propone una fecha; se aplica con "Listo" y "Cancelar" la descarta.
   const onPick = (e: DateTimePickerEvent, d?: Date) => {
+    if (ios) return d ? setTemp(d) : undefined;
     setOpen(false);
     if (e.type === 'set' && d) onChange(d);
   };
@@ -39,7 +43,7 @@ export function DateField({ label, value, onChange, minimumDate, maximumDate, er
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${label}. ${value ? formatDateBo(value) : 'Sin fecha'}${error ? `. ${error}` : ''}`}
-          onPress={() => setOpen(true)}
+          onPress={() => { setTemp(null); setOpen(true); }}
           style={[fieldStyles.input, { justifyContent: 'center', minHeight: theme.size.touchMin }]}
         >
           <Text variant="body16" color={value ? theme.colors.text : theme.colors.textMuted}>
@@ -57,7 +61,13 @@ export function DateField({ label, value, onChange, minimumDate, maximumDate, er
           {error}
         </Text>
       )}
-      {open && <DateTimePicker value={value ?? minimumDate} mode="date" minimumDate={minimumDate} maximumDate={maximumDate} onChange={onPick} />}
+      {open && <DateTimePicker value={temp ?? value ?? minimumDate} mode="date" display={ios ? 'spinner' : undefined} minimumDate={minimumDate} maximumDate={maximumDate} onChange={onPick} />}
+      {open && ios && (
+        <>
+          <Button label="Listo" variant="secondary" onPress={() => { onChange(temp ?? value ?? minimumDate); setOpen(false); }} />
+          <Button label="Cancelar" variant="secondary" onPress={() => setOpen(false)} />
+        </>
+      )}
     </View>
   );
 }

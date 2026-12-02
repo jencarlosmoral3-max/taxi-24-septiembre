@@ -12,14 +12,22 @@ export async function getMyDriverApplication(): Promise<DriverApplication | null
 }
 
 // Sube una foto (jpeg/png) a driver-docs. El conductor solo escribe en su carpeta; el servidor la valida al enviar la solicitud.
+const UPLOAD_TIMEOUT_MS = 180_000;
 export async function uploadDriverDoc(path: string, uri: string, contentType: string): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const body = await (await fetch(uri)).arrayBuffer();
-    const { error } = await supabase.storage.from('driver-docs').upload(path, body, { contentType, upsert: false });
-    // Reintento tras un envio a medias: el objeto ya esta subido, no es un fallo.
-    if (error && !/already exists|duplicate/i.test(error.message)) throw error;
+    const run = async () => {
+      const body = await (await fetch(uri)).arrayBuffer();
+      const { error } = await supabase.storage.from('driver-docs').upload(path, body, { contentType, upsert: false });
+      // Reintento tras un envio a medias: el objeto ya esta subido, no es un fallo.
+      if (error && !/already exists|duplicate/i.test(error.message)) throw error;
+    };
+    // shortcut: el timeout no cancela la subida en curso (puede quedar un objeto huerfano; pruneDriverDocs lo limpia al reintentar).
+    await Promise.race([run(), new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), UPLOAD_TIMEOUT_MS); })]);
   } catch (e) {
     throw new RideError({ message: uploadErrorCode(e) });
+  } finally {
+    clearTimeout(timer);
   }
 }
 

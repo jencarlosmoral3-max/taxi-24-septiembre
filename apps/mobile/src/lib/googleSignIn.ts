@@ -6,6 +6,7 @@ import { goOfflineNow, stopBackgroundLocation, useDriverLocal } from '@/lib/useD
 import { useRideSession } from '@/lib/useRide';
 import { queryClient } from '@/lib/queryClient';
 import { useAppMode } from '@/store/appMode';
+import { useDriverDraft } from '@/store/driverDraft';
 import { useProfileSetup } from '@/store/profileSetup';
 import { useTripDraft } from '@/store/tripDraft';
 
@@ -55,10 +56,12 @@ export async function signOut() {
   // Privacidad: otra cuenta en el mismo telefono no debe ver recientes ni viaje anterior.
   useTripDraft.getState().reset();
   useProfileSetup.getState().reset();
+  useDriverDraft.getState().clear();
   useAppMode.getState().setMode('passenger');
   useRideSession.setState({ dismissed: [], driverPos: null });
   queryClient.clear();
   await useTripDraft.persist.clearStorage();
   await useProfileSetup.persist.clearStorage();
+  await useDriverDraft.persist.clearStorage();
   await useRideSession.persist.clearStorage();
 }
