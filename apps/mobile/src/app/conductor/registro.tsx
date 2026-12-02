@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Text, TextField } from '@/components';
 import { PhotoSlot } from '@/components/driver/PhotoSlot';
 import { useSession } from '@/lib/auth';
-import { getMyName, submitDriverApplication, uploadDriverDoc } from '@/lib/driver';
+import { getMyName, pruneDriverDocs, submitDriverApplication, uploadDriverDoc } from '@/lib/driver';
 import { buildApplication, docPath, type DriverApplication, type Ownership, type PhotoKey } from '@/lib/driverCore';
 import type { VehicleKind } from '@/lib/labels';
 import { rideErrorMessage, uuidv4 } from '@/lib/rideCore';
@@ -150,6 +150,8 @@ function RegistroForm({ initial }: { initial: { form: Form; photos: Photos } }) 
     setSendError(undefined);
     try {
       const paths: Partial<Record<PhotoKey, string>> = {};
+      // Los objetos de documentos rechazados o de intentos viejos cuentan para el tope de 20: se borran antes de subir.
+      await pruneDriverDocs(uid, Object.values(photos).flatMap((ph) => (ph?.path ? [ph.path] : [])));
       await Promise.all(
         (Object.keys(PHOTOS) as PhotoKey[]).map(async (k) => {
           const ph = photos[k];

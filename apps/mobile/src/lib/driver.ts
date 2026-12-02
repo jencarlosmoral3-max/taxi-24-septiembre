@@ -23,6 +23,18 @@ export async function uploadDriverDoc(path: string, uri: string): Promise<void> 
   }
 }
 
+// Libera cupo (20 objetos por conductor): borra mis objetos de driver-docs que no estan en `keep` (rechazados o de intentos viejos).
+// Un fallo aqui no frena el envio: si el cupo no alcanza, la subida falla y se reintenta.
+export async function pruneDriverDocs(uid: string, keep: string[]): Promise<void> {
+  try {
+    const { data } = await supabase.storage.from('driver-docs').list(uid, { limit: 100 });
+    const drop = (data ?? []).map((o) => `${uid}/${o.name}`).filter((p) => !keep.includes(p));
+    if (drop.length) await supabase.storage.from('driver-docs').remove(drop);
+  } catch {
+    /* best effort */
+  }
+}
+
 export async function submitDriverApplication(p: ReturnType<typeof buildApplication>): Promise<void> {
   await unwrap(supabase.rpc('submit_driver_application', { p }));
 }

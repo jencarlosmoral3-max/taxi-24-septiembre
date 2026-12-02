@@ -57,7 +57,7 @@ assert.equal(parseStartResult(null).ok, false);
 assert.equal(parseStartResult({ ok: 'true' }).ok, false);
 
 // Errores de la solicitud en español; el match mas largo gana ('owner_name_not_allowed' contiene 'not_allowed').
-for (const c of ['invalid_ci', 'invalid_plate', 'plate_taken', 'missing_documents', 'invalid_state', 'driver_offline', 'upload_failed', 'document_not_found']) {
+for (const c of ['invalid_ci', 'invalid_plate', 'plate_taken', 'missing_documents', 'invalid_state', 'driver_offline', 'upload_failed', 'document_not_found', 'union_number_taken']) {
   assert.equal(rideErrorCode({ message: c }), c);
   assert.notEqual(rideErrorMessage({ message: c }), GENERIC_ERROR, c);
 }

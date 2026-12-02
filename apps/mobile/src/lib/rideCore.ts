@@ -51,6 +51,7 @@ const MESSAGES: Record<string, string> = {
   invalid_document_path: 'Una foto no se guardó bien. Vuelve a elegirla e inténtalo de nuevo.',
   document_not_found: 'Una foto no llegó al servidor. Inténtalo de nuevo.',
   invalid_state: 'Tu solicitud ya no se puede modificar en este estado.',
+  union_number_taken: 'Ese número de socio ya lo usa otro conductor.',
   plate_taken: 'Esa placa ya está registrada por otro conductor. Revísala o escribe al sindicato.',
   location_denied: 'Necesitamos tu ubicación para recibir pedidos. Actívala en los ajustes del teléfono.',
   location_unavailable: 'No pudimos obtener tu ubicación. Revisa que el GPS esté activo e inténtalo de nuevo.',
