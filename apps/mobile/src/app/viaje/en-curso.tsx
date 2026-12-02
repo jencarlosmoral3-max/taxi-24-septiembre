@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -20,24 +20,26 @@ export default function EnCurso() {
   const insets = useSafeAreaInsets();
   const origin = useRideOrigin();
   const destination = useTripDraft((s) => s.destination);
-  const { driver, completeRide } = useDemoRide();
+  const { driver, completeRide, longStopShown, markLongStopShown } = useDemoRide();
   const ok = useRideGuard(['in_progress']);
   // Un solo Modal para toda la secuencia (alerta de parada, confirmacion y enviada).
   const [sos, setSos] = useState<'closed' | 'stop' | 'confirm' | 'sent'>('closed');
   const [left, setLeft] = useState(LONG_STOP_COUNTDOWN_S);
-  const stopShown = useRef(false); // una sola vez por viaje
+  const [stopDue, setStopDue] = useState(false); // el temporizador vencio; se muestra cuando no haya otro dialogo
   const contact = useTrustedContact((s) => s.contact);
   useHardwareBack(sos === 'closed' ? noop : sos === 'stop' ? noop : () => setSos('closed'));
 
   useEffect(() => {
-    if (stopShown.current) return;
-    const id = setTimeout(() => {
-      stopShown.current = true;
-      setLeft(LONG_STOP_COUNTDOWN_S);
-      setSos((s) => (s === 'closed' ? 'stop' : s));
-    }, LONG_STOP_AFTER_MS);
+    if (longStopShown) return;
+    const id = setTimeout(() => setStopDue(true), LONG_STOP_AFTER_MS);
     return () => clearTimeout(id);
-  }, []);
+  }, [longStopShown]);
+
+  useEffect(() => {
+    if (!stopDue || longStopShown || sos !== 'closed') return;
+    markLongStopShown();
+    setSos('stop'); // eslint-disable-line react-hooks/set-state-in-effect -- reaccion a un vencimiento de temporizador + dialogo libre
+  }, [stopDue, longStopShown, sos, markLongStopShown]);
 
   useEffect(() => {
     if (sos !== 'stop') return;
@@ -105,7 +107,7 @@ export default function EnCurso() {
                 {contact && (
                   <Button
                     label={`Avisar a ${contact.name} por WhatsApp`}
-                    onPress={() => sosWhatsApp(contact.phone, driver, { lat: (origin.lat + (destination ?? origin).lat) / 2, lng: (origin.lng + (destination ?? origin).lng) / 2 })}
+                    onPress={() => sosWhatsApp(contact.phone, driver)}
                   />
                 )}
                 <Button label="Cerrar" variant="secondary" onPress={() => setSos('closed')} />

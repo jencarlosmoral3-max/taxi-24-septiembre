@@ -25,6 +25,12 @@ export function TrustedContactSection() {
     setDigits(contact?.phone ?? '');
     setEditing(true);
   };
+  const remove = () => {
+    clear();
+    setName('');
+    setDigits('');
+    setEditing(false);
+  };
   const save = () => {
     setContact({ name: name.trim(), phone: digits });
     setEditing(false);
@@ -54,7 +60,7 @@ export function TrustedContactSection() {
             </Text>
           </View>
           <Button label="Editar contacto" variant="secondary" onPress={edit} />
-          <Button label="Quitar contacto" variant="secondary" onPress={clear} />
+          <Button label="Quitar contacto" variant="secondary" onPress={remove} />
         </>
       )}
     </View>

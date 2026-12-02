@@ -1,6 +1,7 @@
 // Fase 1 (demo): datos y piezas compartidas de las pantallas del viaje del pasajero. Se borra en fase 2.
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Camera, GeoJSONSource, Layer, Marker, type LngLat } from '@maplibre/maplibre-react-native';
+import * as Location from 'expo-location';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { AccessibilityInfo, Alert, Animated, BackHandler, Linking, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -80,9 +81,24 @@ export function shareTrip(driver: DemoDriver, destination: string) {
   Share.share({ message }).catch(() => Alert.alert('No se pudo compartir', 'Inténtalo de nuevo.'));
 }
 
+// Ubicacion real del dispositivo para el SOS: sin pedir permiso (no se interrumpe una emergencia) y sin esperar mas de ~3 s.
+async function sosPosition(): Promise<{ lat: number; lng: number } | null> {
+  try {
+    if (!(await Location.getForegroundPermissionsAsync()).granted) return null;
+    const p =
+      (await Location.getLastKnownPositionAsync()) ??
+      (await Promise.race([Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), new Promise<null>((r) => setTimeout(() => r(null), 2500))]));
+    return p ? { lat: p.coords.latitude, lng: p.coords.longitude } : null;
+  } catch {
+    return null;
+  }
+}
+
 // Abre WhatsApp con el aviso de SOS ya escrito: el pasajero debe tocar enviar (no hay envio automatico gratis).
-export function sosWhatsApp(phone: string, driver: DemoDriver, pos: { lat: number; lng: number }) {
-  const text = `SOS: necesito ayuda. Voy en ${carText(driver)}, placa ${driver.vehicle.plate}, Nº interno ${driver.unionNumber}, conductor ${driver.profile.full_name ?? ''}. Mi ubicación: https://maps.google.com/?q=${pos.lat.toFixed(5)},${pos.lng.toFixed(5)}`;
+export async function sosWhatsApp(phone: string, driver: DemoDriver) {
+  const pos = await Promise.race([sosPosition(), new Promise<null>((r) => setTimeout(() => r(null), 3000))]);
+  const where = pos ? `https://maps.google.com/?q=${pos.lat.toFixed(5)},${pos.lng.toFixed(5)}` : 'Ubicación no disponible';
+  const text = `SOS: necesito ayuda. Voy en ${carText(driver)}, placa ${driver.vehicle.plate}, Nº interno ${driver.unionNumber}, conductor ${driver.profile.full_name ?? ''}. Mi ubicación: ${where}`;
   Linking.openURL(`https://wa.me/591${phone}?text=${encodeURIComponent(text)}`).catch(() => Alert.alert('No se pudo abrir WhatsApp', 'Llama directamente a tu contacto.'));
 }
 

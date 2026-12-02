@@ -21,6 +21,8 @@ type State = {
   kind: VehicleKind;
   passengers: number;
   comment: string;
+  longStopShown: boolean; // alerta de parada larga ya mostrada en este viaje
+  markLongStopShown: () => void;
   pin: string | null; // PIN de abordaje de 4 digitos (demo: se genera al aceptar la oferta)
   // Sin opts, un re-pedido en curso conserva tipo/pasajeros/comentario; un pedido nuevo usa taxi, 1 pasajero.
   requestRide: (fareCents: number, opts?: { kind?: VehicleKind; passengers?: number; comment?: string }) => void;
@@ -32,7 +34,7 @@ type State = {
   reset: () => void;
 };
 
-const INITIAL: Omit<State, 'requestRide' | 'raiseFare' | 'acceptOffer' | 'startRide' | 'completeRide' | 'cancel' | 'reset'> = { status: 'idle', fareCents: null, offers: [], driver: null, etaMin: 0, finalFareCents: null, cancelReason: null, kind: 'taxi', passengers: 1, comment: '', pin: null };
+const INITIAL: Omit<State, 'requestRide' | 'raiseFare' | 'acceptOffer' | 'startRide' | 'markLongStopShown' | 'completeRide' | 'cancel' | 'reset'> = { status: 'idle', fareCents: null, offers: [], driver: null, etaMin: 0, finalFareCents: null, cancelReason: null, kind: 'taxi', passengers: 1, comment: '', pin: null, longStopShown: false };
 
 let timers: ReturnType<typeof setTimeout>[] = [];
 const later = (fn: () => void, ms: number) => void timers.push(setTimeout(fn, ms));
@@ -66,6 +68,7 @@ export const useDemoRide = create<State>((set, get) => ({
       }, OFFER_EVERY_MS * (i + 1)),
     );
   },
+  markLongStopShown: () => set({ longStopShown: true }),
   raiseFare: (cents) => {
     if (get().status === 'requested') set((s) => ({ fareCents: cents, offers: s.offers.filter((o) => o.price_cents >= cents) }));
   },
