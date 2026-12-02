@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text, VyroMap } from '@/components';
 import { geoReverse } from '@/lib/geo';
+import { distanceM } from '@/lib/rideCore';
 import { routeFor } from '@/lib/rideUi';
 import { useActiveRide } from '@/lib/useRide';
 import { useOnboarding } from '@/store/onboarding';
@@ -51,6 +52,9 @@ function PassengerHome() {
   const origin = useTripDraft((s) => s.origin);
   const setOrigin = useTripDraft((s) => s.setOrigin);
   const lastCenter = useRef<LngLat | null>(null);
+  const pickupRef = useRef<LngLat | null>(null);
+  const goAfterConfirm = useRef(false);
+  const near = (a: LngLat, b: { lat: number; lng: number }) => distanceM({ lat: a[1], lng: a[0] }, b) < 25; // ruido del GPS
 
   const apply = useCallback((p: Location.LocationPermissionResponse) => {
     setCanAskAgain(p.canAskAgain);
@@ -76,7 +80,8 @@ function PassengerHome() {
     const onFix = (coords: { longitude: number; latitude: number }) => {
       const c: LngLat = [coords.longitude, coords.latitude];
       setFix(c);
-      if (moved.current) return; // el usuario fija el punto a mano: no saltar
+      const p = pickupRef.current;
+      if (moved.current || (p && near(c, { lat: p[1], lng: p[0] }))) return; // a mano o jitter <25 m: no saltar
       setPickup(c);
       if (!centered.current) {
         centered.current = true;
@@ -103,6 +108,9 @@ function PassengerHome() {
   useEffect(() => {
     if (!pickup) return;
     const [lng, lat] = pickup;
+    pickupRef.current = pickup;
+    const cur = useTripDraft.getState().origin;
+    if (cur && near(pickup, cur)) return; // ya resuelto para este punto (p. ej. al volver de tarifa)
     setOrigin(null);
     let live = true;
     const t = setTimeout(async () => {
@@ -123,6 +131,14 @@ function PassengerHome() {
       clearTimeout(t);
     };
   }, [pickup?.[0], pickup?.[1], hasOrigin, setOrigin]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Tras confirmar el punto sin GPS, con destino ya elegido se sigue a tarifa cuando la direccion queda lista.
+  useEffect(() => {
+    if (goAfterConfirm.current && origin && destination) {
+      goAfterConfirm.current = false;
+      router.push('/viaje/tarifa');
+    }
+  }, [origin, destination]);
 
   const centerOnFix = () => {
     if (!fix) return;
@@ -276,7 +292,10 @@ function PassengerHome() {
           </Pressable>
         )}
         {needsConfirm && !mapError && (
-          <Button label="Confirmar punto de recogida" onPress={() => setPickup(lastCenter.current ?? SANTA_CRUZ)} />
+          <Button label="Confirmar punto de recogida" onPress={() => {
+              goAfterConfirm.current = !!destination;
+              setPickup(lastCenter.current ?? SANTA_CRUZ);
+            }} />
         )}
         {origin && destination && !mapError && <Button label="Continuar" onPress={() => router.push('/viaje/tarifa')} />}
       </View>
