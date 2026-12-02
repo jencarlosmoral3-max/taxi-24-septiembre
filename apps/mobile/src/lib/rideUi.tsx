@@ -4,6 +4,7 @@ import { Camera, GeoJSONSource, Layer, Marker, type LngLat } from '@maplibre/map
 import * as Location from 'expo-location';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AccessibilityInfo, Alert, Animated, BackHandler, Linking, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { VyroMap } from '@/components';
@@ -127,6 +128,7 @@ type MapProps = { origin: Place; destination?: Place; driver?: { lat: number; ln
 // Mapa de fondo de las pantallas del viaje: marcadores propio / conductor / destino y ruta recta opcional.
 export function RideMap({ origin, destination, driver, route, panel = 0.5, kind = 'taxi' }: MapProps) {
   const { height } = useWindowDimensions();
+  const topInset = useSafeAreaInsets().top;
   const road = useRoute(route === true ? origin : null, route === true ? destination : null).data?.geometry; // recta mientras carga o si falla; un array ya trae su geometria
   const pts = [origin, destination, driver].filter((p): p is { lat: number; lng: number } => !!p);
   const bottom = height * panel; // el panel inferior tapa ~la mitad
@@ -139,7 +141,7 @@ export function RideMap({ origin, destination, driver, route, panel = 0.5, kind 
       <Camera
         initialViewState={
           bounds
-            ? { bounds, padding: { top: panel ? pad * 2 : pad, left: pad, right: pad, bottom } }
+            ? { bounds, padding: { top: (panel ? pad * 2 : pad) + topInset, left: pad, right: pad, bottom } }
             : { center: lngLat(origin), zoom: 15, padding: { top: 0, left: 0, right: 0, bottom } }
         }
       />

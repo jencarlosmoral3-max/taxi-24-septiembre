@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Redirect, router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -20,6 +20,8 @@ const KINDS: { kind: VehicleKind; icon: 'car' | 'motorbike' }[] = [
   { kind: 'taxi', icon: 'car' },
   { kind: 'moto', icon: 'motorbike' },
 ];
+
+const fmtKm = (m: number) => `${(m / 1000).toFixed(1).replace('.', ',')} km`;
 
 export default function Tarifa() {
   const insets = useSafeAreaInsets();
@@ -45,6 +47,18 @@ export default function Tarifa() {
     retry: false,
     queryFn: () => quoteFare({ kind, origin: origin!, destination: destination!, distanceM: distM, durationS: durS }),
   });
+  // Sin respuesta de cotizacion en 15 s: error con "Reintentar" en vez de un spinner infinito.
+  const [slow, setSlow] = useState(false);
+  const [tries, setTries] = useState(0);
+  const waiting = !quote.data && !quote.isError;
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setTimeout(() => setSlow(true), 15_000);
+    return () => {
+      clearTimeout(t);
+      setSlow(false);
+    };
+  }, [waiting, tries, kind]);
   const request = useMutation({
     mutationFn: createRide,
     onSettled: () => refreshRide(), // el guarda de ruta lleva a esperando (o a la pantalla del viaje abierto)
@@ -94,16 +108,21 @@ export default function Tarifa() {
         </View>
 
         <View style={styles.card}>
-          <Row icon="circle-slice-8" color={theme.colors.primary} label="Origen" value={origin?.name ?? 'Mi ubicación'} />
+          <Row icon="circle-slice-8" color={theme.colors.primary} label="Origen" value={origin?.name ?? 'Punto en el mapa'} />
           <Row icon="map-marker" color={theme.colors.text} label="Destino" value={destination.name} />
         </View>
 
-        {quote.isError ? (
+        {!!distM && (
+          <Text variant="body14" muted accessibilityLabel={`Distancia aproximada ${fmtKm(distM)}, duración ${Math.max(1, Math.round(durS / 60))} minutos`}>
+            {fmtKm(distM)} · {Math.max(1, Math.round(durS / 60))} min
+          </Text>
+        )}
+        {quote.isError || (waiting && slow) ? (
           <View style={styles.card}>
             <Text accessibilityRole="alert" color={theme.colors.danger}>
-              {rideErrorMessage(quote.error)}
+              {quote.isError ? rideErrorMessage(quote.error) : 'La cotización tarda demasiado. Revisa tu conexión.'}
             </Text>
-            <Button label="Reintentar" variant="secondary" onPress={() => quote.refetch()} />
+            <Button label="Reintentar" variant="secondary" onPress={() => { setTries((n) => n + 1); route.refetch(); quote.refetch(); }} />
           </View>
         ) : !q ? (
           <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Calculando tarifa sugerida" />

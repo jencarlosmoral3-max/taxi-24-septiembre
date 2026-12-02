@@ -24,6 +24,8 @@ type Props = {
   badges?: Badges;
   onAccept: () => void;
   onReject: () => void;
+  disabled?: boolean;
+  loading?: boolean; // aceptando esta oferta
 };
 
 // Nunca solo color: el texto dice si el dato esta vigente o falta.
@@ -69,12 +71,12 @@ export function OfferCard(p: Props) {
           {p.badges && (
             <>
               <Badge ok={p.badges.soatValid} label={p.badges.soatValid ? 'SOAT vigente' : 'Sin SOAT vigente'} />
-              <Badge ok={p.badges.ruatRegistered} label={p.badges.ruatRegistered ? 'RUAT' : 'Sin RUAT'} />
+              <Badge ok={p.badges.ruatRegistered} label={p.badges.ruatRegistered ? 'Registro vehicular (RUAT)' : 'Sin registro vehicular (RUAT)'} />
               <Badge ok={p.badges.inspectionValid} label={p.badges.inspectionValid ? 'Inspección' : 'Sin inspección'} />
             </>
           )}
           {p.ownership && (
-            <Badge ok icon={p.ownership === 'owner' ? 'key-variant' : 'steering'} label={p.ownership === 'owner' ? 'Propietario' : 'Chofer'} />
+            <Badge ok icon={p.ownership === 'owner' ? 'key-variant' : 'steering'} label={p.ownership === 'owner' ? 'Propietario' : 'Conductor contratado'} />
           )}
         </View>
       )}
@@ -85,8 +87,8 @@ export function OfferCard(p: Props) {
         {p.etaMin !== undefined && <Text variant="body14Medium">{p.etaMin} min</Text>}
       </View>
       <View style={[styles.actions, stack && styles.stacked]}>
-        <Button label="Rechazar" variant="secondary" onPress={p.onReject} style={stack ? undefined : styles.flex} />
-        <Button label="Aceptar" variant="success" onPress={p.onAccept} style={stack ? undefined : styles.flex} />
+        <Button label="Rechazar" variant="secondary" onPress={p.onReject} disabled={p.disabled} style={stack ? undefined : styles.flex} />
+        <Button label="Aceptar" variant="success" onPress={p.onAccept} disabled={p.disabled} loading={p.loading} style={stack ? undefined : styles.flex} />
       </View>
     </View>
   );

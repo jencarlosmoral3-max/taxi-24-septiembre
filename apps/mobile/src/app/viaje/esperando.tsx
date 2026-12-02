@@ -49,6 +49,7 @@ export default function Esperando() {
   const kind = ride.kind;
   const offers = (offersQ.data ?? []).filter((o) => !rejected.includes(o.id));
   const empty = offers.length === 0 && now - Math.max(ride.createdAt, lastRaiseAt) > 15_000;
+  const left = ride.expiresAt ? Math.max(0, Math.ceil((ride.expiresAt - now) / 1000)) : null;
   const status = offersQ.isError
     ? rideErrorMessage(offersQ.error)
     : offers.length
@@ -59,7 +60,7 @@ export default function Esperando() {
 
   return (
     <View style={styles.root}>
-      <RideMap origin={origin} destination={destination} kind={kind} />
+      <RideMap origin={origin} destination={destination} kind={kind} route panel={0.5} />
       <View style={[styles.panel, { paddingBottom: insets.bottom + theme.spacing.md }]}>
         <View style={styles.head}>
           <Pulse />
@@ -71,6 +72,11 @@ export default function Esperando() {
             <Text variant="body14" muted>
               Tu tarifa: {formatMoney(ride.fareCents)}
             </Text>
+            {left !== null && (
+              <Text variant="body14" muted accessibilityLabel={left > 0 ? `Tu pedido vence en ${Math.floor(left / 60)} minutos ${left % 60} segundos` : 'Tu pedido venció'}>
+                {left > 0 ? `Tu pedido vence en ${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}` : 'Tu pedido venció'}
+              </Text>
+            )}
           </View>
         </View>
         <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
@@ -90,6 +96,8 @@ export default function Esperando() {
                 kind={o.kind}
                 ownership={o.ownership}
                 badges={o.badges}
+                disabled={accept.isPending}
+                loading={accept.isPending && accept.variables === o.id}
                 onAccept={() => accept.mutate(o.id)}
                 onReject={() => setRejected((r) => [...r, o.id])}
               />
