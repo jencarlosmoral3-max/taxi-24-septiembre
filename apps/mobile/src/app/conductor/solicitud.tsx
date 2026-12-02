@@ -92,6 +92,16 @@ export default function Solicitud() {
             O contraoferta
           </Text>
           <View style={styles.chips}>
+            {surcharge > 0 && (
+              <Chip
+                neutral
+                label={`Con recogida +${formatMoney(surcharge)}`}
+                accessibilityLabel={`Contraofertar ${formatMoney(fare + surcharge)} con recargo de recogida`}
+                selected={extraBs === 'pickup'}
+                disabled={expired}
+                onPress={() => setExtraBs(extraBs === 'pickup' ? null : 'pickup')}
+              />
+            )}
             {COUNTER_BS.map((n) => (
               <Chip
                 key={n}
@@ -103,16 +113,6 @@ export default function Solicitud() {
                 onPress={() => setExtraBs(extraBs === n ? null : n)}
               />
             ))}
-            {surcharge > 0 && (
-              <Chip
-                neutral
-                label={`Con recogida +${formatMoney(surcharge)}`}
-                accessibilityLabel={`Contraofertar ${formatMoney(fare + surcharge)} con recargo de recogida`}
-                selected={extraBs === 'pickup'}
-                disabled={expired}
-                onPress={() => setExtraBs(extraBs === 'pickup' ? null : 'pickup')}
-              />
-            )}
             <Chip
               neutral
               label="Otro monto"

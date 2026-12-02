@@ -7,6 +7,7 @@ import { AccessibilityInfo, Alert, StyleSheet, useWindowDimensions, View } from 
 import { Button, Text } from '@/components';
 import { MapScreen } from '@/components/driver/MapScreen';
 import { useReduceMotion } from '@/demo/passengerExtras';
+import { VEHICLE_NOUN } from '@/demo/fare';
 import { DEMO_MANEUVERS, DEMO_ROUTE, pointAt, ROUTE_CUM, ROUTE_METERS } from '@/demo/route';
 import { useDemoDriver } from '@/demo/useDemoDriver';
 import { confirmAction, openNavigation, useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
@@ -24,6 +25,7 @@ const fmtDist = (m: number) => (m >= 1000 ? `${fmtKm(m / 1000)} km` : `${Math.m
 export default function EnCurso() {
   const ok = useDriverPhaseGuard(['in_progress']);
   const request = useDemoDriver((s) => s.request);
+  const kind = useDemoDriver((s) => s.profile?.kind ?? 'taxi');
   const finish = useDemoDriver((s) => s.finish);
   const [sos, setSos] = useState(false);
   const [done, setDone] = useState(0); // metros recorridos de la ruta demo
@@ -84,8 +86,8 @@ export default function EnCurso() {
       }
       mapChildren={
         <Marker lngLat={pos}>
-          <View style={styles.car} accessible accessibilityLabel="Tu taxi">
-            <MaterialCommunityIcons name="taxi" size={theme.size.icon} color={theme.colors.onPrimary} />
+          <View style={styles.car} accessible accessibilityLabel={`${VEHICLE_NOUN[kind].tu[0].toUpperCase()}${VEHICLE_NOUN[kind].tu.slice(1)}`}>
+            <MaterialCommunityIcons name={kind === 'moto' ? 'motorbike' : 'taxi'} size={theme.size.icon} color={theme.colors.onPrimary} />
           </View>
         </Marker>
       }

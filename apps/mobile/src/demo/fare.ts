@@ -5,6 +5,7 @@ export type FareZone = 'urban' | 'intermunicipal' | 'express';
 type Point = { lat: number; lng: number };
 
 export const KIND_LABEL: Record<VehicleKind, string> = { taxi: 'Taxi', moto: 'Moto' };
+export const VEHICLE_NOUN: Record<VehicleKind, { tu: string; el: string }> = { taxi: { tu: 'tu taxi', el: 'el taxi' }, moto: { tu: 'tu moto', el: 'la moto' } };
 export const ZONE_LABEL: Record<FareZone, string> = { urban: 'Urbano', intermunicipal: 'Intermunicipal', express: 'Expreso aeropuerto' };
 export const MAX_PASSENGERS: Record<VehicleKind, number> = { taxi: 4, moto: 1 };
 export const PICKUP_FREE_M = 1000; // recogida sin recargo hasta 1 km

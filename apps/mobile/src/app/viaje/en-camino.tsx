@@ -4,21 +4,24 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, RatingStars, Text } from '@/components';
 import { goToCancel, RideMap, shareTrip, useHardwareBack, useRideGuard, useRideOrigin } from '@/demo/passengerExtras';
+import { VEHICLE_NOUN } from '@/demo/fare';
 import { useDemoRide } from '@/demo/useDemoRide';
 import { useTripDraft } from '@/store/tripDraft';
 import { theme } from '@/theme/theme';
 
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
 export default function EnCamino() {
   const insets = useSafeAreaInsets();
   const origin = useRideOrigin();
-  const { status, driver, etaMin, startRide, pin } = useDemoRide();
+  const { status, driver, etaMin, startRide, pin, kind } = useDemoRide();
   const destination = useTripDraft((s) => s.destination);
   const ok = useRideGuard(['assigned', 'driver_arrived']);
   useHardwareBack(goToCancel);
 
   if (!ok || !driver) return null;
   const arrived = status === 'driver_arrived';
-  // Posicion demo: el taxi se acerca al origen a medida que baja el ETA.
+  // Posicion demo: el vehículo se acerca al origen a medida que baja el ETA.
   const pos = arrived ? origin : { lat: origin.lat + 0.0012 * etaMin, lng: origin.lng - 0.0008 * etaMin };
   const { vehicle, profile } = driver;
   const name = profile.full_name ?? 'Conductor';
@@ -29,9 +32,9 @@ export default function EnCamino() {
       <RideMap origin={origin} driver={pos} />
       <View style={[styles.panel, { paddingBottom: insets.bottom + theme.spacing.md }]}>
         {arrived ? (
-          <View style={styles.banner} accessible accessibilityLiveRegion="polite" accessibilityLabel={`Tu taxi llegó. Placa ${vehicle.plate}`}>
+          <View style={styles.banner} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${cap(VEHICLE_NOUN[kind].tu)} llegó. Placa ${vehicle.plate}`}>
             <MaterialCommunityIcons name="check-circle" size={theme.size.starInput} color={theme.colors.text} />
-            <Text variant="title20">Tu taxi llegó</Text>
+            <Text variant="title20">{cap(VEHICLE_NOUN[kind].tu)} llegó</Text>
           </View>
         ) : (
           <Text variant="title20" accessibilityRole="header" accessibilityLiveRegion="polite">
@@ -75,7 +78,7 @@ export default function EnCamino() {
           <RatingStars value={profile.rating_avg ?? 0} />
         </View>
 
-        {arrived && <Button label="Ya estoy en el taxi" onPress={startRide} />}
+        {arrived && <Button label={`Ya estoy en ${VEHICLE_NOUN[kind].el}`} onPress={startRide} />}
         <Button label="Compartir viaje" variant="secondary" onPress={() => shareTrip(driver, destination?.name ?? 'Sin destino')} />
         <View style={styles.actions}>
           <Button label="Cancelar" variant="secondary" onPress={goToCancel} style={styles.flex} />
