@@ -472,6 +472,10 @@
     // Lo invoca pg_net desde la base (sin JWT de usuario): se autentica con el secreto compartido x-push-secret.
     "push": {
       "verify_jwt": false
+    },
+    // Eliminación de cuenta: la llama el usuario autenticado desde la app.
+    "delete-account": {
+      "verify_jwt": true
     }
   },
 

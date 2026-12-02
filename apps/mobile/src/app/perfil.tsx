@@ -56,10 +56,11 @@ export default function Perfil() {
   const [deleting, setDeleting] = useState(false);
   const deleteAccount = async () => {
     setDeleting(true);
-    const { error } = await supabase.rpc('delete_my_account');
+    const { error } = await supabase.functions.invoke('delete-account');
     if (error) {
       setDeleting(false);
-      const msg = error.message.includes('active_ride')
+      const body = await (error as { context?: Response }).context?.json?.().catch(() => null);
+      const msg = body?.error === 'active_ride'
         ? 'Tienes un viaje en curso o pendiente. Termínalo o cancélalo antes de eliminar tu cuenta.'
         : 'No se pudo eliminar la cuenta. Revisa tu conexión e inténtalo de nuevo.';
       Alert.alert('No se eliminó la cuenta', msg);
@@ -73,7 +74,7 @@ export default function Perfil() {
   const confirmDelete = () =>
     Alert.alert(
       'Eliminar cuenta',
-      'Esta acción es permanente y no se puede deshacer. Se borrarán tu nombre, teléfono, foto, contacto de confianza y, si eres conductor, tus datos y documentos, y dejarás de ser conductor del sindicato.\n\nSe conservan, sin tus datos personales, los viajes, calificaciones y alertas SOS, como registro de seguridad del sindicato.',
+      'Esta acción es permanente y no se puede deshacer. Se borrarán tus datos personales (nombre, teléfono, foto, contacto de confianza), tus documentos de conductor si los tienes, y los comentarios que escribiste. Dejarás de ser conductor del sindicato.\n\nSe conservan los viajes (origen, destino y recorrido), las calificaciones y las alertas SOS, sin tu nombre, como registro de seguridad del sindicato.',
       [
         { text: 'Cancelar', style: 'cancel' },
         { text: 'Eliminar mi cuenta', style: 'destructive', onPress: deleteAccount },
