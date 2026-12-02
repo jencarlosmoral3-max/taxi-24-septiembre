@@ -4,12 +4,13 @@ import type { Enums } from '@vyro/db-types';
 import { focusManager, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Location from 'expo-location';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, AppState } from 'react-native';
+import { Alert, AppState, PermissionsAndroid, Platform } from 'react-native';
+import * as TaskManager from 'expo-task-manager';
 import { create } from 'zustand';
 
 import { useSession } from './auth';
 import { getMyDriverApplication, getNearbyRequests, setDriverLocation } from './driver';
-import { applicationState, locationIntervalMs, offerRemainingMs, summarizeEarnings, type EarnedRide, type NearbyRequest } from './driverCore';
+import { applicationState, heartbeatFailure, locationIntervalMs, offerRemainingMs, summarizeEarnings, type EarnedRide, type NearbyRequest } from './driverCore';
 import { useBroadcast } from './realtime';
 import { RideError, rideErrorCode, rideErrorMessage, parsePoint, type LatLng } from './rideCore';
 import { supabase } from './supabase';
@@ -20,8 +21,10 @@ type RideStatus = Enums<'ride_status'>;
 
 // En linea = intencion local (no persiste: al reabrir la app el conductor vuelve a "fuera de linea"). `ignored` = pedidos descartados.
 export type DriverPos = LatLng & { heading: number | null };
-type Local = { gpsFailing: boolean; setGpsFailing: (v: boolean) => void; online: boolean; setOnline: (on: boolean) => void; ignored: string[]; ignore: (id: string) => void; pos: DriverPos | null; setPos: (p: DriverPos) => void; wipe: () => void };
+type Local = { background: boolean; setBackground: (v: boolean) => void; gpsFailing: boolean; setGpsFailing: (v: boolean) => void; online: boolean; setOnline: (on: boolean) => void; ignored: string[]; ignore: (id: string) => void; pos: DriverPos | null; setPos: (p: DriverPos) => void; wipe: () => void };
 export const useDriverLocal = create<Local>((set) => ({
+  background: false, // permiso "todo el tiempo" concedido: la ubicacion sigue con la app en segundo plano
+  setBackground: (background) => set({ background }),
   gpsFailing: false, // 3 latidos seguidos sin llegar al servidor
   setGpsFailing: (gpsFailing) => set({ gpsFailing }),
   pos: null, // ultima posicion del telefono (la usa el mapa del viaje)
@@ -30,7 +33,7 @@ export const useDriverLocal = create<Local>((set) => ({
   setOnline: (online) => set(online ? { online } : { online, ignored: [] }),
   ignored: [],
   ignore: (id) => set((s) => ({ ignored: [...s.ignored, id].slice(-50) })),
-  wipe: () => set({ online: false, ignored: [], pos: null, gpsFailing: false }),
+  wipe: () => set({ background: false, online: false, ignored: [], pos: null, gpsFailing: false }),
 }));
 
 export const driverAppKey = (uid: string | undefined) => ['driver-app', uid] as const;
@@ -206,6 +209,7 @@ export async function goOnline(): Promise<void> {
   try {
     const perm = await Location.requestForegroundPermissionsAsync();
     if (!perm.granted) throw new RideError({ message: 'location_denied' });
+    useDriverLocal.getState().setBackground(await ensureBackgroundPermission());
     // GPS frio puede tardar mucho: 10 s y se usa la ultima posicion conocida.
     const fix = await Promise.race([Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), new Promise<null>((r) => setTimeout(() => r(null), 10_000))]);
     const p = fix ?? (await Location.getLastKnownPositionAsync());
@@ -225,8 +229,96 @@ export const heartbeatNow = (): Promise<boolean> => (lastPos ? setDriverLocation
 // Cierre de sesion en linea: avisa fuera de linea sin esperar mas de `ms`. Mejor esfuerzo.
 export const goOfflineNow = (ms = 3000): Promise<void> =>
   lastPos ? Promise.race([setDriverLocation({ pos: lastPos, online: false }).catch(() => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve();
-const FATAL = ['not_allowed', 'documents_expired', 'driver_has_no_vehicle'];
-const NOT_CONNECTIVITY = [...FATAL, 'implausible_location']; // el servidor respondio: no es un problema de conexion
+
+// --- Ubicacion en segundo plano: servicio en primer plano de Android (aviso fijo) con una tarea de expo-task-manager. ---
+const TASK = 'vyro-driver-location';
+let fails = 0; // latidos seguidos sin llegar al servidor
+let taskInRide = false; // shortcut: en un arranque en frio de la tarea (app cerrada) vale false hasta que la app se abra; solo afecta si un rechazo definitivo saca de linea en viaje
+let stopped = false; // un fix que llega despues de detener no debe volver a ponerte en linea
+
+// Un latido al servidor (lo usan la tarea y el respaldo en primer plano). Cuenta fallos, sin lanzar.
+async function report(pos: LatLng, heading: number | null, speed: number | null, inRide: boolean): Promise<void> {
+  lastPos = pos;
+  try {
+    await setDriverLocation({ pos, heading, speed, online: true });
+    fails = 0;
+    if (useDriverLocal.getState().gpsFailing) useDriverLocal.getState().setGpsFailing(false);
+  } catch (e) {
+    const code = rideErrorCode(e);
+    const what = heartbeatFailure(code ?? undefined, inRide);
+    if (what === 'offline') {
+      stopBackgroundLocation();
+      useDriverLocal.getState().setOnline(false);
+      try {
+        Alert.alert('Saliste de línea', e instanceof RideError ? e.message : 'No pudimos mantenerte en línea.');
+      } catch {
+        /* sin pantalla (tarea en segundo plano) */
+      }
+    } else if (what === 'count' && ++fails >= 3) useDriverLocal.getState().setGpsFailing(true);
+  }
+}
+
+// Registrada al importar este modulo (lo importa _layout), asi tambien existe cuando Android arranca la app solo para la tarea.
+TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ data, error }) => {
+  const c = data?.locations?.at(-1)?.coords; // Android puede juntar varios fixes: basta el ultimo
+  if (error || !c || stopped) return;
+  const pos = { lat: c.latitude, lng: c.longitude };
+  useDriverLocal.getState().setPos({ ...pos, heading: c.heading != null && c.heading >= 0 ? c.heading : null });
+  await report(pos, c.heading, c.speed, taskInRide);
+});
+
+// Reiniciar con otro intervalo es volver a llamar (mismo nombre de tarea): evita soltar y volver a pedir el servicio con la app en segundo plano.
+const startBackgroundLocation = (inRide: boolean) => {
+  stopped = false;
+  taskInRide = inRide;
+  return Location.startLocationUpdatesAsync(TASK, {
+    accuracy: Location.Accuracy.High,
+    timeInterval: locationIntervalMs(inRide),
+    distanceInterval: 0,
+    pausesUpdatesAutomatically: false,
+    foregroundService: { notificationTitle: 'Vyro en línea', notificationBody: 'Compartiendo tu ubicación con el sindicato y el pasajero', killServiceOnDestroy: false },
+  });
+};
+export async function stopBackgroundLocation(): Promise<void> {
+  stopped = true;
+  try {
+    if (await Location.hasStartedLocationUpdatesAsync(TASK)) await Location.stopLocationUpdatesAsync(TASK);
+  } catch {
+    /* ya detenida */
+  }
+}
+
+let bgAsked = false; // se explica y se pide una vez por sesion: si dice que no, no se insiste en cada "en linea"
+// Permiso "Permitir todo el tiempo" (+ aviso del servicio en Android 13+). false = modo solo primer plano.
+async function ensureBackgroundPermission(): Promise<boolean> {
+  try {
+    if ((await Location.getBackgroundPermissionsAsync()).granted) return true;
+    if (bgAsked) return false;
+    bgAsked = true;
+    const go = await new Promise<boolean>((res) =>
+      Alert.alert(
+        'Ubicación todo el tiempo',
+        'Para que el pasajero vea tu taxi aunque uses Google Maps o apagues la pantalla, en la siguiente pantalla elige "Permitir todo el tiempo". Mientras estés en línea verás un aviso fijo de Vyro.',
+        [
+          { text: 'Ahora no', style: 'cancel', onPress: () => res(false) },
+          { text: 'Continuar', onPress: () => res(true) },
+        ],
+        { cancelable: false },
+      ),
+    );
+    if (!go) return false;
+    // Sin este permiso (Android 13+) el servicio corre pero sin aviso visible.
+    if (Platform.OS === 'android' && Platform.Version >= 33) await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+    return (await Location.requestBackgroundPermissionsAsync()).granted;
+  } catch {
+    return false;
+  }
+}
+const refreshBackground = () =>
+  Location.getBackgroundPermissionsAsync().then(
+    (p) => useDriverLocal.getState().setBackground(p.granted),
+    () => {},
+  );
 
 // Se monta una sola vez (en el layout, modo conductor): canal driver:{uid}, ubicacion en primer plano y refresco de consultas.
 export function DriverSync(): null {
@@ -254,10 +346,26 @@ export function DriverSync(): null {
 
   useBroadcast(uid && approved ? `driver:${uid}` : null, refresh, refresh); // el canal driver:{uid} solo lo autoriza la base a conductores aprobados
 
-  // Latido de ubicacion solo en primer plano (sin ubicacion en segundo plano: decision pendiente del CTO).
+  const background = useDriverLocal((s) => s.background);
   const tracking = online || inRide;
+
+  // Con permiso en segundo plano: una sola fuente, la tarea (sirve tambien con la app abierta). Se reinicia al cambiar el intervalo (viaje).
   useEffect(() => {
-    if (!tracking) {
+    if (tracking && background) startBackgroundLocation(inRide).catch(() => useDriverLocal.getState().setBackground(false)); // sin servicio: respaldo en primer plano
+  }, [tracking, background, inRide]);
+  useEffect(() => {
+    if (tracking && background) return () => void stopBackgroundLocation();
+    void stopBackgroundLocation(); // tambien en arranque en frio: un servicio de una sesion anterior no debe seguir enviando
+  }, [tracking, background]);
+  useEffect(() => {
+    refreshBackground();
+    const sub = AppState.addEventListener('change', (st) => st === 'active' && refreshBackground()); // pudo cambiarlo en Ajustes
+    return () => sub.remove();
+  }, []);
+
+  // Respaldo en primer plano (sin permiso en segundo plano): watch + latido; al pasar a segundo plano se detiene.
+  useEffect(() => {
+    if (!tracking || background) {
       useDriverLocal.getState().setGpsFailing(false);
       return;
     }
@@ -266,26 +374,13 @@ export function DriverSync(): null {
     let gone = false;
     let gen = 0; // un start() async viejo se quita solo si ya hubo stop()/otro start()
     let sentAt = 0;
-    let fails = 0;
+    fails = 0;
     let heading: number | null = null;
     let speed: number | null = null;
     const send = () => {
       if (!lastPos) return;
       sentAt = Date.now();
-      setDriverLocation({ pos: lastPos, heading, speed, online: true }).then(
-        () => {
-          fails = 0;
-          if (useDriverLocal.getState().gpsFailing) useDriverLocal.getState().setGpsFailing(false);
-        },
-        (e) => {
-          // Un rechazo definitivo saca al conductor de linea; los demas fallos solo se cuentan.
-          const code = rideErrorCode(e);
-          if (code && FATAL.includes(code) && useDriverLocal.getState().online && !inRide) {
-            useDriverLocal.getState().setOnline(false);
-            Alert.alert('Saliste de línea', e instanceof RideError ? e.message : 'No pudimos mantenerte en línea.');
-          } else if (!(code && NOT_CONNECTIVITY.includes(code)) && ++fails >= 3) useDriverLocal.getState().setGpsFailing(true);
-        },
-      );
+      void report(lastPos, heading, speed, inRide);
     };
     const start = async () => {
       const my = ++gen;
@@ -328,7 +423,7 @@ export function DriverSync(): null {
       // Termino el viaje y ya no esta en linea: el servidor podria seguir en linea (el aviso de fuera de linea fue rechazado con viaje activo).
       if (inRide && lastPos && !useDriverLocal.getState().online) setDriverLocation({ pos: lastPos, online: false }).catch(() => {});
     };
-  }, [tracking, inRide]);
+  }, [tracking, background, inRide]);
 
   // Fuera de linea (o salir del modo conductor): avisar al servidor. Con viaje activo el servidor lo rechaza (driver_busy) y se ignora.
   useEffect(() => {
