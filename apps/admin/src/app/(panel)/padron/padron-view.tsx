@@ -94,6 +94,9 @@ export function PadronView() {
                   <span className={`chip ${c.estado === "aprobado" ? "bg-success-strong text-white" : "bg-danger-strong text-white"}`}>
                     {c.estado === "aprobado" ? "Aprobado" : "Suspendido"}
                   </span>
+                  {c.estado === "aprobado" && (vencido(c.soatVence) || vencido(c.inspeccionVence)) && (
+                    <span className="mt-1 block text-xs msg-error">No puede operar: documentos vencidos</span>
+                  )}
                 </td>
                 <td className="td text-right">
                   <button type="button" onClick={() => { alternar(c.id); if (estado !== "todos") listaRef.current?.focus(); }} className="btn-secondary" aria-label={`${c.estado === "aprobado" ? "Suspender" : "Reactivar"} a ${c.nombre}`}>

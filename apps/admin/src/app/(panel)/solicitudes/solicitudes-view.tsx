@@ -15,6 +15,7 @@ export function SolicitudesView() {
   const [errorMotivo, setErrorMotivo] = useState(false);
 
   const sel = inicial.find((s) => s.id === selId) ?? null;
+  const bloqueado = !!sel && (vencido(sel.vehiculo.soatVence) || vencido(sel.vehiculo.inspeccionVence));
   const res = sel ? resueltas[sel.id] : undefined;
 
   function elegir(id: string) {
@@ -157,12 +158,17 @@ export function SolicitudesView() {
 
             {!res && !rechazando && (
               <div className="flex flex-wrap gap-3 border-t border-border pt-5">
-                <button type="button" className="btn-primary" onClick={() => resolver({ tipo: "aprobada" })}>
+                <button type="button" className="btn-primary" disabled={bloqueado} aria-describedby={bloqueado ? "aprobar-bloqueo" : undefined} onClick={() => resolver({ tipo: "aprobada" })}>
                   Aprobar
                 </button>
                 <button type="button" className="btn-danger" onClick={() => setRechazando(true)}>
                   Rechazar
                 </button>
+                {bloqueado && (
+                  <p id="aprobar-bloqueo" className="basis-full text-sm msg-error">
+                    No se puede aprobar con SOAT o inspección vencidos: pide la renovación.
+                  </p>
+                )}
               </div>
             )}
 

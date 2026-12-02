@@ -107,10 +107,10 @@ export const viajes: Viaje[] = [
   { id: "v1037", fecha: "2026-11-25", hora: "21:05", pasajero: "Iván Cuéllar", conductor: "Gladys Ribera Pedraza", origen: "Las Palmas", destino: "Cine Center", tipo: "taxi", zona: "urbano", tarifa: 20, estado: "cancelado" },
   { id: "v1036", fecha: "2026-11-25", hora: "19:40", pasajero: "Sofía Molina", conductor: "Carlos Rivero Egüez", origen: "Barrio Hamacas", destino: "Catedral", tipo: "taxi", zona: "urbano", tarifa: 28, estado: "completado" },
   { id: "v1035", fecha: "2026-11-25", hora: "18:02", pasajero: "Rodrigo Peredo", conductor: "Ana Lía Chávez Moreno", origen: "Urbarí", destino: "Avenida Cañoto", tipo: "taxi", zona: "urbano", tarifa: 24, estado: "completado" },
-  { id: "v1034", fecha: "2026-11-24", hora: "13:15", pasajero: "Daniela Justiniano", conductor: "Luis Fernando Añez Rojas", origen: "Plan 3000", destino: "Plaza 24 de Septiembre", tipo: "taxi", zona: "urbano", tarifa: 35, estado: "completado" },
-  { id: "v1033", fecha: "2026-11-24", hora: "07:55", pasajero: "Esteban Roca", conductor: "Pedro Gutiérrez Salvatierra", origen: "Villa 1° de Mayo", destino: "Parque Urbano", tipo: "taxi", zona: "urbano", tarifa: 27, estado: "cancelado" },
   { id: "v1044", fecha: "2026-11-24", hora: "16:20", pasajero: "Nelson Ribera", conductor: "Jaime Roca Flores", origen: "Plan 3000", destino: "Cotoca", tipo: "moto", zona: "intermunicipal", tarifa: 28, estado: "completado" },
+  { id: "v1034", fecha: "2026-11-24", hora: "13:15", pasajero: "Daniela Justiniano", conductor: "Luis Fernando Añez Rojas", origen: "Plan 3000", destino: "Plaza 24 de Septiembre", tipo: "taxi", zona: "urbano", tarifa: 35, estado: "completado" },
   { id: "v1045", fecha: "2026-11-24", hora: "10:30", pasajero: "Patricia Arteaga", conductor: "Carlos Rivero Egüez", origen: "Plaza 24 de Septiembre", destino: "Cotoca", tipo: "taxi", zona: "intermunicipal", tarifa: 60, estado: "completado" },
+  { id: "v1033", fecha: "2026-11-24", hora: "07:55", pasajero: "Esteban Roca", conductor: "Pedro Gutiérrez Salvatierra", origen: "Villa 1° de Mayo", destino: "Parque Urbano", tipo: "taxi", zona: "urbano", tarifa: 27, estado: "cancelado" },
 ];
 
 // Posiciones de los taxis en la maqueta del mapa (porcentaje del recuadro).
@@ -123,6 +123,7 @@ export const taxisEnVivo: TaxiEnVivo[] = [
   { id: "t5", nroInterno: "188", x: 78, y: 55, ocupado: false },
   { id: "t6", nroInterno: "202", x: 45, y: 80, ocupado: false },
   { id: "t7", nroInterno: "058", x: 15, y: 68, ocupado: false },
+  { id: "t8", nroInterno: "M-003", x: 70, y: 40, ocupado: true },
 ];
 
 export type Incidente = {

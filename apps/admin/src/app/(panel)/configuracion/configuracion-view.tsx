@@ -52,14 +52,16 @@ function inicial(): Record<string, string> {
   return v;
 }
 
+const coma = (n: number) => String(n).replace(".", ",");
+
 function validar(s: Spec, valor: string): string | undefined {
   const raw = valor.trim().replace(",", ".");
   const n = Number(raw);
   const veces = n / s.step;
   if (!/^\d+(\.\d+)?$/.test(raw)) return "Ingresa un número, por ejemplo 12,5.";
   if (s.step === 1 && !/^\d+$/.test(raw)) return "Debe ser un número entero.";
-  if (n < s.min || n > s.max) return `Debe estar entre ${String(s.min).replace(".", ",")} y ${s.max} ${s.unidad}.`;
-  if (Math.abs(veces - Math.round(veces)) > 1e-9) return `Debe ser múltiplo de ${String(s.step).replace(".", ",")}.`;
+  if (n < s.min || n > s.max) return `Debe estar entre ${coma(s.min)} y ${coma(s.max)} ${s.unidad}.`;
+  if (Math.abs(veces - Math.round(veces)) > 1e-9) return `Debe ser múltiplo de ${coma(s.step)}.`;
 }
 
 export function ConfiguracionView() {

@@ -15,7 +15,7 @@ function MapaEnVivo() {
   return (
     <div
       role="img"
-      aria-label={`Mapa de ejemplo con ${taxisEnVivo.length} taxis conectados`}
+      aria-label={`Mapa de ejemplo con ${taxisEnVivo.length} vehículos conectados`}
       className="relative aspect-[16/10] min-h-72 overflow-hidden rounded-card border border-border bg-surface"
     >
       {/* Calles y anillos estilizados (maqueta; la fase 2 usa el mapa real). */}
