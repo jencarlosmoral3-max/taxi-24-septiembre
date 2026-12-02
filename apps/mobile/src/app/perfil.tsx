@@ -1,6 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components';
@@ -9,6 +10,7 @@ import { CommonScreen, rowStyles } from '@/components/CommonScreen';
 import { maskPhone } from '@/lib/commonExtras';
 import { useMyPhone, useSession } from '@/lib/auth';
 import { signOut } from '@/lib/googleSignIn';
+import { supabase } from '@/lib/supabase';
 import { useAppMode, type AppMode } from '@/store/appMode';
 import { useProfileSetup } from '@/store/profileSetup';
 import { theme } from '@/theme/theme';
@@ -51,12 +53,32 @@ export default function Perfil() {
       { text: 'Cerrar sesión', style: 'destructive', onPress: () => signOut().catch(() => Alert.alert('No se pudo cerrar sesión', 'Inténtalo de nuevo.')) },
     ]);
 
-  // Fase 1: no borra nada.
+  const [deleting, setDeleting] = useState(false);
+  const deleteAccount = async () => {
+    setDeleting(true);
+    const { error } = await supabase.rpc('delete_my_account');
+    if (error) {
+      setDeleting(false);
+      const msg = error.message.includes('active_ride')
+        ? 'Tienes un viaje en curso o pendiente. Termínalo o cancélalo antes de eliminar tu cuenta.'
+        : 'No se pudo eliminar la cuenta. Revisa tu conexión e inténtalo de nuevo.';
+      Alert.alert('No se eliminó la cuenta', msg);
+      return;
+    }
+    // La cuenta ya no existe en el servidor: signOut avisa fuera de línea y desregistra push (mejor esfuerzo), cierra la sesión y limpia los datos locales.
+    await signOut().catch(() => supabase.auth.signOut({ scope: 'local' }).catch(() => {}));
+    router.replace('/');
+  };
+
   const confirmDelete = () =>
-    Alert.alert('Eliminar cuenta', 'En la demo no se envía nada. En la app real se envía la solicitud al sindicato.', [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Enviar solicitud', style: 'destructive', onPress: () => Alert.alert('Solicitud enviada (demo)', 'En esta versión no se elimina nada.') },
-    ]);
+    Alert.alert(
+      'Eliminar cuenta',
+      'Esta acción es permanente y no se puede deshacer. Se borrarán tu nombre, teléfono, foto, contacto de confianza y, si eres conductor, tus datos y documentos, y dejarás de ser conductor del sindicato.\n\nSe conservan, sin tus datos personales, los viajes, calificaciones y alertas SOS, como registro de seguridad del sindicato.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Eliminar mi cuenta', style: 'destructive', onPress: deleteAccount },
+      ],
+    );
 
   return (
     <CommonScreen title="Perfil y ajustes">
@@ -82,7 +104,7 @@ export default function Perfil() {
       <Row icon="history" label="Historial" onPress={() => router.push('/historial')} />
       <Row icon="lifebuoy" label="Soporte" onPress={() => router.push('/soporte')} />
       <Row icon="logout" label="Cerrar sesión" onPress={confirmSignOut} />
-      <Row icon="account-remove" label="Eliminar cuenta" onPress={confirmDelete} danger />
+      <Row icon="account-remove" label="Eliminar cuenta" onPress={deleting ? () => {} : confirmDelete} danger />
 
       <Text variant="body14" muted style={styles.version}>
         Vyro {Constants.expoConfig?.version ?? ''}
