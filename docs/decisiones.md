@@ -123,3 +123,12 @@ Aprobado por: chairman, dentro del plan aprobado por el CTO el 2026-12-01. PR #4
 | Un conductor rechazado puede corregir y reenviar (vuelve a `pending`); el historial de documentos rechazados se conserva | Review Opus de #38 | — | — |
 
 No verificado: subida real por la API de Storage desde el teléfono (los tests insertan en `storage.objects`). Codex: no verificado (sin cuota hasta 2026-12-03).
+
+## 2026-12-02 · Fase B: app del conductor (B2)
+Aprobado por: chairman, dentro del plan aprobado por el CTO el 2026-12-01.
+
+| Decisión | Quién / por qué | Riesgo / evidencia | Cómo revertir |
+|---|---|---|---|
+| Ubicación del conductor solo en primer plano hasta que el CTO decida (plan-fase2, decisión abierta b) | Plan | Al abrir Google Maps el pasajero deja de ver al taxi en vivo; se avisa al conductor y el pasajero ve la antigüedad de la posición | Activar la tarea de fondo del spike (`src/spike/gps-task.ts`) con servicio en primer plano |
+| Tiempos de pedidos y ofertas calculados con datos del servidor (`expires_in_s`, `created_at`/`expires_at`), no con el reloj del teléfono | Review Opus | Un reloj adelantado escondía pedidos | — |
+| Número de socio con letras, números y guion (`^[A-Za-z0-9-]{1,20}$`) | Igual que el servidor | Formato real **a confirmar con el sindicato** | Ajustar regex en app y RPC |
