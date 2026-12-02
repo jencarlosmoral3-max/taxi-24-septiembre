@@ -1,19 +1,18 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useMutation } from '@tanstack/react-query';
 import { Camera, Marker, type CameraRef } from '@maplibre/maplibre-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Button, Text } from '@/components';
 import { MapScreen } from '@/components/driver/MapScreen';
+import { NoMapPanel } from '@/components/driver/NoMapPanel';
+import { useSos } from '@/components/driver/useSos';
 import { completeRide } from '@/lib/driver';
 import { remainingM } from '@/lib/driverCore';
 import { confirmAction, openNavigation, useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
 import { useRoute } from '@/lib/geo';
 import { VEHICLE_NOUN } from '@/lib/labels';
-import { uuidv4 } from '@/lib/rideCore';
-import { triggerSos } from '@/lib/rides';
-import { sosPosition, useReduceMotion } from '@/lib/rideUi';
+import { useReduceMotion } from '@/lib/rideUi';
 import { useDriverAction, useDriverApplication, useDriverLocal, useDriverPhase } from '@/lib/useDriver';
 import { theme } from '@/theme/theme';
 
@@ -21,6 +20,7 @@ const PITCH = 60;
 const ZOOM = 17;
 const ARRIVED_M = 60; // a menos de esto del destino se considera llegada
 const CAM_MS = 1000;
+const BACK_MSG = 'Tienes un viaje en curso. Termínalo desde esta pantalla.';
 
 const fmtKm = (km: number) => km.toFixed(1).replace('.', ',');
 const fmtDist = (m: number) => (m >= 1000 ? `${fmtKm(m / 1000)} km` : `${Math.max(10, Math.round(m / 10) * 10)} m`);
@@ -28,11 +28,32 @@ const fmtDist = (m: number) => (m >= 1000 ? `${fmtKm(m / 1000)} km` : `${Math.ma
 export default function EnCurso() {
   const ok = useDriverPhaseGuard(['in_progress']);
   const { ride } = useDriverPhase();
-  if (!ok || !ride?.origin || !ride.destination) return null;
+  if (!ok || !ride) return null;
+  if (!ride.origin || !ride.destination) return <EnCursoSinMapa rideId={ride.id} origin={ride.originText} destination={ride.destinationText} dropoff={ride.destination} />; // sin coordenadas: no queda en blanco
   return <EnCursoView rideId={ride.id} origin={ride.origin} dropoff={{ ...ride.destination, name: ride.destinationText }} />;
 }
 
 type Pt = { lat: number; lng: number };
+
+function EnCursoSinMapa({ rideId, origin, destination, dropoff }: { rideId: string; origin: string; destination: string; dropoff: Pt | null }) {
+  const { run, busy } = useDriverAction();
+  const { ask: askSos, status: sosStatus } = useSos(rideId);
+  useBackConfirm('Viaje en curso', BACK_MSG);
+  return (
+    <NoMapPanel origin={origin} destination={destination}>
+      {sosStatus}
+      <View style={styles.row}>
+        {dropoff && <Button label="Navegar" variant="secondary" style={styles.flex} onPress={() => openNavigation(dropoff.lat, dropoff.lng)} />}
+        <Button label="SOS" variant="danger" style={styles.flex} accessibilityLabel="SOS, enviar alerta de emergencia" onPress={askSos} />
+      </View>
+      <Button
+        label="Finalizar viaje"
+        loading={busy}
+        onPress={() => confirmAction('¿Finalizar el viaje?', 'Pasarás a cobrar al pasajero.', 'Finalizar', () => run(() => completeRide(rideId)))}
+      />
+    </NoMapPanel>
+  );
+}
 
 function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; dropoff: Pt & { name: string } }) {
   const kind = useDriverApplication().data?.vehicle?.kind ?? 'taxi';
@@ -42,14 +63,8 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
   const reduce = useReduceMotion();
   const { height } = useWindowDimensions();
   const cam = useRef<CameraRef>(null);
-  const eventId = useRef<string | null>(null); // una por pulsacion de SOS; reintentar con el mismo id no duplica la alerta
-  const sos = useMutation({
-    mutationFn: async () => {
-      eventId.current ??= uuidv4();
-      return triggerSos({ clientEventId: eventId.current, rideId, position: await sosPosition() });
-    },
-  });
-  useBackConfirm('Viaje en curso', 'Cuando llegues al destino, toca "Finalizar viaje".');
+  const { ask: askSos, status: sosStatus } = useSos(rideId);
+  useBackConfirm('Viaje en curso', BACK_MSG);
 
   const route = useRoute(origin, dropoff).data; // la misma ruta (cacheada) que ve el pasajero
   const geometry = route?.geometry ?? null;
@@ -76,11 +91,6 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
     AccessibilityInfo.announceForAccessibility(spoken);
   }, [spoken]);
 
-  const askSos = () =>
-    Alert.alert('¿Enviar alerta de emergencia?', 'Avisaremos al sindicato.', [
-      { text: 'Volver', style: 'cancel' },
-      { text: 'Enviar alerta', style: 'destructive', onPress: () => { eventId.current = null; sos.reset(); sos.mutate(); } },
-    ]);
 
   const banner = arrived ? 'Llegaste al destino' : `Destino en ${fmtDist(leftM)}`;
   return (
@@ -122,15 +132,7 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
       <Text muted numberOfLines={1}>
         Destino: {dropoff.name}
       </Text>
-      {(sos.isPending || sos.isSuccess || sos.isError) && (
-        <View style={styles.sos} accessibilityLiveRegion="polite">
-          <Text variant="body16Medium">{sos.isPending ? 'Enviando alerta…' : sos.isSuccess ? 'Alerta enviada' : 'No se pudo enviar la alerta'}</Text>
-          <Text variant="body14" muted>
-            {sos.isSuccess ? 'El sindicato fue avisado.' : sos.isError ? sos.error.message : 'Un momento.'}
-          </Text>
-          {sos.isError && <Button label="Reintentar alerta" variant="danger" onPress={() => sos.mutate()} />}
-        </View>
-      )}
+      {sosStatus}
       <View style={styles.row}>
         <Button label="Navegar" variant="secondary" style={styles.flex} onPress={() => openNavigation(dropoff.lat, dropoff.lng)} />
         <Button label="SOS" variant="danger" style={styles.flex} accessibilityLabel="SOS, enviar alerta de emergencia" onPress={askSos} />

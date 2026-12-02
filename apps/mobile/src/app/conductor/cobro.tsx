@@ -43,7 +43,7 @@ function CobroView({ rideId, passengerId, offered }: { rideId: string; passenger
       setSending(false);
     }
   };
-  useBackConfirm(paid ? 'Falta un paso' : 'Falta cobrar', paid ? 'Toca "Listo" para terminar.' : 'Confirma que recibiste el pago.');
+  useBackConfirm(paid ? 'Falta un paso' : 'Falta cobrar', paid ? 'Califica al pasajero u omite la calificación para terminar.' : 'Tienes un cobro pendiente. Termínalo desde esta pantalla.');
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + theme.spacing['3xl'], paddingBottom: insets.bottom + theme.spacing.md }]}>
@@ -59,7 +59,7 @@ function CobroView({ rideId, passengerId, offered }: { rideId: string; passenger
               El pasajero te paga directo, en mano.
             </Text>
           </View>
-          <Button label="Recibí el pago" variant="success" onPress={() => setPaid(true)} />
+          <Button label={`Recibí ${formatMoney(offered)}`} variant="success" onPress={() => setPaid(true)} />
         </>
       ) : (
         <>
@@ -78,7 +78,7 @@ function CobroView({ rideId, passengerId, offered }: { rideId: string; passenger
             />
           </ScrollView>
           {!!error && <Text color={theme.colors.danger} accessibilityLiveRegion="polite">{error}</Text>}
-          <Button label="Listo" onPress={finish} loading={sending} />
+          <Button label={stars === 0 ? 'Omitir calificación' : 'Enviar calificación'} onPress={finish} loading={sending} />
         </>
       )}
     </KeyboardAvoidingView>

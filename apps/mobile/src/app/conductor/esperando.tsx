@@ -1,15 +1,16 @@
-import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Alert, BackHandler, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text } from '@/components';
 import { Countdown, useCountdown } from '@/components/driver/Countdown';
-import { confirmAction, useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
+import { useDriverPhaseGuard } from '@/lib/driverFlow';
 import { formatMoney } from '@/lib/money';
 import { useDriverLocal, useDriverPhase } from '@/lib/useDriver';
 import { theme } from '@/theme/theme';
 
-const CANCEL_MSG = 'Dejarás de esperar. Si el pasajero acepta antes de que venza, el viaje te quedará asignado.';
+const CANCEL_MSG = 'Tu oferta sigue activa. Si el pasajero la acepta, el viaje te quedará asignado y te llevaremos a él.';
 
 export default function Esperando() {
   const ok = useDriverPhaseGuard(['waiting']);
@@ -21,10 +22,25 @@ export default function Esperando() {
 function EsperandoView({ rideId, offered, expiresAt }: { rideId: string; offered: number; expiresAt: number }) {
   const insets = useSafeAreaInsets();
   const ignore = useDriverLocal((s) => s.ignore);
-  const cancel = () => ignore(rideId);
+  const cancel = useCallback(() => ignore(rideId), [ignore, rideId]);
   const left = useCountdown(useState(() => Math.max(0, expiresAt - Date.now()))[0], () => {}); // al vencer, useMyOffer la oculta y la fase vuelve sola
-  const ask = () => confirmAction('¿Dejar de esperar?', CANCEL_MSG, 'Dejar de esperar', cancel);
-  useBackConfirm('¿Dejar de esperar?', CANCEL_MSG, 'Dejar de esperar', cancel);
+  const ask = useCallback(
+    () =>
+      Alert.alert('¿Volver al inicio?', CANCEL_MSG, [
+        { text: 'Seguir esperando', style: 'cancel' },
+        { text: 'Volver al inicio', onPress: cancel },
+      ]),
+    [cancel],
+  );
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        ask();
+        return true;
+      });
+      return () => sub.remove();
+    }, [ask]),
+  );
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + theme.spacing['3xl'], paddingBottom: insets.bottom + theme.spacing.md }]}>
@@ -47,7 +63,10 @@ function EsperandoView({ rideId, offered, expiresAt }: { rideId: string; offered
           </View>
         </View>
       </View>
-      <Button label="Dejar de esperar" variant="secondary" onPress={ask} />
+      <Text muted style={styles.text}>
+        {CANCEL_MSG}
+      </Text>
+      <Button label="Volver al inicio" variant="secondary" onPress={ask} />
     </View>
   );
 }
