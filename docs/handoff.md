@@ -6,7 +6,9 @@ Documento vivo. Se actualiza al cerrar cada iteración o PR.
 - **Hito activo (2026-12-01):** requisitos de la reunión con el sindicato (motos, tarifa por tipo × zona, recogida, SOAT/RUAT/inspección, propietario/chofer, PIN, compartir viaje, contacto de confianza, parada larga) + fase 2. Plan aprobado: [`docs/plan-reunion-sindicato.md`](plan-reunion-sindicato.md); decisiones en [`decisiones.md`](decisiones.md) (2026-12-01). La fase B de ese plan **es** [`plan-fase2.md`](plan-fase2.md), aprobada por el CTO el 2026-12-01 con los agregados del plan de la reunión. Estado:
   - Mergeado: A2 base demo (#32), admin con motos/tarifas/vigencias (#33), conductor (#34), pasajero (#35).
   - A1 (migración `service_kinds_fares_safety`, 542 pgTAP) en PR #36 tras /security-review (sin hallazgos) y review Opus (SHIP WITH FIXES, aplicados). **No aplicada al remoto**: requiere OK del CTO (el remoto tiene 0 conductores y 0 viajes, consultado 2026-12-01).
-  - A4: APK demo con motos en construcción desde `main`.
+  - Mergeado también #37 (textos según taxi o moto y chip de recogida visible; hallazgos del recorrido).
+  - A4 hecho: APK demo `~/Documents/taxi-24-septiembre-apk/vyro-demo-2026-12-01.apk` (72 MB, `main` 264cef2, armeabi-v7a + arm64-v8a, SHA-256 `b1301a90…aa75535`). Recorrido en emulador con el APK release: pasajero taxi y moto a Viru Viru (zona expreso, Bs 76 / Bs 32), ofertas con insignias, PIN, compartir viaje, parada larga → SOS, contacto de confianza; conductor registro moto + chofer, pendiente, aprobación simulada, solicitud con recargo de recogida, PIN (1 error, luego correcto), viaje en curso. Capturas en `~/Documents/taxi-24-septiembre-apk/capturas-2026-12-01/`.
+  - Siguiente: fase B (`plan-fase2.md` + agregados de `plan-reunion-sindicato.md`). B1 capa de datos y pasajero real necesita la migración A1 en el remoto.
 - **Hito anterior:** M2 Backend núcleo (casi completo) + M3 App pasajero (arrancado con P-01).
 - **Plan:** [`docs/plan-planificacion-mvp.md`](plan-planificacion-mvp.md) (aprobado por el CTO 2026-11-25). Backlog vivo: [`docs/backlog.md`](backlog.md) (las "Nota" de cada issue son contrato).
 - **Siguiente paso concreto:**
