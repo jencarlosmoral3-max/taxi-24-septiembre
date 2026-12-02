@@ -2,19 +2,22 @@
 
 import { useRef, useState } from "react";
 import { usePanel } from "@/components/panel-context";
+import { Vigencia } from "@/components/vigencia";
 import { miles } from "@/lib/format";
-import type { EstadoConductor } from "@/mock/data";
+import { PROPIEDAD_LABEL, TIPO_LABEL, vencido, type EstadoConductor, type TipoVehiculo } from "@/mock/data";
 
 export function PadronView() {
   const { conductores: lista, alternar } = usePanel();
   const listaRef = useRef<HTMLDivElement>(null);
   const [q, setQ] = useState("");
+  const [tipo, setTipo] = useState<"todos" | TipoVehiculo>("todos");
   const [estado, setEstado] = useState<"todos" | EstadoConductor>("todos");
 
   const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
   const filtrados = lista.filter(
     (c) =>
       (estado === "todos" || c.estado === estado) &&
+      (tipo === "todos" || c.tipo === tipo) &&
       norm(`${c.nombre} ${c.nroInterno} ${c.placa} ${c.telefono}`).includes(norm(q.trim())),
   );
 
@@ -29,6 +32,14 @@ export function PadronView() {
           <label htmlFor="q" className="label">Buscar</label>
           <input id="q" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre, N.º interno, placa o teléfono" className="field" />
         </div>
+        <div className="w-full sm:w-44">
+          <label htmlFor="tipo" className="label">Tipo</label>
+          <select id="tipo" value={tipo} onChange={(e) => setTipo(e.target.value as typeof tipo)} className="field">
+            <option value="todos">Todos</option>
+            <option value="taxi">Taxis</option>
+            <option value="moto">Motos</option>
+          </select>
+        </div>
         <div className="w-full sm:w-52">
           <label htmlFor="estado" className="label">Estado</label>
           <select id="estado" value={estado} onChange={(e) => setEstado(e.target.value as typeof estado)} className="field">
@@ -40,14 +51,17 @@ export function PadronView() {
       </form>
 
       <div ref={listaRef} tabIndex={-1} role="region" aria-label="Resultados" className="card mt-6 overflow-x-auto p-0">
-        <table className="w-full min-w-[780px] border-collapse">
+        <table className="w-full min-w-[1100px] border-collapse">
           <caption className="sr-only">Conductores y vehículos del sindicato</caption>
           <thead>
             <tr>
               <th scope="col" className="th">Conductor</th>
               <th scope="col" className="th">N.º</th>
               <th scope="col" className="th">Vehículo</th>
+              <th scope="col" className="th">Tipo</th>
+              <th scope="col" className="th">Condición</th>
               <th scope="col" className="th">Placa</th>
+              <th scope="col" className="th">Vigencias</th>
               <th scope="col" className="th text-right">Viajes</th>
               <th scope="col" className="th">Estado</th>
               <th scope="col" className="th"><span className="sr-only">Acción</span></th>
@@ -62,7 +76,19 @@ export function PadronView() {
                 </th>
                 <td className="td tabular-nums">{c.nroInterno}</td>
                 <td className="td">{c.vehiculo}</td>
+                <td className="td">{TIPO_LABEL[c.tipo]}</td>
+                <td className="td">
+                  {PROPIEDAD_LABEL[c.propiedad]}
+                  {c.propiedad === "chofer" && c.dueno && <span className="block text-xs text-text-muted">Dueño: {c.dueno}</span>}
+                </td>
                 <td className="td whitespace-nowrap">{c.placa}</td>
+                <td className="td">
+                  <span className="flex flex-col gap-1">
+                    <span className="flex flex-wrap items-center gap-2"><span className="text-text-muted">SOAT</span><Vigencia fecha={c.soatVence} /></span>
+                    <span className="flex flex-wrap items-center gap-2"><span className="text-text-muted">Inspección</span><Vigencia fecha={c.inspeccionVence} /></span>
+                  </span>
+                  {(vencido(c.soatVence) || vencido(c.inspeccionVence)) && <span className="sr-only">Hay documentos vencidos.</span>}
+                </td>
                 <td className="td text-right tabular-nums">{miles(c.viajes)}</td>
                 <td className="td">
                   <span className={`chip ${c.estado === "aprobado" ? "bg-success-strong text-white" : "bg-danger-strong text-white"}`}>
@@ -77,7 +103,7 @@ export function PadronView() {
               </tr>
             ))}
             {filtrados.length === 0 && (
-              <tr><td colSpan={7} className="td py-10 text-center text-text-muted">Ningún conductor coincide con la búsqueda.</td></tr>
+              <tr><td colSpan={10} className="td py-10 text-center text-text-muted">Ningún conductor coincide con la búsqueda.</td></tr>
             )}
           </tbody>
         </table>

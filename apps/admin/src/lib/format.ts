@@ -6,6 +6,8 @@ export const fechaCorta = (iso: string) => {
   return `${d} ${MESES[Number(m) - 1]}`;
 };
 
+export const fechaCompleta = (iso: string) => `${fechaCorta(iso)} ${iso.slice(0, 4)}`;
+
 export const miles = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 
 export const bs = (n: number) => {

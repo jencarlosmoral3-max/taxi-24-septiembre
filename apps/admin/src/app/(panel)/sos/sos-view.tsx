@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useSos } from "@/components/sos-context";
+import { TIPO_LABEL } from "@/mock/data";
 
 export function SosView() {
   const { incidentes, atender, pendientes } = useSos();
@@ -39,6 +40,7 @@ export function SosView() {
                   </span>
                   <span className="mt-1 block text-sm text-text-muted">{i.hora}</span>
                   <span className="mt-1 block text-sm">{i.ubicacion}</span>
+                  <span className="mt-1 block text-xs text-text-muted">{TIPO_LABEL[i.tipo]}</span>
                 </button>
               </li>
             ))}
@@ -58,10 +60,18 @@ export function SosView() {
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-sm">
             <dt className="text-text-muted">Pasajero</dt><dd>{sel.pasajero}</dd>
             <dt className="text-text-muted">Conductor</dt><dd>{sel.conductor}</dd>
+            <dt className="text-text-muted">Vehículo</dt><dd>{TIPO_LABEL[sel.tipo]}</dd>
             <dt className="text-text-muted">Viaje</dt><dd>{sel.viaje}</dd>
             <dt className="text-text-muted">Ubicación</dt><dd>{sel.ubicacion}</dd>
             <dt className="text-text-muted">Hora</dt><dd>{sel.hora}</dd>
           </dl>
+          <section aria-labelledby="h-contacto" className="rounded-input border border-border bg-surface-2 p-4">
+            <h3 id="h-contacto" className="text-base font-semibold">Contacto de confianza</h3>
+            <p className="mt-1 text-sm">{sel.contactoConfianza.nombre}</p>
+            <a href={`tel:${sel.contactoConfianza.telefono.replace(/\s/g, "")}`} className="btn-secondary mt-3">
+              Llamar al {sel.contactoConfianza.telefono}
+            </a>
+          </section>
           {!sel.atendida && (
             <div className="border-t border-border pt-5">
               <button type="button" className="btn-primary" onClick={() => { atender(sel.id); detRef.current?.focus(); }}>Marcar atendida</button>

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { bs, fechaCorta } from "@/lib/format";
-import { conductores, taxisEnVivo, viajes, type EstadoViaje } from "@/mock/data";
+import { TIPO_LABEL, ZONA_LABEL, conductores, taxisEnVivo, viajes, type EstadoViaje } from "@/mock/data";
 
 
 const chipEstado: Record<EstadoViaje, string> = {
@@ -61,6 +61,7 @@ function EnVivo() {
                 <span className="font-semibold tabular-nums">{bs(v.tarifa)}</span>
               </div>
               <p className="mt-1 text-text-muted">{v.origen} → {v.destino}</p>
+              <p className="mt-1 text-xs text-text-muted">{TIPO_LABEL[v.tipo]} · {ZONA_LABEL[v.zona]}</p>
               <p className="mt-1 text-xs text-text-muted">Conductor: {v.conductor} · desde {v.hora}</p>
             </li>
           ))}
@@ -73,10 +74,11 @@ function EnVivo() {
 function Historial() {
   const [fecha, setFecha] = useState("");
   const [estado, setEstado] = useState("");
+  const [tipo, setTipo] = useState("");
   const [conductor, setConductor] = useState("");
 
   const filtrados = viajes.filter(
-    (v) => (!fecha || v.fecha === fecha) && (!estado || v.estado === estado) && (!conductor || v.conductor === conductor),
+    (v) => (!fecha || v.fecha === fecha) && (!estado || v.estado === estado) && (!tipo || v.tipo === tipo) && (!conductor || v.conductor === conductor),
   );
 
   return (
@@ -95,6 +97,14 @@ function Historial() {
             <option value="en curso">En curso</option>
           </select>
         </div>
+        <div className="w-full sm:w-40">
+          <label htmlFor="tipo-viaje" className="label">Tipo</label>
+          <select id="tipo-viaje" value={tipo} onChange={(e) => setTipo(e.target.value)} className="field">
+            <option value="">Todos</option>
+            <option value="taxi">Taxis</option>
+            <option value="moto">Motos</option>
+          </select>
+        </div>
         <div className="min-w-56 flex-1">
           <label htmlFor="cond" className="label">Conductor</label>
           <select id="cond" value={conductor} onChange={(e) => setConductor(e.target.value)} className="field">
@@ -102,19 +112,21 @@ function Historial() {
             {conductores.map((c) => <option key={c.id} value={c.nombre}>{c.nombre}</option>)}
           </select>
         </div>
-        <button type="button" className="btn-secondary" onClick={() => { setFecha(""); setEstado(""); setConductor(""); }}>
+        <button type="button" className="btn-secondary" onClick={() => { setFecha(""); setEstado(""); setTipo(""); setConductor(""); }}>
           Limpiar filtros
         </button>
       </form>
 
       <div className="card mt-6 overflow-x-auto p-0">
-        <table className="w-full min-w-[820px] border-collapse">
+        <table className="w-full min-w-[980px] border-collapse">
           <caption className="sr-only">Historial de viajes</caption>
           <thead>
             <tr>
               <th scope="col" className="th">Fecha</th>
               <th scope="col" className="th">Pasajero</th>
               <th scope="col" className="th">Conductor</th>
+              <th scope="col" className="th">Tipo</th>
+              <th scope="col" className="th">Zona</th>
               <th scope="col" className="th">Recorrido</th>
               <th scope="col" className="th text-right">Tarifa</th>
               <th scope="col" className="th">Estado</th>
@@ -128,13 +140,15 @@ function Historial() {
                 </th>
                 <td className="td">{v.pasajero}</td>
                 <td className="td">{v.conductor}</td>
+                <td className="td">{TIPO_LABEL[v.tipo]}</td>
+                <td className="td">{ZONA_LABEL[v.zona]}</td>
                 <td className="td text-text-muted">{v.origen} → {v.destino}</td>
                 <td className="td text-right font-semibold tabular-nums">{bs(v.tarifa)}</td>
                 <td className="td"><span className={`chip capitalize ${chipEstado[v.estado]}`}>{v.estado}</span></td>
               </tr>
             ))}
             {filtrados.length === 0 && (
-              <tr><td colSpan={6} className="td py-10 text-center text-text-muted">No hay viajes con esos filtros.</td></tr>
+              <tr><td colSpan={8} className="td py-10 text-center text-text-muted">No hay viajes con esos filtros.</td></tr>
             )}
           </tbody>
         </table>
