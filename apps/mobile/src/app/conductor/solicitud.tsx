@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BottomSheet, Button, Chip, MoneyField, Text } from '@/components';
 import { Countdown, useCountdown } from '@/components/driver/Countdown';
-import { OFFER_TTL_MS } from '@/demo/data';
+import { FareZone, KIND_LABEL, OFFER_TTL_MS, pickupSurchargeCents, ZONE_LABEL } from '@/demo/data';
 import { RideMap } from '@/demo/passengerExtras';
 import { DEMO_ROUTE } from '@/demo/route';
 import { useDemoDriver } from '@/demo/useDemoDriver';
@@ -14,6 +14,7 @@ import { formatMoney } from '@/lib/money';
 import { theme } from '@/theme/theme';
 
 const COUNTER_BS = [1, 2, 5] as const;
+type ExtraChoice = number | 'pickup' | null; // chip elegido: +N Bs o el recargo de recogida
 const MAP_HEIGHT = 0.3; // fraccion de la pantalla para el mapa
 
 export default function Solicitud() {
@@ -23,7 +24,7 @@ export default function Solicitud() {
   const request = useDemoDriver((s) => s.request);
   const offer = useDemoDriver((s) => s.offer);
   const ignore = useDemoDriver((s) => s.ignore);
-  const [extraBs, setExtraBs] = useState<number | null>(null);
+  const [extraBs, setExtraBs] = useState<ExtraChoice>(null);
   const [sheet, setSheet] = useState(false);
   const [custom, setCustom] = useState<number | null>(null);
   const [customError, setCustomError] = useState<string>();
@@ -32,7 +33,8 @@ export default function Solicitud() {
   if (!ok || !request) return null;
 
   const fare = request.offered_fare_cents;
-  const total = fare + (extraBs ?? 0) * 100;
+  const surcharge = pickupSurchargeCents(request.kind, request.zone, request.distanceKm * 1000);
+  const total = fare + (extraBs === 'pickup' ? surcharge : (extraBs ?? 0) * 100);
   const expired = left <= 0;
   const sendCustom = () => {
     if (!custom || custom < fare) return setCustomError(`La contraoferta debe ser de ${formatMoney(fare)} o más`);
@@ -60,6 +62,12 @@ export default function Solicitud() {
             <Text variant="body16Medium" color={theme.colors.primary}>
               A {request.distanceKm.toFixed(1).replace('.', ',')} km de ti
             </Text>
+            <View style={styles.place}>
+              <MaterialCommunityIcons name={request.kind === 'moto' ? 'motorbike' : 'car'} size={theme.size.icon} color={theme.colors.textMuted} />
+              <Text variant="body14Medium" muted>
+                {KIND_LABEL[request.kind]} · {ZONE_LABEL[request.zone as FareZone]}
+              </Text>
+            </View>
             <View style={styles.place}>
               <MaterialCommunityIcons name="circle-medium" size={theme.size.icon} color={theme.colors.primary} />
               <Text variant="title18" style={styles.flex}>
@@ -95,6 +103,16 @@ export default function Solicitud() {
                 onPress={() => setExtraBs(extraBs === n ? null : n)}
               />
             ))}
+            {surcharge > 0 && (
+              <Chip
+                neutral
+                label={`Con recogida +${formatMoney(surcharge)}`}
+                accessibilityLabel={`Contraofertar ${formatMoney(fare + surcharge)} con recargo de recogida`}
+                selected={extraBs === 'pickup'}
+                disabled={expired}
+                onPress={() => setExtraBs(extraBs === 'pickup' ? null : 'pickup')}
+              />
+            )}
             <Chip
               neutral
               label="Otro monto"
