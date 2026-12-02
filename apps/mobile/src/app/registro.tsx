@@ -19,7 +19,7 @@ export default function Registro() {
   return (
     <KeyboardAvoidingView
       behavior="padding"
-      style={[styles.container, { paddingTop: insets.top + theme.spacing['3xl'], paddingBottom: insets.bottom + theme.spacing.xl }]}
+      style={[styles.container, { paddingTop: insets.top + theme.spacing['3xl'], paddingBottom: Math.max(insets.bottom, theme.spacing.md) + theme.spacing.xl }]}
     >
       <View style={styles.body}>
         <Text variant="title24" accessibilityRole="header">¿Cómo te llamamos?</Text>

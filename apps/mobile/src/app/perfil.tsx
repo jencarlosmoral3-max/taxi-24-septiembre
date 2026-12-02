@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components';
 import { TrustedContactSection } from '@/components/TrustedContactSection';
@@ -10,6 +10,7 @@ import { CommonScreen, rowStyles } from '@/components/CommonScreen';
 import { maskPhone } from '@/lib/commonExtras';
 import { useMyPhone, useSession } from '@/lib/auth';
 import { signOut } from '@/lib/googleSignIn';
+import { useDriverApplication } from '@/lib/useDriver';
 import { supabase } from '@/lib/supabase';
 import { useAppMode, type AppMode } from '@/store/appMode';
 import { useProfileSetup } from '@/store/profileSetup';
@@ -20,11 +21,11 @@ const MODES: { mode: AppMode; label: string }[] = [
   { mode: 'driver', label: 'Conductor' },
 ];
 
-function Row({ icon, label, onPress, danger }: { icon: React.ComponentProps<typeof MaterialCommunityIcons>['name']; label: string; onPress: () => void; danger?: boolean }) {
+function Row({ icon, label, onPress, danger, busy }: { icon: React.ComponentProps<typeof MaterialCommunityIcons>['name']; label: string; onPress: () => void; danger?: boolean; busy?: boolean }) {
   const color = danger ? theme.colors.danger : theme.colors.text;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [rowStyles.row, pressed && styles.pressed]}>
-      <MaterialCommunityIcons name={icon} size={theme.size.icon} color={color} />
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!busy, busy: !!busy }} disabled={busy} onPress={onPress} style={({ pressed }) => [rowStyles.row, (pressed || busy) && styles.pressed]}>
+      {busy ? <ActivityIndicator color={color} /> : <MaterialCommunityIcons name={icon} size={theme.size.icon} color={color} />}
       <Text variant="body16Medium" color={color} style={rowStyles.grow}>
         {label}
       </Text>
@@ -35,7 +36,8 @@ function Row({ icon, label, onPress, danger }: { icon: React.ComponentProps<type
 
 export default function Perfil() {
   const session = useSession();
-  const phone = useMyPhone(session?.user.is_anonymous ? undefined : session?.user.id).data;
+  const phone = useMyPhone(session?.user.id).data;
+  const isDriver = !!useDriverApplication().data; // con solicitud de conductor hay documentos y vehiculo que borrar
   const { mode, setMode } = useAppMode();
   const setupName = useProfileSetup((s) => s.name);
   const name = setupName || (session?.user.user_metadata?.full_name as string | undefined) || 'Pasajero';
@@ -43,8 +45,15 @@ export default function Perfil() {
   const pick = (m: AppMode) => {
     if (m === mode) return;
     // setMode antes de navegar: index.tsx redirige a /conductor si es conductor; ir directo a /conductor corre contra el guard.
-    setMode(m);
-    router.replace('/');
+    const apply = () => {
+      setMode(m);
+      router.replace('/');
+    };
+    if (m !== 'driver') return apply();
+    Alert.alert('Cambiar a modo conductor', 'Cambiar a modo conductor: tendrás que registrar tu vehículo si aún no lo hiciste.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Cambiar', onPress: apply },
+    ]);
   };
 
   const confirmSignOut = () =>
@@ -54,16 +63,20 @@ export default function Perfil() {
     ]);
 
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const deleteAccount = async () => {
     setDeleting(true);
-    const { error } = await supabase.functions.invoke('delete-account');
+    setDeleteError(null);
+    // El cliente corta a los 30 s (lib/supabase.ts): el error llega aqui como fallo de red.
+    const { error } = await supabase.functions.invoke('delete-account').catch((e: unknown) => ({ error: e as Error }));
     if (error) {
       setDeleting(false);
       const body = await (error as { context?: Response }).context?.json?.().catch(() => null);
-      const msg = body?.error === 'active_ride'
-        ? 'Tienes un viaje en curso o pendiente. Termínalo o cancélalo antes de eliminar tu cuenta.'
-        : 'No se pudo eliminar la cuenta. Revisa tu conexión e inténtalo de nuevo.';
-      Alert.alert('No se eliminó la cuenta', msg);
+      setDeleteError(
+        body?.error === 'active_ride'
+          ? 'Tienes un viaje en curso o pendiente. Termínalo o cancélalo antes de eliminar tu cuenta.'
+          : 'No se pudo eliminar la cuenta. Revisa tu conexión e inténtalo de nuevo.',
+      );
       return;
     }
     // La cuenta ya no existe en el servidor: signOut avisa fuera de línea y desregistra push (mejor esfuerzo), cierra la sesión y limpia los datos locales.
@@ -74,7 +87,7 @@ export default function Perfil() {
   const confirmDelete = () =>
     Alert.alert(
       'Eliminar cuenta',
-      'Esta acción es permanente y no se puede deshacer. Se borrarán tus datos personales (nombre, teléfono, foto, contacto de confianza), tus documentos de conductor si los tienes, y los comentarios que escribiste. Dejarás de ser conductor del sindicato.\n\nSe conservan los viajes (origen, destino y recorrido), las calificaciones y las alertas SOS, sin tu nombre, como registro de seguridad del sindicato.',
+      `Esta acción es permanente y no se puede deshacer. Se borrarán tus datos personales (nombre, teléfono, foto, contacto de confianza)${isDriver ? ', tus documentos de conductor' : ''} y los comentarios que escribiste.${isDriver ? ' Dejarás de ser conductor del sindicato.' : ''}\n\nSe conservan los viajes (origen, destino y recorrido), las calificaciones y las alertas SOS, sin tu nombre, como registro de seguridad del sindicato.`,
       [
         { text: 'Cancelar', style: 'cancel' },
         { text: 'Eliminar mi cuenta', style: 'destructive', onPress: deleteAccount },
@@ -85,7 +98,7 @@ export default function Perfil() {
     <CommonScreen title="Perfil y ajustes">
       <View style={styles.head}>
         <Text variant="title20">{name}</Text>
-        <Text muted accessibilityLabel={phone ? `Teléfono terminado en ${phone.replace(/\D/g, '').slice(-3)}` : undefined}>{session?.user.is_anonymous ? 'Cuenta de prueba' : phone ? `Teléfono de contacto: ${maskPhone(phone)}` : 'Sin teléfono de contacto'}</Text>
+        <Text muted accessibilityLabel={phone ? `Teléfono terminado en ${phone.replace(/\D/g, '').slice(-3)}` : undefined}>{phone ? `Teléfono de contacto: ${maskPhone(phone)}` : 'Sin teléfono de contacto'}</Text>
       </View>
 
       <View style={styles.segment} accessibilityRole="radiogroup" accessibilityLabel="Modo de la app">
@@ -101,11 +114,16 @@ export default function Perfil() {
         })}
       </View>
 
-      {mode === 'passenger' && !session?.user.is_anonymous && <TrustedContactSection />}
+      {mode === 'passenger' && <TrustedContactSection />}
       <Row icon="history" label="Historial" onPress={() => router.push('/historial')} />
       <Row icon="lifebuoy" label="Soporte" onPress={() => router.push('/soporte')} />
       <Row icon="logout" label="Cerrar sesión" onPress={confirmSignOut} />
-      <Row icon="account-remove" label="Eliminar cuenta" onPress={deleting ? () => {} : confirmDelete} danger />
+      <Row icon="account-remove" label={deleting ? 'Eliminando…' : 'Eliminar cuenta'} onPress={confirmDelete} danger busy={deleting} />
+      {deleteError && (
+        <Text variant="body14" accessibilityRole="alert" color={theme.colors.danger}>
+          {deleteError}
+        </Text>
+      )}
 
       <Text variant="body14" muted style={styles.version}>
         Vyro {Constants.expoConfig?.version ?? ''}

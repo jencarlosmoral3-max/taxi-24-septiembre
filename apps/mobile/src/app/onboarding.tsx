@@ -9,7 +9,7 @@ import { theme } from '@/theme/theme';
 
 const SLIDES = [
   { icon: 'taxi', title: 'Pide tu taxi', body: 'Elige a dónde vas y te conectamos con taxis cerca de ti.' },
-  { icon: 'cash', title: 'Ofrece tu precio', body: 'Tú propones la tarifa y los conductores te responden.' },
+  { icon: 'cash', title: 'Ofrece tu tarifa', body: 'Tú propones la tarifa y los conductores te responden.' },
   { icon: 'shield-check', title: 'Conductores del sindicato verificados', body: 'Todos están registrados y aprobados por el sindicato.' },
 ] as const;
 

@@ -1,4 +1,4 @@
-// Parada larga durante el viaje: si la posicion del telefono no se mueve > 30 m en app_config.long_stop_s, avisa una vez.
+// Parada larga durante el viaje: si la posicion del telefono no se mueve > 30 m en app_config.long_stop_s, avisa y vuelve a vigilar cuando el pasajero responde "Estoy bien".
 // Sin permiso de ubicacion no hay forma de saberlo: no avisa. shortcut: usa el GPS del pasajero (va en el vehiculo).
 import { useQuery } from '@tanstack/react-query';
 import * as Location from 'expo-location';
@@ -9,10 +9,11 @@ import { getLongStopS } from './rides';
 
 const CHECK_MS = 5000;
 
-export function useLongStop(active: boolean): { stopped: boolean; minutes: number; dismiss: () => void } {
+export function useLongStop(active: boolean): { stopped: boolean; minutes: number; noPermission: boolean; dismiss: () => void; rearm: () => void } {
   const longStopS = useQuery({ queryKey: ['long-stop-s'], staleTime: 10 * 60_000, queryFn: getLongStopS }).data ?? 300;
   const [stopped, setStopped] = useState(false);
-  const [done, setDone] = useState(false); // una sola alerta por viaje
+  const [done, setDone] = useState(false); // tras avisar, espera a rearm() ("Estoy bien") para volver a vigilar
+  const [noPermission, setNoPermission] = useState(false);
 
   useEffect(() => {
     if (!active || done) return;
@@ -27,7 +28,10 @@ export function useLongStop(active: boolean): { stopped: boolean; minutes: numbe
     };
     (async () => {
       try {
-        if (!(await Location.getForegroundPermissionsAsync()).granted) return;
+        const granted = (await Location.getForegroundPermissionsAsync()).granted;
+        if (gone) return;
+        setNoPermission(!granted);
+        if (!granted) return;
         const s = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, timeInterval: CHECK_MS, distanceInterval: 0 }, ({ coords }) => {
           anchor = nextAnchor(anchor, { lat: coords.latitude, lng: coords.longitude }, Date.now());
           check();
@@ -46,5 +50,5 @@ export function useLongStop(active: boolean): { stopped: boolean; minutes: numbe
     };
   }, [active, done, longStopS]);
 
-  return { stopped, minutes: Math.max(1, Math.round(longStopS / 60)), dismiss: () => setStopped(false) };
+  return { stopped, minutes: Math.max(1, Math.round(longStopS / 60)), noPermission, dismiss: () => setStopped(false), rearm: () => setDone(false) };
 }

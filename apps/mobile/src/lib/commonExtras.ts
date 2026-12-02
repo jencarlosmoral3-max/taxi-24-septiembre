@@ -1,9 +1,9 @@
-// Fase 1 (demo): datos de ejemplo. Se borra en fase 2 (plan-pantallas.md).
+// Preguntas frecuentes de Soporte.
 export const FAQ = [
-  { q: '¿Cómo funciona la puja?', a: 'Tú ofreces cuánto quieres pagar. Los conductores cercanos aceptan tu precio o te proponen otro. Tú eliges la oferta que más te convenga.' },
+  { q: '¿Cómo funciona la puja?', a: 'Tú ofreces cuánto quieres pagar. Los conductores cercanos aceptan tu tarifa o te proponen otra. Tú eliges la oferta que más te convenga.' },
   { q: '¿Cómo pago?', a: 'En efectivo, directamente al conductor al terminar el viaje. Por ahora no hay pagos dentro de la app.' },
   { q: '¿Qué pasa si cancelo?', a: 'Puedes cancelar antes de que el conductor llegue, indicando el motivo. Cancelar muchas veces seguidas puede afectar tu calificación.' },
-  { q: '¿Cómo funciona el botón SOS?', a: 'Durante el viaje, el botón SOS te pide confirmar, avisa al sindicato con tu ubicación y abre el marcador con el 110 (no llama solo). Úsalo solo en una emergencia.' },
+  { q: '¿Cómo funciona el botón SOS?', a: 'Cuando tu conductor llegó y durante el viaje, el botón SOS te pide confirmar y avisa al sindicato con tu ubicación (si el teléfono la tiene disponible). Luego te ofrece llamar al 110 y avisar a tu contacto de confianza por WhatsApp; no llama solo. Úsalo solo en una emergencia.' },
   { q: '¿Cómo me registro como conductor?', a: 'Cambia a modo Conductor en tu perfil y completa el registro: datos, licencia, vehículo y fotos. El sindicato revisa tu solicitud y te avisa cuando esté aprobada.' },
   { q: '¿Qué pasa con mis datos y mi teléfono?', a: 'Tu teléfono solo lo ve la otra persona del viaje mientras el viaje está asignado. No lo compartimos con nadie más.' },
 ] as const;

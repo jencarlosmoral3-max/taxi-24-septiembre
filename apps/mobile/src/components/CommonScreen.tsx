@@ -1,4 +1,4 @@
-// Fase 1 (demo): marco comun (safe area + header con volver) de las pantallas comunes.
+// Marco comun (safe area + header con volver) de las pantallas comunes.
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
@@ -20,7 +20,7 @@ export function CommonScreen({ title, children }: { title: string; children: Rea
           {title}
         </Text>
       </View>
-      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + theme.spacing.xl }]}>{children}</ScrollView>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + theme.spacing.xl }]}>{children}</ScrollView>
     </View>
   );
 }

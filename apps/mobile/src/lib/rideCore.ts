@@ -7,9 +7,9 @@ const MESSAGES: Record<string, string> = {
   invalid_fare: 'La nueva tarifa debe ser mayor a la actual y no pasar del doble.',
   fare_raise_limit: 'Llegaste al máximo de subidas. Cancela y pide de nuevo.',
   fare_too_high: 'La tarifa es demasiado alta.',
-  rate_limited: 'Hiciste muchos pedidos seguidos. Espera unos minutos e inténtalo de nuevo.',
+  rate_limited: 'Pediste muchos viajes seguidos. Espera unos minutos e inténtalo de nuevo.',
   phone_required: 'Registra tu celular de contacto para pedir un viaje.',
-  not_allowed: 'No tienes permiso para esta acción. Si usas una cuenta de prueba, inicia sesión con Google.',
+  not_allowed: 'No tienes permiso para esta acción.',
   'not allowed': 'No tienes permiso para esta acción.',
   invalid_route: 'No podemos calcular este recorrido. Revisa que origen y destino estén a más de 100 m y dentro del área de servicio.',
   invalid_coordinates: 'La ubicación no es válida. Fija de nuevo el origen y el destino.',
@@ -19,7 +19,7 @@ const MESSAGES: Record<string, string> = {
   invalid_phone: 'Ingresa un celular válido: 8 dígitos que empiecen con 6 o 7.',
   config_missing: 'La tarifa para este recorrido aún no está configurada. Inténtalo más tarde.',
   passenger_has_open_ride: 'Ya tienes un viaje en curso.',
-  ride_not_open: 'Este pedido ya no está disponible.',
+  ride_not_open: 'Este viaje ya no está disponible.',
   ride_not_found: 'No encontramos este viaje.',
   ride_not_completed: 'El viaje aún no terminó.',
   invalid_transition: 'El viaje ya cambió de estado. Se actualizará en un momento.',
@@ -66,7 +66,7 @@ const MESSAGES: Record<string, string> = {
   account_deleted: 'Esta cuenta fue eliminada.',
 };
 
-const NETWORK = /network request failed|failed to fetch|fetch failed|timeout|timed out/i;
+const NETWORK = /network request failed|failed to fetch|fetch failed|timeout|timed out|aborted/i;
 // "Ubicación de hace N min" cuando el ultimo punto del conductor tiene mas de 60 s (sin ubicacion en segundo plano); null = reciente.
 export const staleMinutes = (atMs: number, now: number): number | null => (now - atMs > 60_000 ? Math.max(1, Math.floor((now - atMs) / 60_000)) : null);
 

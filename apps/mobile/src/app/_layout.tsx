@@ -5,10 +5,11 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ActivityIndicator, Alert, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SessionProvider, useMyPhone, useSession } from '@/lib/auth';
+import { signOut } from '@/lib/googleSignIn';
 import { PushSync } from '@/lib/push';
 import { queryClient } from '@/lib/queryClient';
 import { LocationBanner } from '@/components/driver/LocationBanner';
@@ -54,6 +55,7 @@ export default function RootLayout() {
 
 // Sin sesion -> /login; con sesion y sin telefono -> /phone; si no, el resto de la app.
 function Gate() {
+  const insets = useSafeAreaInsets();
   const session = useSession();
   const anon = !!session?.user.is_anonymous; // cuenta de prueba: sin telefono, no pasa por /phone
   const phone = useMyPhone(anon ? undefined : session?.user.id);
@@ -89,10 +91,11 @@ function Gate() {
   }
   if (session && !anon && phone.isError && phone.data === undefined) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', gap: theme.spacing.md, padding: theme.size.screenPadding }}>
+      <View style={{ flex: 1, justifyContent: 'center', gap: theme.spacing.md, padding: theme.size.screenPadding, paddingTop: insets.top + theme.size.screenPadding, paddingBottom: insets.bottom + theme.size.screenPadding, backgroundColor: theme.colors.bg }}>
         <Text variant="title20">No pudimos cargar tu cuenta</Text>
         <Text muted>Revisa tu conexión e inténtalo de nuevo.</Text>
         <Button label="Reintentar" onPress={() => phone.refetch()} loading={phone.isFetching} />
+        <Button label="Cerrar sesión" variant="secondary" onPress={() => signOut().catch(() => Alert.alert('No se pudo cerrar sesión', 'Inténtalo de nuevo.'))} />
       </View>
     );
   }

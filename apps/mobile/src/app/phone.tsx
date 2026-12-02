@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { KeyboardAvoidingView, StyleSheet, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, isValidBoMobile, PhoneField, Text } from '@/components';
@@ -38,13 +38,19 @@ export default function Phone() {
     onError: (e: { code?: string; message?: string }) => setServerError(messageFor(e)),
   });
 
+  const confirmSignOut = () =>
+    Alert.alert('Cerrar sesión', '¿Quieres salir de tu cuenta?', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Cerrar sesión', style: 'destructive', onPress: () => signOut().catch(() => Alert.alert('No se pudo cerrar sesión', 'Inténtalo de nuevo.')) },
+    ]);
+
   const valid = isValidBoMobile(digits);
   const error = serverError ?? (digits.length === 8 && !valid ? INVALID : undefined);
 
   return (
     <KeyboardAvoidingView
       behavior="padding"
-      style={[styles.container, { paddingTop: insets.top + theme.spacing['3xl'], paddingBottom: insets.bottom + theme.spacing.xl }]}
+      style={[styles.container, { paddingTop: insets.top + theme.spacing['3xl'], paddingBottom: Math.max(insets.bottom, theme.spacing.md) + theme.spacing.xl }]}
     >
       <View style={styles.body}>
         <Text variant="title24">Tu celular</Text>
@@ -66,7 +72,7 @@ export default function Phone() {
           disabled={!valid}
           onPress={() => save.mutate()}
         />
-        <Button label="Cerrar sesión" variant="secondary" onPress={() => signOut()} />
+        <Button label="Cerrar sesión" variant="secondary" onPress={confirmSignOut} />
       </View>
     </KeyboardAvoidingView>
   );
