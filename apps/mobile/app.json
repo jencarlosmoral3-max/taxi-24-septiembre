@@ -36,14 +36,6 @@
         }
       ],
       [
-        "expo-build-properties",
-        {
-          "android": {
-            "usesCleartextTraffic": true
-          }
-        }
-      ],
-      [
         "expo-image-picker",
         {
           "photosPermission": "Vyro necesita tus fotos para que elijas los documentos de tu solicitud de conductor.",

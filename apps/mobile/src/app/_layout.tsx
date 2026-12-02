@@ -19,8 +19,6 @@ import { useOnboarding } from '@/store/onboarding';
 import { useProfileSetup } from '@/store/profileSetup';
 import { theme } from '@/theme/theme';
 
-import '../spike/gps-task'; // SPIKE F-06: registra la task tambien en arranque headless
-
 export { ErrorBoundary } from 'expo-router';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -148,7 +146,6 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={__DEV__}>
         <Stack.Screen name="dev-components" />
-        <Stack.Screen name="spike-gps" />
       </Stack.Protected>
     </Stack>
     </>
