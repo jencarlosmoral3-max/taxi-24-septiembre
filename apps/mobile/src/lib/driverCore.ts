@@ -19,6 +19,8 @@ export const DOC_TYPE = {
 } as const;
 export type PhotoKey = keyof typeof DOC_TYPE;
 export const PHOTO_KEYS = Object.keys(DOC_TYPE) as PhotoKey[];
+// Paso del registro donde se toma cada foto (unica fuente de verdad).
+export const photoStep = (k: PhotoKey) => (k === 'car' || k === 'selfie' ? 3 : 1);
 const KEY_OF_TYPE = Object.fromEntries(PHOTO_KEYS.map((k) => [DOC_TYPE[k], k])) as Record<string, PhotoKey>;
 
 // Ruta en driver-docs: debe cumplir ^<uid>/[A-Za-z0-9_-]+\.(jpg|jpeg|png|pdf)$ (politica de storage y submit_driver_application).
@@ -137,8 +139,8 @@ export function applicationState(a: DriverApplication | null): ApplicationState 
   return a.status;
 }
 
-// "Moto · Nº interno 118"
-export const driverTag = (a: DriverApplication | null) => (a?.vehicle ? `${KIND_LABEL[a.vehicle.kind]} · Nº interno ${a.unionNumber}` : '');
+// "Moto · Socio Nº 118"
+export const driverTag = (a: DriverApplication | null) => (a?.vehicle ? `${KIND_LABEL[a.vehicle.kind]} · Socio Nº ${a.unionNumber}` : '');
 
 export type NearbyRequest = {
   rideId: string;

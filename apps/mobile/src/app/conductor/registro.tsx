@@ -8,13 +8,14 @@ import { ActivityIndicator, Alert, BackHandler, KeyboardAvoidingView, Linking, P
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, DateField, Text, TextField } from '@/components';
-import { PHOTO_LABELS, PhotoSlot, photoStep } from '@/components/driver/PhotoSlot';
+import { PHOTO_LABELS, PhotoSlot } from '@/components/driver/PhotoSlot';
 import { useSession } from '@/lib/auth';
 import { getMyName, pruneDriverDocs, submitDriverApplication, uploadDriverDoc } from '@/lib/driver';
-import { buildApplication, docPath, fromYmd, MAX_PHOTO_BYTES, photoMeta, toYmd, type DriverApplication, type Ownership, type PhotoKey } from '@/lib/driverCore';
+import { buildApplication, docPath, fromYmd, MAX_PHOTO_BYTES, applicationState, photoMeta, photoStep, toYmd, type DriverApplication, type Ownership, type PhotoKey } from '@/lib/driverCore';
 import type { VehicleKind } from '@/lib/labels';
 import { rideErrorCode, rideErrorMessage, uuidv4 } from '@/lib/rideCore';
 import { driverAppKey, useDriverApplication } from '@/lib/useDriver';
+import { useSlow } from '@/lib/useSlow';
 import { useDriverDraft, type DriverDraft } from '@/store/driverDraft';
 import { theme } from '@/theme/theme';
 
@@ -96,25 +97,19 @@ function prefill(a: DriverApplication | null | undefined, name: string): { form:
 
 // Draft recuperado sobre los datos del servidor. Una foto cuya uri ya no existe (cache limpiada) queda vacia con aviso.
 const fileExists = (uri: string) => { try { return new File(uri).exists; } catch { return true; } };
-function withDraft(base: { form: Form; photos: Photos; dates: Dates }, d: DriverDraft, uid?: string) {
-  if (!uid || d.uid !== uid || !d.form) return { ...base, step: 0 };
+const DRAFT_TTL_MS = 7 * 24 * 3600_000;
+function withDraft(base: { form: Form; photos: Photos; dates: Dates }, d: DriverDraft, uid?: string, ignore?: boolean) {
+  if (!uid || ignore || d.uid !== uid || !d.form || Date.now() - d.savedAt > DRAFT_TTL_MS) return { ...base, step: 0 };
   const photos = { ...base.photos };
-  for (const [k, p] of Object.entries(d.photos)) photos[k as PhotoKey] = fileExists(p.uri) ? { uri: p.uri, mime: p.mime } : { note: 'Vuelve a tomar esta foto' };
-  return { form: { ...EMPTY, ...d.form } as Form, photos, dates: { soat: fromYmd(d.dates.soat), inspection: fromYmd(d.dates.inspection) }, step: d.step };
-}
-
-// Tras 12 s de carga se ofrece reintentar (red lenta o colgada).
-function useSlow(active: boolean) {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    if (!active) return;
-    const t = setTimeout(() => setSlow(true), 12_000);
-    return () => {
-      clearTimeout(t);
-      setSlow(false);
-    };
-  }, [active]);
-  return slow;
+  for (const [k, p] of Object.entries(d.photos)) {
+    if (!(k in PHOTO_LABELS) || typeof p?.uri !== 'string') continue;
+    // Si el archivo del borrador ya no existe se vuelve a lo que habia (ruta del servidor) o se pide otra foto.
+    photos[k as PhotoKey] = fileExists(p.uri) ? { uri: p.uri, mime: p.mime } : (base.photos[k as PhotoKey] ?? { note: 'Vuelve a tomar esta foto' });
+  }
+  const form = { ...base.form };
+  for (const k of Object.keys(EMPTY) as (keyof Form)[]) if (typeof d.form[k] === 'string') form[k] = d.form[k] as never;
+  const step = Number.isInteger(d.step) && d.step >= 0 && d.step < TITLES.length ? d.step : 0;
+  return { form, photos, dates: { soat: fromYmd(d.dates?.soat), inspection: fromYmd(d.dates?.inspection) }, step };
 }
 
 export default function Registro() {
@@ -125,6 +120,11 @@ export default function Registro() {
   const hydrated = useDriverDraft((d) => d.hydrated);
   const loadingAll = app.isPending || name.isPending || !hydrated;
   const slow = useSlow(loadingAll);
+  // Con la solicitud ya enviada o aprobada, un borrador viejo no tiene sentido.
+  const sent = ['pending', 'approved'].includes(applicationState(app.data ?? null));
+  useEffect(() => {
+    if (sent) useDriverDraft.getState().clear();
+  }, [sent]);
   if (loadingAll) {
     return (
       <View style={[styles.root, styles.loading, { paddingTop: insets.top }]}>
@@ -148,21 +148,20 @@ export default function Registro() {
       </View>
     );
   }
-  return <RegistroForm base={prefill(app.data, name.data ?? '')} />;
+  return <RegistroForm base={prefill(app.data, name.data ?? '')} ignoreDraft={sent} />;
 }
 
 const FIELD_ORDER = ['name', 'ci', 'member', 'ownership', 'ownerName', 'plate', 'brand', 'model', 'color', 'year', 'ruat', 'soat', 'inspection', 'photos'];
 
-function RegistroForm({ base }: { base: { form: Form; photos: Photos; dates: Dates } }) {
-  const uid0 = useSession()?.user.id;
+function RegistroForm({ base, ignoreDraft }: { base: { form: Form; photos: Photos; dates: Dates }; ignoreDraft: boolean }) {
+  const uid = useSession()?.user.id;
   const { paso } = useLocalSearchParams<{ paso?: string }>();
   const [initial] = useState(() => {
-    const d = withDraft(base, useDriverDraft.getState(), uid0);
+    const d = withDraft(base, useDriverDraft.getState(), uid, ignoreDraft);
     const p = Number(paso);
     return Number.isInteger(p) && p >= 0 && p < TITLES.length ? { ...d, step: p } : d;
   });
   const insets = useSafeAreaInsets();
-  const uid = useSession()?.user.id;
   const qc = useQueryClient();
   const [step, setStep] = useState(initial.step);
   const [f, setF] = useState<Form>(initial.form);
@@ -171,28 +170,34 @@ function RegistroForm({ base }: { base: { form: Form; photos: Photos; dates: Dat
   const [photos, setPhotos] = useState<Photos>(initial.photos);
   const [sending, setSending] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number }>();
-  const [failed, setFailed] = useState<Partial<Record<PhotoKey, boolean>>>({});
+  const [failed, setFailed] = useState<Partial<Record<PhotoKey, string>>>({}); // mensaje de error por foto
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const sv = useRef<ScrollViewInstance>(null);
   const ys = useRef<Record<string, number>>({});
   const at = (k: string) => ({ onLayout: (e: { nativeEvent: { layout: { y: number } } }) => { ys.current[k] = e.nativeEvent.layout.y; } });
   const saveDraft = useDriverDraft((d) => d.save);
   const submitted = useRef(false);
+  const mounted = useRef(false); // el borrador solo se escribe tras un cambio, no al montar
   const [sendError, setSendError] = useState<string>();
   const set = (k: keyof Form) => (v: string) => setF((p) => ({ ...p, [k]: v }));
   const all = validate(step, f, dates, photos);
-  const errors: Errors = Object.fromEntries(Object.entries(all).filter(([k]) => tried || touched[k]));
+  // Al salir de un campo solo se avisa de formato; "Obligatorio" aparece al pulsar Continuar.
+  const errors: Errors = Object.fromEntries(Object.entries(all).filter(([k, v]) => tried || (touched[k] && v !== REQUIRED)));
   const last = step === TITLES.length - 1;
 
   // Persistencia del borrador: lo que se ve en el formulario sobrevive si Android mata la app.
   useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
     if (submitted.current || !uid) return;
     const ph: DriverDraft['photos'] = {};
     for (const [k, v] of Object.entries(photos)) if (v?.uri) ph[k] = { uri: v.uri, mime: v.mime };
     saveDraft({ uid, step, form: f, photos: ph, dates: { soat: dates.soat ? toYmd(dates.soat) : null, inspection: dates.inspection ? toYmd(dates.inspection) : null } });
   }, [uid, step, f, dates, photos, saveDraft]);
 
-  const dirty = (Object.keys(f) as (keyof Form)[]).some((k) => k !== 'kind' && k !== 'name' && f[k] !== EMPTY[k]) || !!dates.soat || !!dates.inspection || Object.values(photos).some((p) => p?.uri);
+  const dirty = (Object.keys(f) as (keyof Form)[]).some((k) => f[k] !== base.form[k]) || dates.soat?.getTime() !== base.dates.soat?.getTime() || dates.inspection?.getTime() !== base.dates.inspection?.getTime() || Object.values(photos).some((p) => p?.uri);
   const exit = () => {
     if (!dirty) return router.back();
     Alert.alert('¿Salir del registro?', 'Guardamos lo que llevas para que sigas después.', [
@@ -225,14 +230,15 @@ function RegistroForm({ base }: { base: { form: Form; photos: Photos; dates: Dat
     setSendError(undefined);
     let uploaded: PhotoKey[] = [];
     let pruned = true;
-    const failedKeys: PhotoKey[] = [];
+    const failedMsg: Partial<Record<PhotoKey, string>> = {};
+    const failedCodes: string[] = [];
     try {
       const paths: Partial<Record<PhotoKey, string>> = {};
       uploaded = [];
       for (const [k, ph] of Object.entries(photos) as [PhotoKey, Photo][]) if (ph?.path) paths[k] = ph.path;
       // Los objetos de documentos rechazados o de intentos viejos cuentan para el tope de 20: se borran antes de subir.
       pruned = await pruneDriverDocs(uid, Object.values(photos).flatMap((ph) => (ph?.path ? [ph.path] : [])));
-      // De 2 en 2; cada subida tiene tope de 60 s. Una que falla no frena a las demas y las ya subidas conservan su ruta.
+      // De 2 en 2; cada subida tiene tope de 180 s. Una que falla no frena a las demas y las ya subidas conservan su ruta.
       const queue = (Object.keys(PHOTO_LABELS) as PhotoKey[]).filter((k) => !photos[k]?.path && photos[k]?.uri);
       const total = queue.length;
       let done = 0;
@@ -240,26 +246,34 @@ function RegistroForm({ base }: { base: { form: Form; photos: Photos; dates: Dat
       setFailed({});
       const worker = async () => {
         for (let k = queue.shift(); k; k = queue.shift()) {
-          const ph = photos[k]!;
-          const meta = photoMeta(ph.mime)!; // validada al elegir
-          const path = docPath(uid, k, uuidv4(), meta.ext);
           try {
+            const ph = photos[k]!;
+            const meta = photoMeta(ph.mime)!; // validada al elegir
+            const path = docPath(uid, k, uuidv4(), meta.ext);
             await uploadDriverDoc(path, ph.uri!, meta.contentType);
             uploaded.push(k);
             setPhotos((p) => ({ ...p, [k]: { ...p[k], path } }));
             paths[k] = path;
-          } catch {
-            failedKeys.push(k);
+          } catch (e) {
+            failedMsg[k] = rideErrorMessage(e);
+            failedCodes.push(rideErrorCode(e) ?? '');
           }
           setProgress({ done: ++done, total });
         }
       };
       await Promise.all([worker(), worker()]);
+      const failedKeys = Object.keys(failedMsg) as PhotoKey[];
       if (failedKeys.length) {
-        setFailed(Object.fromEntries(failedKeys.map((k) => [k, true])));
+        setFailed(failedMsg);
         // Las fotos fallidas pueden estar en otro paso: se vuelve al primero que las tenga.
-        if (!failedKeys.some((k) => photoStep(k) === step)) setStep(photoStep(failedKeys[0]!));
-        throw new Error('upload_partial');
+        const there = failedKeys.some((k) => photoStep(k) === step);
+        if (!there) setStep(photoStep(failedKeys[0]!));
+        const where = there && last ? 'toca Reintentar envío' : 'toca Continuar para volver a enviar';
+        throw new Error(
+          failedCodes.includes('photo_quota') && !pruned
+            ? 'No pudimos limpiar tus fotos anteriores y llegaste al máximo. Revisa tu conexión, ' + where + '.'
+            : `No se pudo subir ${failedKeys.length > 1 ? `${failedKeys.length} fotos` : 'una foto'}. Corrige la que está marcada o revisa tu conexión y ${where}.`,
+        );
       }
       await submitDriverApplication(buildApplication(f, paths, dates));
       submitted.current = true;
@@ -270,42 +284,54 @@ function RegistroForm({ base }: { base: { form: Form; photos: Photos; dates: Dat
       // El servidor no ve alguna foto: se descartan las rutas de esta sesion para que el reintento las suba de nuevo.
       if (rideErrorCode(e) === 'document_not_found') setPhotos((p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, uploaded.includes(k as PhotoKey) ? { uri: v?.uri, mime: v?.mime } : v])) as Photos);
       if (rideErrorCode(e) === 'invalid_vehicle_dates') setStep(2); // las fechas se editan en el paso del vehículo
-      setSendError(
-        failedKeys.length
-          ? `No se pudieron subir ${failedKeys.length} foto${failedKeys.length > 1 ? 's' : ''}. Revisa tu conexión y toca Reintentar.`
-          : rideErrorCode(e) === 'photo_quota' && !pruned
-            ? 'No pudimos limpiar tus fotos anteriores y llegaste al máximo. Revisa tu conexión y toca Reintentar.'
-            : rideErrorMessage(e),
-      );
+      const miss = /^missing_photo:(\w+)$/.exec(String((e as Error)?.message));
+      if (miss && miss[1] in PHOTO_LABELS) {
+        setStep(photoStep(miss[1] as PhotoKey));
+        setSendError(`Falta la foto "${PHOTO_LABELS[miss[1] as PhotoKey]}". Agrégala y vuelve a enviar.`);
+      } else setSendError(Object.keys(failedMsg).length ? (e as Error).message : rideErrorMessage(e));
     } finally {
       busy.current = false;
       setSending(false);
       setProgress(undefined);
     }
   };
-  const next = () => {
-    const errs = validate(step, f, dates, photos);
+  const scrollToError = (errs: Errors, st: number) => {
     const first = FIELD_ORDER.find((k) => k in errs);
-    if (first) {
+    const target = first === 'photos' ? STEP_PHOTOS[st]?.find((k) => !photos[k]?.uri && !photos[k]?.path) : first;
+    // Si el paso cambia, los campos aun no se midieron: se espera a que se pinte.
+    setTimeout(() => sv.current?.scrollTo({ y: Math.max(0, (ys.current[target ?? ''] ?? 0) - theme.spacing.md), animated: true }), st === step ? 0 : 150);
+  };
+  const next = () => {
+    setSendError(undefined);
+    const errs = validate(step, f, dates, photos);
+    if (Object.keys(errs).length) {
       setTried(true);
-      const target = first === 'photos' ? STEP_PHOTOS[step]?.find((k) => !photos[k]?.uri && !photos[k]?.path) : first;
-      sv.current?.scrollTo({ y: Math.max(0, (ys.current[target ?? ''] ?? 0) - theme.spacing.md), animated: true });
-      return;
+      return scrollToError(errs, step);
     }
     setTried(false);
-    if (last) send();
-    else setStep(step + 1);
+    if (!last) return setStep(step + 1);
+    // Antes de enviar se revisan todos los pasos (un dato pudo quedar mal o vacio en uno anterior).
+    for (let st = 0; st < TITLES.length - 1; st++) {
+      const e = validate(st, f, dates, photos);
+      if (Object.keys(e).length) {
+        setStep(st);
+        setTried(true);
+        return scrollToError(e, st);
+      }
+    }
+    send();
   };
   const accept = (k: PhotoKey, a: ImagePicker.ImagePickerAsset) => {
     if (a.fileSize != null && a.fileSize > MAX_PHOTO_BYTES) return Alert.alert('Foto muy pesada', rideErrorMessage({ message: 'photo_too_large' }));
     if (!photoMeta(a.mimeType)) return Alert.alert('Formato no válido', rideErrorMessage({ message: 'photo_format' }));
-    setFailed((p) => ({ ...p, [k]: false }));
+    setFailed((p) => ({ ...p, [k]: undefined }));
     setPhotos((p) => ({ ...p, [k]: { uri: a.uri, mime: a.mimeType ?? undefined } }));
   };
   // Si Android mata la app con la camara abierta, la foto se recupera aqui y va al slot que se estaba capturando.
   useEffect(() => {
-    const k = useDriverDraft.getState().capturing as PhotoKey | null;
-    if (!k) return;
+    const draft = useDriverDraft.getState();
+    const k = draft.capturing as PhotoKey | null;
+    if (!k || !(k in PHOTO_LABELS) || draft.uid !== uid) return;
     ImagePicker.getPendingResultAsync()
       .then((res) => {
         const a = res && 'assets' in res && !res.canceled ? res.assets[0] : undefined;
@@ -325,7 +351,7 @@ function RegistroForm({ base }: { base: { form: Form; photos: Photos; dates: Dat
           { text: 'Cancelar', style: 'cancel' },
         ]);
       }
-      saveDraft({ capturing: k });
+      saveDraft({ capturing: k, uid });
       const res = await (source === 'camera' ? ImagePicker.launchCameraAsync(opts) : ImagePicker.launchImageLibraryAsync(opts));
       saveDraft({ capturing: null });
       const a = res.canceled ? undefined : res.assets[0];
@@ -343,16 +369,16 @@ function RegistroForm({ base }: { base: { form: Form; photos: Photos; dates: Dat
     ]);
   const slot = (k: PhotoKey) => {
     const ph = photos[k];
-    const bad = !!failed[k] && !!ph?.uri;
-    const label = k === 'car' ? `Foto del ${f.kind === 'moto' ? 'moto' : 'taxi'}` : PHOTO_LABELS[k];
+    const bad = failed[k] && ph?.uri ? failed[k] : undefined;
+    const label = k === 'car' ? `Foto de${f.kind === 'moto' ? ' la moto' : 'l taxi'}` : PHOTO_LABELS[k];
     return (
       <View key={k} {...at(k)}>
         <PhotoSlot
           label={label}
           ready={!bad && (!!ph?.uri || !!ph?.path)}
-          note={bad ? 'No se pudo subir. Toca para reintentar' : ph?.uri || ph?.path ? undefined : ph?.note}
+          note={bad ?? (ph?.uri || ph?.path ? undefined : ph?.note)}
           disabled={sending}
-          onPress={bad ? send : () => pick(k)}
+          onPress={() => pick(k)}
         />
       </View>
     );

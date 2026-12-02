@@ -12,7 +12,7 @@ export async function getMyDriverApplication(): Promise<DriverApplication | null
 }
 
 // Sube una foto (jpeg/png) a driver-docs. El conductor solo escribe en su carpeta; el servidor la valida al enviar la solicitud.
-const UPLOAD_TIMEOUT_MS = 60_000;
+const UPLOAD_TIMEOUT_MS = 180_000;
 export async function uploadDriverDoc(path: string, uri: string, contentType: string): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {

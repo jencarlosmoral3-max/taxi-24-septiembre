@@ -26,10 +26,12 @@ type Props = {
 // Fecha elegida con el selector nativo; se ve como un TextField. Con valor, la X lo vacía.
 export function DateField({ label, value, onChange, minimumDate, maximumDate, error, placeholder = 'Elegir fecha' }: Props) {
   const [open, setOpen] = useState(false);
+  const [temp, setTemp] = useState<Date | null>(null); // iOS: fecha del spinner hasta tocar "Listo"
   const ios = Platform.OS === 'ios';
-  // Android: el diálogo nativo se cierra al elegir. iOS: el selector (spinner) sigue abierto hasta tocar "Listo".
+  // Android: el diálogo nativo se cierra al elegir. iOS: el spinner solo propone una fecha; se aplica con "Listo" y "Cancelar" la descarta.
   const onPick = (e: DateTimePickerEvent, d?: Date) => {
-    if (!ios) setOpen(false);
+    if (ios) return d ? setTemp(d) : undefined;
+    setOpen(false);
     if (e.type === 'set' && d) onChange(d);
   };
   return (
@@ -41,7 +43,7 @@ export function DateField({ label, value, onChange, minimumDate, maximumDate, er
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${label}. ${value ? formatDateBo(value) : 'Sin fecha'}${error ? `. ${error}` : ''}`}
-          onPress={() => setOpen(true)}
+          onPress={() => { setTemp(null); setOpen(true); }}
           style={[fieldStyles.input, { justifyContent: 'center', minHeight: theme.size.touchMin }]}
         >
           <Text variant="body16" color={value ? theme.colors.text : theme.colors.textMuted}>
@@ -59,8 +61,13 @@ export function DateField({ label, value, onChange, minimumDate, maximumDate, er
           {error}
         </Text>
       )}
-      {open && <DateTimePicker value={value ?? minimumDate} mode="date" display={ios ? 'spinner' : undefined} minimumDate={minimumDate} maximumDate={maximumDate} onChange={onPick} />}
-      {open && ios && <Button label="Listo" variant="secondary" onPress={() => { if (!value) onChange(minimumDate); setOpen(false); }} />}
+      {open && <DateTimePicker value={temp ?? value ?? minimumDate} mode="date" display={ios ? 'spinner' : undefined} minimumDate={minimumDate} maximumDate={maximumDate} onChange={onPick} />}
+      {open && ios && (
+        <>
+          <Button label="Listo" variant="secondary" onPress={() => { onChange(temp ?? value ?? minimumDate); setOpen(false); }} />
+          <Button label="Cancelar" variant="secondary" onPress={() => setOpen(false)} />
+        </>
+      )}
     </View>
   );
 }

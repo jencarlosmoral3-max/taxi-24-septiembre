@@ -1,14 +1,15 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text } from '@/components';
-import { PHOTO_LABELS, photoStep } from '@/components/driver/PhotoSlot';
-import { driverTag, type PhotoKey } from '@/lib/driverCore';
+import { PHOTO_LABELS } from '@/components/driver/PhotoSlot';
+import { driverTag, photoStep, type PhotoKey } from '@/lib/driverCore';
 import { openUrl, UNION_WHATSAPP } from '@/lib/driverFlow';
 import { useApplicationState } from '@/lib/useDriver';
+import { useSlow } from '@/lib/useSlow';
 import { rideErrorMessage } from '@/lib/rideCore';
 import { theme } from '@/theme/theme';
 
@@ -17,20 +18,6 @@ const NEXT = [
   'Abre Vyro para ver si ya te aprobaron.',
   'Entras a Vyro y te pones en línea para recibir pedidos.',
 ];
-
-// Tras 12 s de carga se ofrece reintentar (red lenta o colgada).
-function useSlow(active: boolean) {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    if (!active) return;
-    const t = setTimeout(() => setSlow(true), 12_000);
-    return () => {
-      clearTimeout(t);
-      setSlow(false);
-    };
-  }, [active]);
-  return slow;
-}
 
 export default function Pendiente() {
   const insets = useSafeAreaInsets();

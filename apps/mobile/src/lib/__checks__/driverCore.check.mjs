@@ -49,7 +49,7 @@ assert.equal(applicationState(app), 'rejected');
 assert.equal(applicationState(null), 'none');
 assert.equal(applicationState({ ...app, status: 'pending', vehicle: null }), 'none');
 assert.equal(applicationState({ ...app, status: 'approved' }), 'approved');
-assert.equal(driverTag(app), 'Moto · Nº interno 118');
+assert.equal(driverTag(app), 'Moto · Socio Nº 118');
 
 const r = parseRequest({ ride_id: 'r1', origin_text: 'A', destination_text: 'B', origin_lng: -63.1, origin_lat: -17.7, dest_lng: -63.2, dest_lat: -17.8, offered_fare_cents: 1800, passenger_count: 2, comment: null, distance_m: 2400, expires_in_s: 30, service_kind: 'moto', fare_zone: 'express', pickup_surcharge_cents: 300 });
 assert.equal(r.zone, 'express');
