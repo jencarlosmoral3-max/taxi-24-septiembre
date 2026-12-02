@@ -14,7 +14,7 @@ import { theme } from '@/theme/theme';
 import { useTripDraft } from '@/store/tripDraft';
 
 import type { DemoDriver } from './data';
-import { KIND_LABEL, minFareCents, quoteFareCents, type VehicleKind } from './fare';
+import { KIND_LABEL, minFareCents, quoteFareCents, VEHICLE_NOUN, type VehicleKind } from './fare';
 import { useDemoRide, type RideStatus } from './useDemoRide';
 
 export const MIN_FARE_CENTS = minFareCents('taxi', 'urban'); // minimo del sindicato (app_config)
@@ -145,6 +145,7 @@ type MapProps = { origin: Place; destination?: Place; driver?: { lat: number; ln
 // Mapa de fondo de las pantallas del viaje: marcadores propio / conductor / destino y ruta recta opcional.
 export function RideMap({ origin, destination, driver, route, panel = 0.5 }: MapProps) {
   const { height } = useWindowDimensions();
+  const kind = useDemoRide((s) => s.kind);
   const road = useRoute(route === true ? origin : null, route === true ? destination : null).data; // recta mientras carga o si falla; un array ya trae su geometria
   const pts = [origin, destination, driver].filter((p): p is { lat: number; lng: number } => !!p);
   const bottom = height * panel; // el panel inferior tapa ~la mitad
@@ -181,8 +182,8 @@ export function RideMap({ origin, destination, driver, route, panel = 0.5 }: Map
       )}
       {driver && (
         <Marker lngLat={lngLat(driver)}>
-          <View style={styles.car} accessible accessibilityLabel="Tu taxi">
-            <MaterialCommunityIcons name="taxi" size={theme.size.icon} color={theme.colors.onPrimary} />
+          <View style={styles.car} accessible accessibilityLabel={`${VEHICLE_NOUN[kind].tu[0].toUpperCase()}${VEHICLE_NOUN[kind].tu.slice(1)}`}>
+            <MaterialCommunityIcons name={kind === 'moto' ? 'motorbike' : 'taxi'} size={theme.size.icon} color={theme.colors.onPrimary} />
           </View>
         </Marker>
       )}
