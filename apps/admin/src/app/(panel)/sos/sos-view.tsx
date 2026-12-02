@@ -2,13 +2,33 @@
 
 import { useRef, useState } from "react";
 import { useSos } from "@/components/sos-context";
-import { TIPO_LABEL } from "@/mock/data";
+import { fechaHora, telefono } from "@/lib/format";
+import { TIPO_LABEL } from "@/lib/labels";
+import { mensajeError, supabase } from "@/lib/supabase";
+
+type Contacto = { id: string; nombre?: string; telefono?: string; vacio?: boolean; error?: string };
 
 export function SosView() {
-  const { incidentes, atender, pendientes } = useSos();
-  const [selId, setSelId] = useState(incidentes[0].id);
-  const sel = incidentes.find((i) => i.id === selId) ?? incidentes[0];
+  const { incidentes, cargando, error, atender, pendientes } = useSos();
+  const [selId, setSelId] = useState<string>();
+  const [contacto, setContacto] = useState<Contacto>();
+  const [errorAccion, setErrorAccion] = useState<string>();
   const detRef = useRef<HTMLHeadingElement>(null);
+  const sel = incidentes.find((i) => i.id === selId) ?? incidentes[0];
+
+  if (cargando) return <p role="status">Cargando alertas…</p>;
+  if (error && incidentes.length === 0) return <p role="alert" className="msg-error">No se pudieron cargar las alertas: {error}</p>;
+
+  async function verContacto(id: string) {
+    const { data, error } = await supabase().rpc("admin_get_sos_contact", { p_sos_id: id });
+    if (error) return setContacto({ id, error: mensajeError(error) });
+    setContacto(data.length ? { id, nombre: data[0].name, telefono: data[0].phone } : { id, vacio: true });
+  }
+
+  async function resolver(id: string) {
+    setErrorAccion(await atender(id));
+    detRef.current?.focus();
+  }
 
   return (
     <>
@@ -16,69 +36,91 @@ export function SosView() {
       <p className="mt-1 text-text-muted" aria-live="polite">
         {pendientes === 0 ? "Sin alertas pendientes" : `${pendientes} sin atender`}
       </p>
+      {error && <p role="alert" className="msg-error mt-2 text-sm">{error}</p>}
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[360px_1fr]">
-        <section aria-label="Alertas">
-          <ul className="flex flex-col gap-2">
-            {incidentes.map((i) => (
-              <li key={i.id}>
-                <button
-                  type="button"
-                  aria-current={i.id === sel.id ? "true" : undefined}
-                  onClick={() => setSelId(i.id)}
-                  className={`w-full rounded-card border p-4 text-left transition-colors ${
-                    i.atendida
-                      ? `bg-surface hover:bg-surface-2 ${i.id === sel.id ? "border-text-muted" : "border-border"}`
-                      : `bg-danger-strong/15 hover:bg-danger-strong/25 ${i.id === sel.id ? "border-danger ring-2 ring-danger" : "border-danger"}`
-                  }`}
-                >
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="font-medium">{i.pasajero}</span>
-                    <span className={`chip ${i.atendida ? "bg-surface-2 text-text-muted" : "bg-danger-strong text-white"}`}>
-                      {i.atendida ? "Atendida" : "Sin atender"}
-                    </span>
-                  </span>
-                  <span className="mt-1 block text-sm text-text-muted">{i.hora}</span>
-                  <span className="mt-1 block text-sm">{i.ubicacion}</span>
-                  <span className="mt-1 block text-xs text-text-muted">{TIPO_LABEL[i.tipo]}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section aria-labelledby="det" className={`card flex flex-col gap-6 ${sel.atendida ? "" : "border-danger"}`}>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 id="det" ref={detRef} tabIndex={-1} className="text-xl font-semibold">Alerta SOS · viaje {sel.viaje}</h2>
-              <p className="text-sm text-text-muted">{sel.hora}</p>
-            </div>
-            <span className={`chip ${sel.atendida ? "bg-success-strong text-white" : "bg-danger-strong text-white"}`}>
-              {sel.atendida ? "Atendida" : "Sin atender"}
-            </span>
-          </div>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-sm">
-            <dt className="text-text-muted">Pasajero</dt><dd>{sel.pasajero}</dd>
-            <dt className="text-text-muted">Conductor</dt><dd>{sel.conductor}</dd>
-            <dt className="text-text-muted">Vehículo</dt><dd>{TIPO_LABEL[sel.tipo]}</dd>
-            <dt className="text-text-muted">Viaje</dt><dd>{sel.viaje}</dd>
-            <dt className="text-text-muted">Ubicación</dt><dd>{sel.ubicacion}</dd>
-            <dt className="text-text-muted">Hora</dt><dd>{sel.hora}</dd>
-          </dl>
-          <section aria-labelledby="h-contacto" className="rounded-input border border-border bg-surface-2 p-4">
-            <h3 id="h-contacto" className="text-base font-semibold">Contacto de confianza</h3>
-            <p className="mt-1 text-sm">{sel.contactoConfianza.nombre}</p>
-            <a href={`tel:${sel.contactoConfianza.telefono.replace(/\s/g, "")}`} className="btn-secondary mt-3">
-              Llamar al {sel.contactoConfianza.telefono}
-            </a>
+      {!sel && <p className="card mt-6 text-text-muted">No hay alertas SOS registradas.</p>}
+      {sel && (
+        <div className="mt-6 grid gap-6 lg:grid-cols-[360px_1fr]">
+          <section aria-label="Alertas">
+            <ul className="flex flex-col gap-2">
+              {incidentes.map((i) => {
+                const atendida = !!i.handled_at;
+                return (
+                  <li key={i.id}>
+                    <button
+                      type="button"
+                      aria-current={i.id === sel.id ? "true" : undefined}
+                      onClick={() => { setSelId(i.id); setErrorAccion(undefined); }}
+                      className={`w-full rounded-card border p-4 text-left transition-colors ${
+                        atendida
+                          ? `bg-surface hover:bg-surface-2 ${i.id === sel.id ? "border-text-muted" : "border-border"}`
+                          : `bg-danger-strong/15 hover:bg-danger-strong/25 ${i.id === sel.id ? "border-danger ring-2 ring-danger" : "border-danger"}`
+                      }`}
+                    >
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="font-medium">{i.reporter_name ?? "Usuario"}</span>
+                        <span className={`chip ${atendida ? "bg-surface-2 text-text-muted" : "bg-danger-strong text-white"}`}>
+                          {atendida ? "Atendida" : "Sin atender"}
+                        </span>
+                      </span>
+                      <span className="mt-1 block text-sm text-text-muted">{fechaHora(i.created_at)}</span>
+                      <span className="mt-1 block text-sm">{i.origin_text ? `${i.origin_text} → ${i.destination_text ?? ""}` : "Sin viaje asociado"}</span>
+                      {i.service_kind && <span className="mt-1 block text-xs text-text-muted">{TIPO_LABEL[i.service_kind]}</span>}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           </section>
-          {!sel.atendida && (
-            <div className="border-t border-border pt-5">
-              <button type="button" className="btn-primary" onClick={() => { atender(sel.id); detRef.current?.focus(); }}>Marcar atendida</button>
+
+          <section aria-labelledby="det" className={`card flex flex-col gap-6 ${sel.handled_at ? "" : "border-danger"}`}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 id="det" ref={detRef} tabIndex={-1} className="text-xl font-semibold">Alerta SOS{sel.ride_id ? " en viaje" : ""}</h2>
+                <p className="text-sm text-text-muted">{fechaHora(sel.created_at)}</p>
+              </div>
+              <span className={`chip ${sel.handled_at ? "bg-success-strong text-white" : "bg-danger-strong text-white"}`}>
+                {sel.handled_at ? "Atendida" : "Sin atender"}
+              </span>
             </div>
-          )}
-        </section>
-      </div>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-sm">
+              <dt className="text-text-muted">Quién la activó</dt><dd>{sel.reporter_name ?? "—"}</dd>
+              <dt className="text-text-muted">Pasajero</dt><dd>{sel.passenger_name ?? "—"}</dd>
+              <dt className="text-text-muted">Conductor</dt><dd>{sel.driver_name ?? "—"}</dd>
+              <dt className="text-text-muted">Vehículo</dt><dd>{sel.service_kind ? TIPO_LABEL[sel.service_kind] : "—"}</dd>
+              <dt className="text-text-muted">Recorrido</dt><dd>{sel.origin_text ? `${sel.origin_text} → ${sel.destination_text ?? ""}` : "—"}</dd>
+              <dt className="text-text-muted">Ubicación</dt>
+              <dd>
+                {sel.lat != null && sel.lng != null ? (
+                  <a className="underline" target="_blank" rel="noopener noreferrer" href={`https://www.google.com/maps?q=${sel.lat},${sel.lng}`}>
+                    Ver en el mapa ({sel.lat.toFixed(5)}, {sel.lng.toFixed(5)})
+                  </a>
+                ) : "Sin ubicación"}
+              </dd>
+            </dl>
+            <section aria-labelledby="h-contacto" className="rounded-input border border-border bg-surface-2 p-4">
+              <h3 id="h-contacto" className="text-base font-semibold">Contacto de confianza</h3>
+              {contacto?.id !== sel.id && (
+                <button type="button" className="btn-secondary mt-3" onClick={() => verContacto(sel.id)}>Ver contacto</button>
+              )}
+              {contacto?.id === sel.id && contacto.error && <p role="alert" className="mt-2 text-sm msg-error">{contacto.error}</p>}
+              {contacto?.id === sel.id && contacto.vacio && <p className="mt-2 text-sm text-text-muted">El usuario no registró un contacto de confianza.</p>}
+              {contacto?.id === sel.id && contacto.telefono && (
+                <>
+                  <p className="mt-1 text-sm">{contacto.nombre}</p>
+                  <a href={`tel:+${contacto.telefono}`} className="btn-secondary mt-3">Llamar al {telefono(contacto.telefono)}</a>
+                </>
+              )}
+            </section>
+            {errorAccion && <p role="alert" className="msg-error text-sm">{errorAccion}</p>}
+            {!sel.handled_at && (
+              <div className="border-t border-border pt-5">
+                <button type="button" className="btn-primary" onClick={() => resolver(sel.id)}>Marcar atendida</button>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
     </>
   );
 }

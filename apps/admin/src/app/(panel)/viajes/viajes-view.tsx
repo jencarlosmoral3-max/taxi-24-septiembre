@@ -1,84 +1,96 @@
 "use client";
 
-import { useState } from "react";
-import { bs, fechaCorta } from "@/lib/format";
-import { TIPO_LABEL, ZONA_LABEL, conductores, taxisEnVivo, viajes, type EstadoViaje } from "@/mock/data";
+import type { Database } from "@vyro/db-types";
+import { useCallback, useEffect, useState } from "react";
+import { centavos, fechaHora, fechaIso } from "@/lib/format";
+import { ESTADO_VIAJE_LABEL, TIPO_LABEL, VIAJE_EN_VIVO, ZONA_LABEL, type Enums } from "@/lib/labels";
+import { mensajeError, supabase } from "@/lib/supabase";
 
+type Viaje = Database["public"]["Functions"]["admin_list_rides"]["Returns"][number];
 
-const chipEstado: Record<EstadoViaje, string> = {
-  "en curso": "bg-primary text-on-primary",
-  completado: "bg-success-strong text-white",
-  cancelado: "bg-surface-2 text-text-muted border border-border",
-};
+const chipEstado = (e: Enums["ride_status"]) =>
+  e === "completed" ? "bg-success-strong text-white"
+  : VIAJE_EN_VIVO.includes(e) ? "bg-primary text-on-primary"
+  : "bg-surface-2 text-text-muted border border-border";
 
-function MapaEnVivo() {
-  return (
-    <div
-      role="img"
-      aria-label={`Mapa de ejemplo con ${taxisEnVivo.length} vehículos conectados`}
-      className="relative aspect-[16/10] min-h-72 overflow-hidden rounded-card border border-border bg-surface"
-    >
-      {/* Calles y anillos estilizados (maqueta; la fase 2 usa el mapa real). */}
-      <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        {[44, 30, 17].map((r) => (
-          <ellipse key={r} cx="50" cy="52" rx={r * 1.3} ry={r} fill="none" stroke="var(--color-surface-2)" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
-        ))}
-        {[[50, 0, 50, 100], [0, 52, 100, 52], [10, 10, 90, 94], [90, 8, 12, 92]].map(([x1, y1, x2, y2], i) => (
-          <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--color-surface-2)" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
-        ))}
-      </svg>
-      {taxisEnVivo.map((t) => (
-        <span
-          key={t.id}
-          className={`absolute grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-bg text-[10px] font-semibold ${
-            t.ocupado ? "bg-primary text-on-primary" : "bg-success-strong text-white"
-          }`}
-          style={{ left: `${t.x}%`, top: `${t.y}%` }}
-        >
-          {t.nroInterno}
-        </span>
-      ))}
-      <ul className="absolute bottom-3 left-3 flex gap-4 rounded-full bg-bg/90 px-4 py-2 text-xs">
-        <li className="flex items-center gap-2"><span className="size-3 rounded-full bg-primary" aria-hidden="true" />Con viaje</li>
-        <li className="flex items-center gap-2"><span className="size-3 rounded-full bg-success-strong" aria-hidden="true" />Libre</li>
-      </ul>
-    </div>
-  );
-}
+const tarifa = (v: Viaje) => centavos(v.final_fare_cents ?? v.offered_fare_cents);
 
+// shortcut: sin mapa en vivo (el RPC no expone posiciones); lista de viajes activos, refresco cada 15 s. Mapa real: fase posterior.
 function EnVivo() {
-  const activos = viajes.filter((v) => v.estado === "en curso");
+  const [activos, setActivos] = useState<Viaje[] | null>(null);
+  const [error, setError] = useState<string>();
+
+  useEffect(() => {
+    const cargar = async () => {
+      const { data, error } = await supabase().rpc("admin_list_rides", { p_status: VIAJE_EN_VIVO, p_limit: 200 });
+      if (error) setError(mensajeError(error));
+      else {
+        setError(undefined);
+        setActivos(data);
+      }
+    };
+    void cargar();
+    const t = setInterval(cargar, 15_000);
+    return () => clearInterval(t);
+  }, []);
+
+  if (!activos) return error ? <p role="alert" className="msg-error">{error}</p> : <p role="status">Cargando viajes…</p>;
   return (
-    <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
-      <MapaEnVivo />
-      <section aria-labelledby="activos">
-        <h2 id="activos" className="mb-3 text-base font-semibold">Viajes activos ({activos.length})</h2>
-        <ul className="flex flex-col gap-3">
-          {activos.map((v) => (
-            <li key={v.id} className="card p-4 text-sm">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-medium">{v.pasajero}</span>
-                <span className="font-semibold tabular-nums">{bs(v.tarifa)}</span>
-              </div>
-              <p className="mt-1 text-text-muted">{v.origen} → {v.destino}</p>
-              <p className="mt-1 text-xs text-text-muted">{TIPO_LABEL[v.tipo]} · {ZONA_LABEL[v.zona]}</p>
-              <p className="mt-1 text-xs text-text-muted">Conductor: {v.conductor} · desde {v.hora}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </div>
+    <section aria-labelledby="activos">
+      <h2 id="activos" className="mb-3 text-base font-semibold">Viajes activos ({activos.length})</h2>
+      {error && <p role="alert" className="msg-error mb-3 text-sm">{error}</p>}
+      {activos.length === 0 && <p className="card text-text-muted">No hay viajes en curso.</p>}
+      <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {activos.map((v) => (
+          <li key={v.id} className="card p-4 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium">{v.passenger_name ?? "Pasajero"}</span>
+              <span className="font-semibold tabular-nums">{tarifa(v)}</span>
+            </div>
+            <p className="mt-1 text-text-muted">{v.origin_text ?? "Origen"} → {v.destination_text ?? "Destino"}</p>
+            <p className="mt-1 text-xs text-text-muted">{TIPO_LABEL[v.service_kind]} · {ZONA_LABEL[v.fare_zone]}</p>
+            <p className="mt-1 text-xs text-text-muted">Conductor: {v.driver_name ?? "—"} · {fechaHora(v.created_at)}</p>
+            <span className={`chip mt-2 ${chipEstado(v.status)}`}>{ESTADO_VIAJE_LABEL[v.status]}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
+
+const PAGINA = 100;
 
 function Historial() {
+  const [viajes, setViajes] = useState<Viaje[]>([]);
+  const [hayMas, setHayMas] = useState(false);
+  const [cargado, setCargado] = useState(false);
+  const [error, setError] = useState<string>();
   const [fecha, setFecha] = useState("");
-  const [estado, setEstado] = useState("");
+  const [estado, setEstado] = useState<Enums["ride_status"] | "">("");
   const [tipo, setTipo] = useState("");
   const [conductor, setConductor] = useState("");
 
+  const cargar = useCallback(async (antes?: string) => {
+    const { data, error } = await supabase().rpc("admin_list_rides", {
+      p_limit: PAGINA,
+      ...(estado ? { p_status: [estado] } : {}),
+      ...(antes ? { p_before: antes } : {}),
+    });
+    if (error) return setError(mensajeError(error));
+    setError(undefined);
+    setViajes((prev) => (antes ? [...prev, ...data] : data));
+    setHayMas(data.length === PAGINA);
+    setCargado(true);
+  }, [estado]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial: el setState ocurre tras el await
+  useEffect(() => void cargar(), [cargar]);
+
+  const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
   const filtrados = viajes.filter(
-    (v) => (!fecha || v.fecha === fecha) && (!estado || v.estado === estado) && (!tipo || v.tipo === tipo) && (!conductor || v.conductor === conductor),
+    (v) =>
+      (!fecha || fechaIso(v.created_at) === fecha) &&
+      (!tipo || v.service_kind === tipo) &&
+      (!conductor || norm(v.driver_name ?? "").includes(norm(conductor.trim()))),
   );
 
   return (
@@ -88,13 +100,11 @@ function Historial() {
           <label htmlFor="fecha" className="label">Fecha</label>
           <input id="fecha" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="field" />
         </div>
-        <div className="w-full sm:w-48">
+        <div className="w-full sm:w-56">
           <label htmlFor="est" className="label">Estado</label>
-          <select id="est" value={estado} onChange={(e) => setEstado(e.target.value)} className="field">
+          <select id="est" value={estado} onChange={(e) => setEstado(e.target.value as typeof estado)} className="field">
             <option value="">Todos</option>
-            <option value="completado">Completado</option>
-            <option value="cancelado">Cancelado</option>
-            <option value="en curso">En curso</option>
+            {(Object.keys(ESTADO_VIAJE_LABEL) as Enums["ride_status"][]).map((s) => <option key={s} value={s}>{ESTADO_VIAJE_LABEL[s]}</option>)}
           </select>
         </div>
         <div className="w-full sm:w-40">
@@ -107,15 +117,13 @@ function Historial() {
         </div>
         <div className="min-w-56 flex-1">
           <label htmlFor="cond" className="label">Conductor</label>
-          <select id="cond" value={conductor} onChange={(e) => setConductor(e.target.value)} className="field">
-            <option value="">Todos</option>
-            {conductores.map((c) => <option key={c.id} value={c.nombre}>{c.nombre}</option>)}
-          </select>
+          <input id="cond" type="search" value={conductor} onChange={(e) => setConductor(e.target.value)} placeholder="Nombre del conductor" className="field" />
         </div>
         <button type="button" className="btn-secondary" onClick={() => { setFecha(""); setEstado(""); setTipo(""); setConductor(""); }}>
           Limpiar filtros
         </button>
       </form>
+      {error && <p role="alert" className="msg-error mt-4 text-sm">{error}</p>}
 
       <div className="card mt-6 overflow-x-auto p-0">
         <table className="w-full min-w-[980px] border-collapse">
@@ -135,24 +143,30 @@ function Historial() {
           <tbody>
             {filtrados.map((v) => (
               <tr key={v.id}>
-                <th scope="row" className="td text-left font-normal tabular-nums">
-                  {fechaCorta(v.fecha)}, {v.hora}
-                </th>
-                <td className="td">{v.pasajero}</td>
-                <td className="td">{v.conductor}</td>
-                <td className="td">{TIPO_LABEL[v.tipo]}</td>
-                <td className="td">{ZONA_LABEL[v.zona]}</td>
-                <td className="td text-text-muted">{v.origen} → {v.destino}</td>
-                <td className="td text-right font-semibold tabular-nums">{bs(v.tarifa)}</td>
-                <td className="td"><span className={`chip capitalize ${chipEstado[v.estado]}`}>{v.estado}</span></td>
+                <th scope="row" className="td text-left font-normal tabular-nums">{fechaHora(v.created_at)}</th>
+                <td className="td">{v.passenger_name}</td>
+                <td className="td">{v.driver_name ?? "—"}</td>
+                <td className="td">{TIPO_LABEL[v.service_kind]}</td>
+                <td className="td">{ZONA_LABEL[v.fare_zone]}</td>
+                <td className="td text-text-muted">{v.origin_text} → {v.destination_text}</td>
+                <td className="td text-right font-semibold tabular-nums">{tarifa(v)}</td>
+                <td className="td"><span className={`chip ${chipEstado(v.status)}`}>{ESTADO_VIAJE_LABEL[v.status]}</span></td>
               </tr>
             ))}
-            {filtrados.length === 0 && (
+            {cargado && filtrados.length === 0 && (
               <tr><td colSpan={8} className="td py-10 text-center text-text-muted">No hay viajes con esos filtros.</td></tr>
+            )}
+            {!cargado && !error && (
+              <tr><td colSpan={8} className="td py-10 text-center text-text-muted">Cargando…</td></tr>
             )}
           </tbody>
         </table>
       </div>
+      {hayMas && (
+        <button type="button" className="btn-secondary mt-4" onClick={() => cargar(viajes[viajes.length - 1].created_at)}>
+          Cargar más
+        </button>
+      )}
     </>
   );
 }
