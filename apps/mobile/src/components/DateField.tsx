@@ -8,7 +8,9 @@ import { theme } from '@/theme/theme';
 import { Text } from './Text';
 import { fieldStyles } from './TextField';
 
-export const formatDateBo = (d: Date) => d.toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric' });
+// dd/mm/aaaa a mano: Intl en Hermes no es fiable.
+const pad = (n: number) => String(n).padStart(2, '0');
+export const formatDateBo = (d: Date) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 
 type Props = {
   label: string;
@@ -23,6 +25,7 @@ type Props = {
 // Fecha elegida con el selector nativo; se ve como un TextField. Con valor, la X lo vacía.
 export function DateField({ label, value, onChange, minimumDate, maximumDate, error, placeholder = 'Elegir fecha' }: Props) {
   const [open, setOpen] = useState(false);
+  // Android-only (por ahora): el diálogo nativo se cierra al elegir; en iOS el selector sería en línea y esto lo cerraría al primer cambio.
   const onPick = (e: DateTimePickerEvent, d?: Date) => {
     setOpen(false);
     if (e.type === 'set' && d) onChange(d);
