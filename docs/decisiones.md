@@ -139,6 +139,6 @@ Aprobado por: CTO, en sesión, 2026-12-02.
 | Decisión | Detalle | Riesgo | Cómo revertir |
 |---|---|---|---|
 | Aplicar al remoto las migraciones `20261201000000` a `20261202000300` | Remoto con 0 conductores y 0 viajes | — | Migraciones inversas (no hay datos) |
-| Ubicación del conductor en segundo plano con servicio en primer plano (notificación fija "Vyro en línea") | Reemplaza al spike GPS; sin permiso "todo el tiempo" queda en modo solo primer plano con aviso | Google Play exige declaración de ubicación en segundo plano (texto + video); fabricantes que matan servicios | Volver a `watchPositionAsync` solo en primer plano |
+| Ubicación del conductor en segundo plano con servicio en primer plano (notificación fija "Vyro en línea") | Reemplaza al spike GPS. **Ajuste del chairman tras review Opus:** el servicio arranca con la app visible y solo con permiso "mientras se usa" (Android lo trata como uso activo), así sigue enviando al abrir Google Maps o apagar la pantalla **sin** pedir "Permitir todo el tiempo" ni la declaración de Play. Deslizar la app fuera de recientes = fuera de línea. Solo Android; iOS queda en primer plano | Fabricantes que matan servicios; no probado en dispositivo | Volver a `watchPositionAsync` solo en primer plano |
 | Push FCM (B4) ahora: el CTO crea el proyecto Firebase | Archivos fuera del repo en `~/Documents/taxi-24-septiembre-secrets/` | La clave de servicio es secreta: solo como secreto de Edge Function | — |
 | Quitar el botón "Probar sin cuenta (demo)" | Solo login con Google | — | Revertir el commit |
