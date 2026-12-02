@@ -69,7 +69,7 @@ const COLS = 'id,status,service_kind,offered_fare_cents,final_fare_cents,origin_
 export const rideKey = (uid: string | undefined) => ['ride', uid] as const;
 
 // `dismissed` viene de AsyncStorage: hasta hidratar no se decide si un viaje terminado sigue pendiente de calificar.
-function useRideSessionHydrated(): boolean {
+export function useRideSessionHydrated(): boolean {
   return useSyncExternalStore((cb) => useRideSession.persist.onFinishHydration(cb), () => useRideSession.persist.hasHydrated());
 }
 

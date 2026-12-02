@@ -3,22 +3,47 @@ import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, RatingStars, Text, TextField } from '@/components';
-import { useDemoDriver } from '@/demo/useDemoDriver';
 import { useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
 import { formatMoney } from '@/lib/money';
+import { rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
+import { rateRide } from '@/lib/rides';
+import { useDriverPhase, usePassenger } from '@/lib/useDriver';
+import { useRideSession } from '@/lib/useRide';
 import { theme } from '@/theme/theme';
 
 export default function Cobro() {
-  const insets = useSafeAreaInsets();
   const ok = useDriverPhaseGuard(['completed']);
-  const request = useDemoDriver((s) => s.request);
-  const offered = useDemoDriver((s) => s.offeredCents);
-  const reset = useDemoDriver((s) => s.reset);
+  const { ride } = useDriverPhase();
+  if (!ok || !ride) return null;
+  return <CobroView rideId={ride.id} passengerId={ride.passengerId} offered={ride.fareCents} />;
+}
+
+function CobroView({ rideId, passengerId, offered }: { rideId: string; passengerId: string; offered: number }) {
+  const insets = useSafeAreaInsets();
+  const passenger = usePassenger(passengerId).data;
   const [paid, setPaid] = useState(false);
   const [stars, setStars] = useState(0);
   const [comment, setComment] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string>();
+  // Calificar es opcional: "Listo" sin estrellas solo cierra. Un viaje cerrado (calificado u omitido) no vuelve a esta pantalla.
+  const done = () => useRideSession.getState().dismiss(rideId);
+  const finish = async () => {
+    if (stars === 0) return done();
+    setSending(true);
+    setError(undefined);
+    try {
+      await rateRide(rideId, stars, comment.trim());
+      done();
+    } catch (e) {
+      const c = rideErrorCode(e);
+      if (c === 'already_rated' || c === 'rating_window_closed') return done();
+      setError(rideErrorMessage(e));
+    } finally {
+      setSending(false);
+    }
+  };
   useBackConfirm(paid ? 'Falta un paso' : 'Falta cobrar', paid ? 'Toca "Listo" para terminar.' : 'Confirma que recibiste el pago.');
-  if (!ok || !request || offered === null) return null;
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + theme.spacing['3xl'], paddingBottom: insets.bottom + theme.spacing.md }]}>
@@ -40,7 +65,7 @@ export default function Cobro() {
         <>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.rate}>
             <Text variant="title24" accessibilityRole="header">
-              Califica a {request.passenger.full_name}
+              Califica a {passenger?.name ?? 'tu pasajero'}
             </Text>
             <RatingStars value={stars} onChange={setStars} />
             <TextField
@@ -52,7 +77,8 @@ export default function Cobro() {
               placeholder="¿Cómo fue el viaje?"
             />
           </ScrollView>
-          <Button label="Listo" onPress={reset} />
+          {!!error && <Text color={theme.colors.danger} accessibilityLiveRegion="polite">{error}</Text>}
+          <Button label="Listo" onPress={finish} loading={sending} />
         </>
       )}
     </KeyboardAvoidingView>

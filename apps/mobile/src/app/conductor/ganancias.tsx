@@ -1,13 +1,13 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Chip, Text } from '@/components';
-import { DEMO_TODAY_TRIPS, DEMO_WEEK_PREVIOUS_DAYS, TODAY_BASE } from '@/demo/driverExtras';
-import { useDemoDriver } from '@/demo/useDemoDriver';
+import { Button, Chip, Text } from '@/components';
 import { formatMoney } from '@/lib/money';
+import { rideErrorMessage } from '@/lib/rideCore';
+import { useEarnings } from '@/lib/useDriver';
 import { theme } from '@/theme/theme';
 
 type Range = 'today' | 'week';
@@ -15,11 +15,9 @@ const tripsLabel = (n: number) => `${n} ${n === 1 ? 'viaje' : 'viajes'}`;
 
 export default function Ganancias() {
   const insets = useSafeAreaInsets();
-  const earnings = useDemoDriver((s) => s.earnings);
+  const { summary, loading, error, refetch } = useEarnings();
   const [range, setRange] = useState<Range>('today');
-  const total = earnings[range];
-  // Viajes hechos en esta sesion demo (el store suma encima de la base).
-  const extra = { cents: earnings.today.cents - TODAY_BASE.cents, trips: earnings.today.trips - TODAY_BASE.trips };
+  const total = summary?.[range] ?? { cents: 0, trips: 0 };
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + theme.spacing.xs }]}>
@@ -41,23 +39,28 @@ export default function Ganancias() {
           <Text muted>{tripsLabel(total.trips)}</Text>
         </View>
 
-        <View style={styles.list}>
-          {range === 'today' ? (
-            <>
-              {extra.trips > 0 && <Row title="Viajes de esta sesión" sub={tripsLabel(extra.trips)} cents={extra.cents} />}
-              {[...DEMO_TODAY_TRIPS].reverse().map((t) => (
-                <Row key={t.id} title={`${t.from} → ${t.to}`} sub={t.time} cents={t.cents} />
-              ))}
-            </>
-          ) : (
-            <>
-              <Row title="Hoy" sub={tripsLabel(earnings.today.trips)} cents={earnings.today.cents} />
-              {DEMO_WEEK_PREVIOUS_DAYS.map((d) => (
-                <Row key={d.label} title={d.label} sub={tripsLabel(d.trips)} cents={d.cents} />
-              ))}
-            </>
-          )}
-        </View>
+        {loading && <ActivityIndicator color={theme.colors.primary} />}
+        {!summary && !loading && (
+          <View style={styles.list}>
+            <Text muted>{rideErrorMessage(error)}</Text>
+            <Button label="Reintentar" onPress={() => refetch()} />
+          </View>
+        )}
+        {!!summary && (
+          <View style={styles.list}>
+            {range === 'today' ? (
+              summary.todayRides.length === 0 ? (
+                <Text muted>Aún no tienes viajes hoy.</Text>
+              ) : (
+                summary.todayRides.map((t) => (
+                  <Row key={t.id} title={`${t.from} → ${t.to}`} sub={new Date(t.at).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })} cents={t.cents} />
+                ))
+              )
+            ) : (
+              summary.days.map((d) => <Row key={d.label} title={d.label} sub={tripsLabel(d.trips)} cents={d.cents} />)
+            )}
+          </View>
+        )}
       </ScrollView>
     </View>
   );

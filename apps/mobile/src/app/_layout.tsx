@@ -10,6 +10,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { SessionProvider, useMyPhone, useSession } from '@/lib/auth';
 import { queryClient } from '@/lib/queryClient';
+import { DriverSync } from '@/lib/useDriver';
 import { RideSync } from '@/lib/useRide';
 import { Button, Text } from '@/components';
 import { useAppMode } from '@/store/appMode';
@@ -101,6 +102,7 @@ function Gate() {
   return (
     <>
     {inApp && mode === 'passenger' && <RideSync />}
+    {inApp && mode === 'driver' && <DriverSync />}
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}>
       <Stack.Protected guard={!hasSession && !seenOnboarding}>
         <Stack.Screen name="onboarding" />

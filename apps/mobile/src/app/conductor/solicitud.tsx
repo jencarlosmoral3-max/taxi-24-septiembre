@@ -1,16 +1,21 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BottomSheet, Button, Chip, MoneyField, Text } from '@/components';
 import { Countdown, useCountdown } from '@/components/driver/Countdown';
-import { FareZone, KIND_LABEL, OFFER_TTL_MS, pickupSurchargeCents, ZONE_LABEL } from '@/demo/data';
-import { RideMap } from '@/lib/rideUi';
-import { DEMO_ROUTE } from '@/demo/route';
-import { useDemoDriver } from '@/demo/useDemoDriver';
+import { makeOffer } from '@/lib/driver';
+import type { NearbyRequest } from '@/lib/driverCore';
 import { useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
+import { KIND_LABEL, ZONE_LABEL } from '@/lib/labels';
 import { formatMoney } from '@/lib/money';
+import { rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
+import { RideMap } from '@/lib/rideUi';
+import { useSession } from '@/lib/auth';
+import { useDriverLocal, useDriverPhase } from '@/lib/useDriver';
+import { placeOf } from '@/lib/useRide';
 import { theme } from '@/theme/theme';
 
 const COUNTER_BS = [1, 2, 5] as const;
@@ -18,24 +23,48 @@ type ExtraChoice = number | 'pickup' | null; // chip elegido: +N Bs o el recargo
 const MAP_HEIGHT = 0.3; // fraccion de la pantalla para el mapa
 
 export default function Solicitud() {
+  const ok = useDriverPhaseGuard(['incoming']);
+  const { request } = useDriverPhase();
+  if (!ok || !request) return null;
+  return <SolicitudCard key={request.rideId} request={request} />; // una por pedido: el contador arranca con cada uno
+}
+
+function SolicitudCard({ request }: { request: NearbyRequest }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const ok = useDriverPhaseGuard(['incoming']);
-  const request = useDemoDriver((s) => s.request);
-  const offer = useDemoDriver((s) => s.offer);
-  const ignore = useDemoDriver((s) => s.ignore);
+  const qc = useQueryClient();
+  const uid = useSession()?.user.id;
+  const ignoreRide = useDriverLocal((s) => s.ignore);
+  const ignore = () => ignoreRide(request.rideId);
   const [extraBs, setExtraBs] = useState<ExtraChoice>(null);
   const [sheet, setSheet] = useState(false);
   const [custom, setCustom] = useState<number | null>(null);
   const [customError, setCustomError] = useState<string>();
-  const left = useCountdown(OFFER_TTL_MS, () => useDemoDriver.getState().phase === 'incoming' && ignore());
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string>();
+  const left = useCountdown(useState(() => Math.max(0, request.expiresAt - Date.now()))[0], ignore);
   useBackConfirm('¿Ignorar esta solicitud?', 'Dejarás de ver este pedido.', 'Ignorar', ignore);
-  if (!ok || !request) return null;
 
-  const fare = request.offered_fare_cents;
-  const surcharge = pickupSurchargeCents(request.kind, request.zone, request.distanceKm * 1000);
+  const fare = request.fareCents;
+  const surcharge = request.pickupSurchargeCents;
+  const offer = async (cents: number) => {
+    if (sending) return;
+    setSending(true);
+    setError(undefined);
+    try {
+      await makeOffer(request.rideId, cents);
+      // La fase se decide por la base: se relee y la guarda lleva a "esperando".
+      await Promise.all([qc.refetchQueries({ queryKey: ['driver-offer', uid] }), qc.invalidateQueries({ queryKey: ['driver-nearby', uid] })]);
+    } catch (e) {
+      setError(rideErrorMessage(e));
+      const code = rideErrorCode(e);
+      if (code === 'ride_not_open' || code === 'vehicle_kind_mismatch') ignore(); // ya no se puede ofertar a este pedido
+    } finally {
+      setSending(false);
+    }
+  };
   const total = fare + (extraBs === 'pickup' ? surcharge : (extraBs ?? 0) * 100);
-  const expired = left <= 0;
+  const expired = left <= 0 || sending;
   const sendCustom = () => {
     if (!custom || custom < fare) return setCustomError(`La contraoferta debe ser de ${formatMoney(fare)} o más`);
     setSheet(false);
@@ -45,7 +74,7 @@ export default function Solicitud() {
   return (
     <View style={styles.root}>
       <View style={{ height: height * MAP_HEIGHT }}>
-        <RideMap origin={request.pickup} destination={request.dropoff} route={DEMO_ROUTE} panel={0} />
+        <RideMap origin={placeOf(request.origin, request.originText)!} destination={placeOf(request.destination, request.destinationText)!} route panel={0} kind={request.kind} />
       </View>
       <View style={[styles.body, { paddingBottom: insets.bottom + theme.spacing.md }]}>
         <ScrollView contentContainerStyle={styles.scroll}>
@@ -60,24 +89,24 @@ export default function Solicitud() {
           </View>
           <View style={styles.card}>
             <Text variant="body16Medium" color={theme.colors.primary}>
-              A {request.distanceKm.toFixed(1).replace('.', ',')} km de ti
+              A {(request.distanceM / 1000).toFixed(1).replace('.', ',')} km de ti
             </Text>
             <View style={styles.place}>
               <MaterialCommunityIcons name={request.kind === 'moto' ? 'motorbike' : 'car'} size={theme.size.icon} color={theme.colors.textMuted} />
               <Text variant="body14Medium" muted>
-                {KIND_LABEL[request.kind]} · {ZONE_LABEL[request.zone as FareZone]}
+                {KIND_LABEL[request.kind]} · {ZONE_LABEL[request.zone]}
               </Text>
             </View>
             <View style={styles.place}>
               <MaterialCommunityIcons name="circle-medium" size={theme.size.icon} color={theme.colors.primary} />
               <Text variant="title18" style={styles.flex}>
-                {request.origin_text}
+                {request.originText}
               </Text>
             </View>
             <View style={styles.place}>
               <MaterialCommunityIcons name="map-marker" size={theme.size.icon} color={theme.colors.success} />
               <Text variant="title18" style={styles.flex}>
-                {request.destination_text}
+                {request.destinationText}
               </Text>
             </View>
             <View style={styles.fare}>
@@ -88,6 +117,7 @@ export default function Solicitud() {
             </View>
           </View>
 
+          {!!request.comment && <Text muted>Comentario: {request.comment}</Text>}
           <Text variant="body14Medium" muted>
             O contraoferta
           </Text>
@@ -127,8 +157,10 @@ export default function Solicitud() {
         </ScrollView>
 
         <View style={styles.actions}>
+          {!!error && <Text color={theme.colors.danger} accessibilityLiveRegion="polite">{error}</Text>}
           <Button
             label={extraBs === null ? `Aceptar ${formatMoney(fare)}` : `Ofertar ${formatMoney(total)}`}
+            loading={sending}
             disabled={expired}
             onPress={() => offer(total)}
           />

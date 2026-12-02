@@ -2,7 +2,7 @@ import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
 import { Alert, BackHandler, Linking } from 'react-native';
 
-import { useDemoDriver, type DriverPhase } from '@/demo/useDemoDriver';
+import { useDriverPhase, type DriverPhase } from './useDriver';
 
 // Ruta que corresponde a cada fase del viaje del conductor.
 const ROUTE: Record<DriverPhase, Href> = {
@@ -17,7 +17,7 @@ const ROUTE: Record<DriverPhase, Href> = {
 
 // La fase manda: si la pantalla no corresponde a la fase actual, va a la que si. Devuelve true si esta bien.
 export function useDriverPhaseGuard(accepted: DriverPhase[]): boolean {
-  const phase = useDemoDriver((s) => s.phase);
+  const { phase } = useDriverPhase();
   const ok = accepted.includes(phase);
   // Solo con la pantalla enfocada: las de abajo en la pila no redirigen (evita pantallas duplicadas).
   useFocusEffect(
@@ -80,3 +80,6 @@ export function openUrl(url: string) {
       : Alert.alert('No pudimos abrirlo', 'Inténtalo de nuevo.'),
   );
 }
+
+// WhatsApp del sindicato: aun no esta en la base. Sin la variable no se muestra el boton (no se manda a un numero inventado).
+export const UNION_WHATSAPP = process.env.EXPO_PUBLIC_UNION_WHATSAPP || null;
