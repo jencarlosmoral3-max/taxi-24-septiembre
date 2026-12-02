@@ -375,7 +375,7 @@ isOneToOne: false
             }[]
                            },
 "admin_list_rides":
-{ Args: { "p_before"?: string,"p_limit"?: number,"p_status"?: (Database["public"]['Enums']["ride_status"])[] }; Returns: {
+{ Args: { "p_before"?: string,"p_before_id"?: string,"p_limit"?: number,"p_status"?: (Database["public"]['Enums']["ride_status"])[] }; Returns: {
               "created_at": string,"destination_text": string,"driver_name": string,"driver_union_number": string,"fare_zone": Database["public"]['Enums']["fare_zone"],"final_fare_cents": number,"id": string,"offered_fare_cents": number,"origin_text": string,"passenger_name": string,"service_kind": Database["public"]['Enums']["vehicle_kind"],"status": Database["public"]['Enums']["ride_status"]
             }[]
                            },
@@ -388,7 +388,7 @@ isOneToOne: false
 { Args: { "p_sos_id": string }; Returns: undefined
                            },
 "admin_review_driver":
-{ Args: { "p_approve": boolean,"p_driver_id": string,"p_reason"?: string }; Returns: undefined
+{ Args: { "p_approve": boolean,"p_document_ids"?: (string)[],"p_driver_id": string,"p_reason"?: string,"p_seen_updated_at"?: string }; Returns: undefined
                            },
 "admin_set_driver_status":
 { Args: { "p_driver_id": string,"p_status": Database["public"]['Enums']["driver_status"] }; Returns: undefined

@@ -70,11 +70,11 @@ function Historial() {
   const [tipo, setTipo] = useState("");
   const [conductor, setConductor] = useState("");
 
-  const cargar = useCallback(async (antes?: string) => {
+  const cargar = useCallback(async (antes?: { at: string; id: string }) => {
     const { data, error } = await supabase().rpc("admin_list_rides", {
       p_limit: PAGINA,
       ...(estado ? { p_status: [estado] } : {}),
-      ...(antes ? { p_before: antes } : {}),
+      ...(antes ? { p_before: antes.at, p_before_id: antes.id } : {}),
     });
     if (error) return setError(mensajeError(error));
     setError(undefined);
@@ -163,7 +163,7 @@ function Historial() {
         </table>
       </div>
       {hayMas && (
-        <button type="button" className="btn-secondary mt-4" onClick={() => cargar(viajes[viajes.length - 1].created_at)}>
+        <button type="button" className="btn-secondary mt-4" onClick={() => cargar({ at: viajes[viajes.length - 1].created_at, id: viajes[viajes.length - 1].id })}>
           Cargar más
         </button>
       )}

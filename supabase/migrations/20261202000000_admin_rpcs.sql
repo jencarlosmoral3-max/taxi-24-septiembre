@@ -39,7 +39,7 @@ begin
   perform private.require_admin();
   return coalesce((
     select jsonb_agg(to_jsonb(x) order by x.created_at) from (
-      select d.profile_id as driver_id, d.created_at, p.full_name, cp.phone, d.union_member_number, d.license_number, d.ci_number,
+      select d.profile_id as driver_id, d.created_at, d.updated_at, p.full_name, cp.phone, d.union_member_number, d.license_number, d.ci_number,
         (select to_jsonb(v) from (
           select av.id, av.plate, av.brand, av.model, av.color, av.year, av.ruat, av.kind, av.ownership, av.owner_name,
                  av.soat_expires_at, av.inspection_expires_at
@@ -53,20 +53,35 @@ begin
       where d.status = 'pending') x), '[]'::jsonb);
 end $$;
 
-create function public.admin_review_driver(p_driver_id uuid, p_approve boolean, p_reason text default null) returns void
+-- p_document_ids / p_seen_updated_at: lo que el admin vio al listar; si cambió (documento nuevo, datos editados) => stale_review.
+create function public.admin_review_driver(p_driver_id uuid, p_approve boolean, p_reason text default null,
+                                           p_document_ids uuid[] default null, p_seen_updated_at timestamptz default null) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   v_status public.driver_status;
+  v_union text;
+  v_updated timestamptz;
   v_veh public.vehicles;
   v_reason text := nullif(btrim(coalesce(p_reason, '')), '');
 begin
   perform private.require_admin();
   if p_approve is null then raise exception 'invalid_input' using errcode = 'P0001'; end if;
-  select d.status into v_status from public.drivers d where d.profile_id = p_driver_id for update;
+  select d.status, d.union_member_number, d.updated_at into v_status, v_union, v_updated
+    from public.drivers d where d.profile_id = p_driver_id for update;
   if not found then raise exception 'driver_not_found' using errcode = 'P0001'; end if;
   if v_status <> 'pending' then raise exception 'invalid_state' using errcode = 'P0001'; end if;
 
   if p_approve then
+    if p_document_ids is null or p_seen_updated_at is null or v_updated is distinct from p_seen_updated_at
+       or (select coalesce(array_agg(dd.id order by dd.id), '{}') from public.driver_documents dd
+           where dd.driver_id = p_driver_id and dd.status in ('pending', 'approved'))
+          is distinct from (select coalesce(array_agg(distinct x order by x), '{}') from unnest(p_document_ids) x) then
+      raise exception 'stale_review' using errcode = 'P0001';
+    end if;
+    if v_union is not null and exists (select 1 from public.drivers o where o.status = 'approved' and o.union_member_number = v_union
+                                       and o.profile_id <> p_driver_id) then
+      raise exception 'union_number_taken' using errcode = 'P0001';
+    end if;
     select * into v_veh from private.active_vehicle(p_driver_id);
     if v_veh.id is null then raise exception 'no_vehicle' using errcode = 'P0001'; end if;
     if not private.vehicle_docs_valid(v_veh.soat_expires_at, v_veh.inspection_expires_at) then
@@ -78,7 +93,7 @@ begin
       raise exception 'missing_documents' using errcode = 'P0001';
     end if;
     update public.driver_documents set status = 'approved', reviewed_by = auth.uid(), reviewed_at = now(), reason = null
-      where driver_id = p_driver_id and status = 'pending';
+      where driver_id = p_driver_id and status = 'pending' and id = any (p_document_ids);
     update public.drivers set status = 'approved', approved_at = now(), rejected_reason = null where profile_id = p_driver_id;
   else
     if v_reason is null or char_length(v_reason) < 10 or char_length(v_reason) > 500 then
@@ -97,13 +112,21 @@ end $$;
 -- Padrón ----------------------------------------------------------------------------------------------------------------
 create function public.admin_set_driver_status(p_driver_id uuid, p_status public.driver_status) returns void
 language plpgsql security definer set search_path = '' as $$
-declare v_old public.driver_status;
+declare v_old public.driver_status; v_union text;
 begin
   perform private.require_admin();
   if p_status not in ('approved', 'suspended') then raise exception 'invalid_input' using errcode = 'P0001'; end if;
-  select d.status into v_old from public.drivers d where d.profile_id = p_driver_id for update;
+  select d.status, d.union_member_number into v_old, v_union from public.drivers d where d.profile_id = p_driver_id for update;
   if not found then raise exception 'driver_not_found' using errcode = 'P0001'; end if;
   if v_old not in ('approved', 'suspended') or v_old = p_status then raise exception 'invalid_state' using errcode = 'P0001'; end if;
+  if p_status = 'suspended' and exists (select 1 from public.rides r where r.driver_id = p_driver_id
+                                        and r.status in ('assigned', 'driver_arrived', 'in_progress')) then
+    raise exception 'driver_busy' using errcode = 'P0001'; -- suspender corta el rastreo en vivo del pasajero a mitad de viaje
+  end if;
+  if p_status = 'approved' and v_union is not null and exists (select 1 from public.drivers o where o.status = 'approved'
+                                  and o.union_member_number = v_union and o.profile_id <> p_driver_id) then
+    raise exception 'union_number_taken' using errcode = 'P0001';
+  end if;
   update public.drivers set status = p_status where profile_id = p_driver_id;
   if p_status = 'suspended' then
     update public.driver_locations set is_online = false where driver_id = p_driver_id; -- deja de recibir pedidos al instante
@@ -135,7 +158,7 @@ end $$;
 
 -- Viajes ----------------------------------------------------------------------------------------------------------------
 create function public.admin_list_rides(p_status public.ride_status[] default null, p_limit integer default 50,
-                                        p_before timestamptz default null)
+                                        p_before timestamptz default null, p_before_id uuid default null)
 returns table (id uuid, created_at timestamptz, status public.ride_status, service_kind public.vehicle_kind,
                fare_zone public.fare_zone, passenger_name text, driver_name text, driver_union_number text,
                origin_text text, destination_text text, offered_fare_cents integer, final_fare_cents integer)
@@ -149,7 +172,8 @@ begin
     join public.profiles pp on pp.id = r.passenger_id
     left join public.profiles dp on dp.id = r.driver_id
     left join public.drivers d on d.profile_id = r.driver_id
-    where (p_status is null or r.status = any (p_status)) and (p_before is null or r.created_at < p_before)
+    where (p_status is null or r.status = any (p_status)) and (p_before is null
+          or case when p_before_id is null then r.created_at < p_before else (r.created_at, r.id) < (p_before, p_before_id) end)
     order by r.created_at desc, r.id desc
     limit least(greatest(coalesce(p_limit, 50), 1), 200);
 end $$;
@@ -171,7 +195,7 @@ begin
     left join public.profiles pp on pp.id = r.passenger_id
     left join public.profiles dp on dp.id = r.driver_id
     where (not coalesce(p_only_open, true)) or s.handled_at is null
-    order by s.created_at desc, s.id desc
+    order by (s.handled_at is null) desc, s.created_at desc, s.id desc
     limit 200;
 end $$;
 
@@ -187,11 +211,11 @@ begin
   end if;
 end $$;
 
-revoke all on function public.admin_list_driver_applications(), public.admin_review_driver(uuid, boolean, text),
+revoke all on function public.admin_list_driver_applications(), public.admin_review_driver(uuid, boolean, text, uuid[], timestamptz),
   public.admin_set_driver_status(uuid, public.driver_status), public.admin_list_drivers(public.vehicle_kind),
-  public.admin_list_rides(public.ride_status[], integer, timestamptz), public.admin_list_sos(boolean),
+  public.admin_list_rides(public.ride_status[], integer, timestamptz, uuid), public.admin_list_sos(boolean),
   public.admin_resolve_sos(uuid) from public, anon;
-grant execute on function public.admin_list_driver_applications(), public.admin_review_driver(uuid, boolean, text),
+grant execute on function public.admin_list_driver_applications(), public.admin_review_driver(uuid, boolean, text, uuid[], timestamptz),
   public.admin_set_driver_status(uuid, public.driver_status), public.admin_list_drivers(public.vehicle_kind),
-  public.admin_list_rides(public.ride_status[], integer, timestamptz), public.admin_list_sos(boolean),
+  public.admin_list_rides(public.ride_status[], integer, timestamptz, uuid), public.admin_list_sos(boolean),
   public.admin_resolve_sos(uuid) to authenticated;

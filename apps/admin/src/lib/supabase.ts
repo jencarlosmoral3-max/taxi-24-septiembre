@@ -41,6 +41,9 @@ const ERRORES: Record<string, string> = {
   vehicle_not_found: "No se encontró el vehículo.",
   sos_not_found: "No se encontró la alerta.",
   invalid_input: "Datos inválidos. Revisa las fechas.",
+  stale_review: "La solicitud cambió mientras la revisabas. Recarga y vuelve a revisarla.",
+  union_number_taken: "Ese número de socio ya lo usa otro conductor aprobado.",
+  driver_busy: "El conductor tiene un viaje en curso. Espera a que termine para suspenderlo.",
   not_allowed: "Tu cuenta no tiene permiso para esta acción.",
 };
 

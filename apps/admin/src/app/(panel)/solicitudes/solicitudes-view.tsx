@@ -13,7 +13,7 @@ type Vehiculo = {
   soat_expires_at: string | null; inspection_expires_at: string | null;
 };
 type Solicitud = {
-  driver_id: string; created_at: string; full_name: string | null; phone: string | null; union_member_number: string | null;
+  driver_id: string; created_at: string; updated_at: string; full_name: string | null; phone: string | null; union_member_number: string | null;
   license_number: string | null; ci_number: string | null; vehicle: Vehiculo | null; documents: Doc[];
 };
 
@@ -232,7 +232,7 @@ export function SolicitudesView() {
                   className="btn-primary"
                   disabled={bloqueado || ocupado}
                   aria-describedby={bloqueado ? "aprobar-bloqueo" : undefined}
-                  onClick={() => ejecutar(() => supabase().rpc("admin_review_driver", { p_driver_id: sel.driver_id, p_approve: true }), "Solicitud aprobada.")}
+                  onClick={() => ejecutar(() => supabase().rpc("admin_review_driver", { p_driver_id: sel.driver_id, p_approve: true, p_document_ids: sel.documents.filter((d) => d.status !== "rejected").map((d) => d.id), p_seen_updated_at: sel.updated_at }), "Solicitud aprobada.")}
                 >
                   Aprobar
                 </button>
