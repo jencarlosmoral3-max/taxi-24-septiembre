@@ -55,11 +55,20 @@ const MESSAGES: Record<string, string> = {
   plate_taken: 'Esa placa ya está registrada por otro conductor. Revísala o escribe al sindicato.',
   location_denied: 'Necesitamos tu ubicación para recibir pedidos. Actívala en los ajustes del teléfono.',
   location_unavailable: 'No pudimos obtener tu ubicación. Revisa que el GPS esté activo e inténtalo de nuevo.',
+  duplicate_document: 'Esa foto ya se usó en otro documento. Elige una foto distinta para cada uno.',
+  contact_phone_missing: 'No hay un teléfono disponible para llamar.',
+  photo_too_large: 'La foto pesa demasiado (máx. 5 MB).',
+  photo_forbidden: 'No tienes permiso para subir esta foto.',
+  photo_quota: 'Llegaste al máximo de fotos guardadas. Toca Reintentar para limpiar las anteriores.',
+  photo_format: 'Usa una foto JPG o PNG.',
   upload_failed: 'No pudimos subir las fotos. Revisa tu conexión e inténtalo de nuevo.',
   account_deleted: 'Esta cuenta fue eliminada.',
 };
 
 const NETWORK = /network request failed|failed to fetch|fetch failed|timeout|timed out/i;
+// "Ubicación de hace N min" cuando el ultimo punto del conductor tiene mas de 60 s (sin ubicacion en segundo plano); null = reciente.
+export const staleMinutes = (atMs: number, now: number): number | null => (now - atMs > 60_000 ? Math.max(1, Math.floor((now - atMs) / 60_000)) : null);
+
 export const GENERIC_ERROR = 'Algo salió mal. Inténtalo de nuevo.';
 export const NETWORK_ERROR = 'Sin conexión. Revisa tu internet e inténtalo de nuevo.';
 

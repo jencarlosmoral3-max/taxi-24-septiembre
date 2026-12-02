@@ -22,7 +22,32 @@ export const PHOTO_KEYS = Object.keys(DOC_TYPE) as PhotoKey[];
 const KEY_OF_TYPE = Object.fromEntries(PHOTO_KEYS.map((k) => [DOC_TYPE[k], k])) as Record<string, PhotoKey>;
 
 // Ruta en driver-docs: debe cumplir ^<uid>/[A-Za-z0-9_-]+\.(jpg|jpeg|png|pdf)$ (politica de storage y submit_driver_application).
-export const docPath = (uid: string, key: PhotoKey, id: string) => `${uid}/${DOC_TYPE[key]}-${id}.jpg`;
+export const docPath = (uid: string, key: PhotoKey, id: string, ext: 'jpg' | 'png' = 'jpg') => `${uid}/${DOC_TYPE[key]}-${id}.${ext}`;
+
+// El bucket acepta jpeg/png hasta 5 MB. mime ausente = jpeg (la camara y la galeria lo entregan asi tras comprimir); otro formato: null.
+export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+export function photoMeta(mime: string | null | undefined): { contentType: string; ext: 'jpg' | 'png' } | null {
+  const m = (mime ?? 'image/jpeg').toLowerCase();
+  if (m === 'image/png') return { contentType: 'image/png', ext: 'png' };
+  return m === 'image/jpeg' || m === 'image/jpg' ? { contentType: 'image/jpeg', ext: 'jpg' } : null;
+}
+
+// Error de storage -> codigo de MESSAGES. shortcut: el tope de 20 objetos lo aplica la politica RLS y sale como 403 igual que "sin permiso";
+// solo se distingue si el mensaje dice cupo/quota. Si no, "sin permiso".
+export function uploadErrorCode(e: unknown): string {
+  const o = (e ?? {}) as { statusCode?: unknown; status?: unknown; message?: unknown; error?: unknown };
+  const status = Number(o.statusCode ?? o.status);
+  const text = `${String(o.message ?? '')} ${String(o.error ?? '')}`;
+  if (status === 413 || /payload too large|exceeded the maximum|too large/i.test(text)) return 'photo_too_large';
+  if (/quota|too many objects|object limit/i.test(text)) return 'photo_quota';
+  if (status === 403 || /row-level security|unauthorized/i.test(text)) return 'photo_forbidden';
+  return 'upload_failed';
+}
+
+// Tiempo que queda de una oferta segun el reloj del servidor: duracion total (expires_at - created_at) menos lo transcurrido localmente
+// desde que se vio por primera vez. Inmune al desfase del reloj del telefono.
+export const offerRemainingMs = (createdAt: number, expiresAt: number, seenLocal: number, nowLocal: number) =>
+  Math.max(0, expiresAt - createdAt - (nowLocal - seenLocal));
 
 export type ApplicationForm = {
   name: string; ci: string; member: string; ownership: Ownership | ''; ownerName: string;
@@ -116,7 +141,7 @@ export type NearbyRequest = {
   passengers: number;
   comment: string | null;
   distanceM: number; // del conductor al pasajero
-  expiresAt: number; // ms epoch
+  expiresInS: number; // segundos que quedan segun el servidor (no depende del reloj del telefono)
   kind: VehicleKind;
   zone: FareZone;
   pickupSurchargeCents: number;
@@ -133,7 +158,7 @@ export function parseRequest(o: Obj): NearbyRequest {
     passengers: num(o.passenger_count) || 1,
     comment: typeof o.comment === 'string' && o.comment ? o.comment : null,
     distanceM: num(o.distance_m),
-    expiresAt: Date.parse(str(o.expires_at)),
+    expiresInS: num(o.expires_in_s),
     kind: o.service_kind === 'moto' ? 'moto' : 'taxi',
     zone: o.fare_zone === 'intermunicipal' || o.fare_zone === 'express' ? o.fare_zone : 'urban',
     pickupSurchargeCents: num(o.pickup_surcharge_cents),

@@ -2,6 +2,7 @@ import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 
 import { resetDemo } from '@/demo/reset';
+import { goOfflineNow, useDriverLocal } from '@/lib/useDriver';
 import { useRideSession } from '@/lib/useRide';
 import { queryClient } from '@/lib/queryClient';
 import { useAppMode } from '@/store/appMode';
@@ -58,6 +59,7 @@ export async function signInAnonymously(): Promise<Exclude<SignInResult, 'cancel
 }
 
 export async function signOut() {
+  if (useDriverLocal.getState().online) await goOfflineNow(); // antes de cerrar la sesion: despues el servidor ya no acepta el aviso
   await supabase.auth.signOut({ scope: 'local' });
   // Privacidad: otra cuenta en el mismo telefono no debe ver recientes ni viaje anterior.
   useTripDraft.getState().reset();

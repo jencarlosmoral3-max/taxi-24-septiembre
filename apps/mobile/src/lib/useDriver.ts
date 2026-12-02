@@ -9,7 +9,7 @@ import { create } from 'zustand';
 
 import { useSession } from './auth';
 import { getMyDriverApplication, getNearbyRequests, setDriverLocation } from './driver';
-import { applicationState, locationIntervalMs, summarizeEarnings, type EarnedRide, type NearbyRequest } from './driverCore';
+import { applicationState, locationIntervalMs, offerRemainingMs, summarizeEarnings, type EarnedRide, type NearbyRequest } from './driverCore';
 import { useBroadcast } from './realtime';
 import { RideError, rideErrorCode, rideErrorMessage, parsePoint, type LatLng } from './rideCore';
 import { supabase } from './supabase';
@@ -20,15 +20,17 @@ type RideStatus = Enums<'ride_status'>;
 
 // En linea = intencion local (no persiste: al reabrir la app el conductor vuelve a "fuera de linea"). `ignored` = pedidos descartados.
 export type DriverPos = LatLng & { heading: number | null };
-type Local = { online: boolean; setOnline: (on: boolean) => void; ignored: string[]; ignore: (id: string) => void; pos: DriverPos | null; setPos: (p: DriverPos) => void; wipe: () => void };
+type Local = { gpsFailing: boolean; setGpsFailing: (v: boolean) => void; online: boolean; setOnline: (on: boolean) => void; ignored: string[]; ignore: (id: string) => void; pos: DriverPos | null; setPos: (p: DriverPos) => void; wipe: () => void };
 export const useDriverLocal = create<Local>((set) => ({
+  gpsFailing: false, // 3 latidos seguidos sin llegar al servidor
+  setGpsFailing: (gpsFailing) => set({ gpsFailing }),
   pos: null, // ultima posicion del telefono (la usa el mapa del viaje)
   setPos: (pos) => set({ pos }),
   online: false,
   setOnline: (online) => set(online ? { online } : { online, ignored: [] }),
   ignored: [],
   ignore: (id) => set((s) => ({ ignored: [...s.ignored, id].slice(-50) })),
-  wipe: () => set({ online: false, ignored: [], pos: null }),
+  wipe: () => set({ online: false, ignored: [], pos: null, gpsFailing: false }),
 }));
 
 export const driverAppKey = (uid: string | undefined) => ['driver-app', uid] as const;
@@ -76,8 +78,13 @@ export function useDriverRide() {
     enabled: !!uid,
     refetchInterval: (query) => (query.state.data && OPEN.includes(query.state.data.status) ? 5000 : false), // respaldo del canal
     queryFn: async (): Promise<DriverRide | null> => {
-      const { data, error } = await supabase.from('rides').select(RIDE_COLS).eq('driver_id', uid!).order('created_at', { ascending: false }).limit(1).maybeSingle();
-      if (error) throw new RideError(error);
+      // Primero el viaje abierto (un viaje creado antes pero asignado despues no se pierde); si no hay, el ultimo terminado para el cobro.
+      const mine = () => supabase.from('rides').select(RIDE_COLS).eq('driver_id', uid!);
+      const open = await mine().in('status', OPEN).order('assigned_at', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+      if (open.error) throw new RideError(open.error);
+      const last = open.data ? open : await mine().order('created_at', { ascending: false }).limit(1).maybeSingle();
+      if (last.error) throw new RideError(last.error);
+      const data = last.data;
       if (!data) return null;
       return {
         id: data.id,
@@ -110,6 +117,7 @@ export function usePassenger(passengerId: string | undefined) {
   });
 }
 
+const offerSeen = new Map<string, number>(); // oferta -> hora local en que se vio por primera vez
 export type MyOffer = { id: string; rideId: string; priceCents: number; expiresAt: number };
 export function useMyOffer() {
   const uid = useSession()?.user.id;
@@ -119,9 +127,16 @@ export function useMyOffer() {
     enabled: !!uid,
     refetchInterval: 5000,
     queryFn: async (): Promise<MyOffer | null> => {
-      const { data, error } = await supabase.from('ride_offers').select('id,ride_id,price_cents,expires_at').eq('driver_id', uid!).eq('status', 'active').order('created_at', { ascending: false }).limit(1).maybeSingle();
+      const { data, error } = await supabase.from('ride_offers').select('id,ride_id,price_cents,created_at,expires_at').eq('driver_id', uid!).eq('status', 'active').order('created_at', { ascending: false }).limit(1).maybeSingle();
       if (error) throw new RideError(error);
-      return data ? { id: data.id, rideId: data.ride_id, priceCents: data.price_cents, expiresAt: Date.parse(data.expires_at) } : null;
+      if (!data) return null;
+      // Vigencia con el reloj del servidor: (expires_at - created_at) menos lo transcurrido localmente desde que se vio. expiresAt queda en hora local.
+      const nowLocal = Date.now();
+      const seen = offerSeen.get(data.id) ?? nowLocal;
+      offerSeen.set(data.id, seen);
+      if (offerSeen.size > 50) offerSeen.delete(offerSeen.keys().next().value!);
+      const left = offerRemainingMs(Date.parse(data.created_at), Date.parse(data.expires_at), seen, nowLocal);
+      return { id: data.id, rideId: data.ride_id, priceCents: data.price_cents, expiresAt: nowLocal + left };
     },
   });
   const offer = q.data && q.data.expiresAt > now ? q.data : null;
@@ -184,7 +199,10 @@ export async function goOnline(): Promise<void> {
   try {
     const perm = await Location.requestForegroundPermissionsAsync();
     if (!perm.granted) throw new RideError({ message: 'location_denied' });
-    const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    // GPS frio puede tardar mucho: 10 s y se usa la ultima posicion conocida.
+    const fix = await Promise.race([Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), new Promise<null>((r) => setTimeout(() => r(null), 10_000))]);
+    const p = fix ?? (await Location.getLastKnownPositionAsync());
+    if (!p) throw new RideError({ message: 'location_unavailable' });
     pos = { lat: p.coords.latitude, lng: p.coords.longitude };
   } catch (e) {
     throw e instanceof RideError ? e : new RideError({ message: 'location_unavailable' });
@@ -195,6 +213,11 @@ export async function goOnline(): Promise<void> {
 }
 
 let lastPos: LatLng | null = null; // ultima posicion enviada: sirve para avisar "fuera de linea"
+// Reenvia la ultima posicion (p. ej. tras driver_offline). false = no habia posicion o fallo.
+export const heartbeatNow = (): Promise<boolean> => (lastPos ? setDriverLocation({ pos: lastPos, online: true }).then(() => true, () => false) : Promise.resolve(false));
+// Cierre de sesion en linea: avisa fuera de linea sin esperar mas de `ms`. Mejor esfuerzo.
+export const goOfflineNow = (ms = 3000): Promise<void> =>
+  lastPos ? Promise.race([setDriverLocation({ pos: lastPos, online: false }).catch(() => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve();
 const FATAL = ['not_allowed', 'documents_expired', 'driver_has_no_vehicle'];
 
 // Se monta una sola vez (en el layout, modo conductor): canal driver:{uid}, ubicacion en primer plano y refresco de consultas.
@@ -203,6 +226,7 @@ export function DriverSync(): null {
   const qc = useQueryClient();
   const online = useDriverLocal((s) => s.online);
   const { ride, rawStatus, rawId } = useDriverRide();
+  const approved = useApplicationState().state === 'approved';
   const inRide = !!ride && OPEN.includes(ride.status);
   const refresh = () => {
     for (const k of [driverRideKey(uid), ['driver-offer', uid], nearbyKey(uid), driverAppKey(uid)]) qc.invalidateQueries({ queryKey: k });
@@ -220,51 +244,75 @@ export function DriverSync(): null {
     return () => sub.remove();
   }, []);
 
-  useBroadcast(uid ? `driver:${uid}` : null, refresh, refresh);
+  useBroadcast(uid && approved ? `driver:${uid}` : null, refresh, refresh); // el canal driver:{uid} solo lo autoriza la base a conductores aprobados
 
   // Latido de ubicacion solo en primer plano (sin ubicacion en segundo plano: decision pendiente del CTO).
   const tracking = online || inRide;
   useEffect(() => {
-    if (!tracking) return;
+    if (!tracking) {
+      useDriverLocal.getState().setGpsFailing(false);
+      return;
+    }
     const every = locationIntervalMs(inRide);
     let sub: Location.LocationSubscription | undefined;
     let gone = false;
+    let gen = 0; // un start() async viejo se quita solo si ya hubo stop()/otro start()
     let sentAt = 0;
+    let fails = 0;
+    let heading: number | null = null;
+    let speed: number | null = null;
+    const send = () => {
+      if (!lastPos) return;
+      sentAt = Date.now();
+      setDriverLocation({ pos: lastPos, heading, speed, online: true }).then(
+        () => {
+          fails = 0;
+          if (useDriverLocal.getState().gpsFailing) useDriverLocal.getState().setGpsFailing(false);
+        },
+        (e) => {
+          // Un rechazo definitivo saca al conductor de linea; los demas fallos solo se cuentan.
+          const code = rideErrorCode(e);
+          if (code && FATAL.includes(code) && useDriverLocal.getState().online && !inRide) {
+            useDriverLocal.getState().setOnline(false);
+            Alert.alert('Saliste de línea', e instanceof RideError ? e.message : 'No pudimos mantenerte en línea.');
+          } else if (++fails >= 3) useDriverLocal.getState().setGpsFailing(true);
+        },
+      );
+    };
     const start = async () => {
+      const my = ++gen;
       try {
         if (!(await Location.getForegroundPermissionsAsync()).granted) return;
         const s = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, timeInterval: every, distanceInterval: 0 }, ({ coords }) => {
-          const now = Date.now();
-          if (now - sentAt < every - 500) return;
-          sentAt = now;
           lastPos = { lat: coords.latitude, lng: coords.longitude };
+          heading = coords.heading;
+          speed = coords.speed;
           useDriverLocal.getState().setPos({ ...lastPos, heading: coords.heading != null && coords.heading >= 0 ? coords.heading : null });
-          setDriverLocation({ pos: lastPos, heading: coords.heading, speed: coords.speed, online: true }).catch((e) => {
-            // Un latido perdido no importa; un rechazo definitivo saca al conductor de linea.
-            const code = rideErrorCode(e);
-            if (code && FATAL.includes(code) && useDriverLocal.getState().online && !inRide) {
-              useDriverLocal.getState().setOnline(false);
-              Alert.alert('Saliste de línea', e instanceof RideError ? e.message : 'No pudimos mantenerte en línea.');
-            }
-          });
+          if (Date.now() - sentAt >= every - 500) send();
         });
-        if (gone) s.remove();
+        if (gone || my !== gen) s.remove();
         else sub = s;
       } catch {
         /* sin GPS no hay latido */
       }
     };
     const stop = () => {
+      gen++;
       sub?.remove();
       sub = undefined;
     };
     start();
+    // Respaldo: si el GPS no emite (quieto, iOS), igual se reenvia la ultima posicion cada `every` ms.
+    const timer = setInterval(() => {
+      if (Date.now() - sentAt >= every - 500) send();
+    }, every);
     const app = AppState.addEventListener('change', (st) => {
       stop();
       if (st === 'active') start();
     });
     return () => {
       gone = true;
+      clearInterval(timer);
       app.remove();
       stop();
     };
@@ -309,8 +357,10 @@ export function useDriverAction() {
   const uid = useSession()?.user.id;
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
+  const inflight = useRef(false); // ref: dos toques seguidos no se cuelan antes de que React pinte `busy`
   const run = async <T,>(fn: () => Promise<T>, opts: { silent?: boolean } = {}): Promise<T | undefined> => {
-    if (busy) return undefined;
+    if (inflight.current) return undefined;
+    inflight.current = true;
     setBusy(true);
     try {
       return await fn();
@@ -320,6 +370,7 @@ export function useDriverAction() {
     } finally {
       await qc.refetchQueries({ queryKey: driverRideKey(uid) });
       qc.invalidateQueries({ queryKey: earningsKey(uid) });
+      inflight.current = false;
       setBusy(false);
     }
   };

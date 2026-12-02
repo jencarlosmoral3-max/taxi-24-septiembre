@@ -1,5 +1,5 @@
 // Envoltorios tipados de las RPC y tablas del conductor. Todo error sale como RideError (mensaje en español).
-import { buildApplication, parseApplication, parseRequest, parseStartResult, type DriverApplication, type NearbyRequest, type StartResult } from './driverCore';
+import { buildApplication, parseApplication, parseRequest, parseStartResult, uploadErrorCode, type DriverApplication, type NearbyRequest, type StartResult } from './driverCore';
 import { RideError, type LatLng } from './rideCore';
 import { unwrap } from './rides';
 import { supabase } from './supabase';
@@ -11,15 +11,15 @@ export async function getMyDriverApplication(): Promise<DriverApplication | null
   return parseApplication(rows[0] as Row | undefined);
 }
 
-// Sube una foto (jpeg) a driver-docs. El conductor solo escribe en su carpeta; el servidor la valida al enviar la solicitud.
-export async function uploadDriverDoc(path: string, uri: string): Promise<void> {
+// Sube una foto (jpeg/png) a driver-docs. El conductor solo escribe en su carpeta; el servidor la valida al enviar la solicitud.
+export async function uploadDriverDoc(path: string, uri: string, contentType: string): Promise<void> {
   try {
     const body = await (await fetch(uri)).arrayBuffer();
-    const { error } = await supabase.storage.from('driver-docs').upload(path, body, { contentType: 'image/jpeg', upsert: false });
+    const { error } = await supabase.storage.from('driver-docs').upload(path, body, { contentType, upsert: false });
     // Reintento tras un envio a medias: el objeto ya esta subido, no es un fallo.
     if (error && !/already exists|duplicate/i.test(error.message)) throw error;
-  } catch {
-    throw new RideError({ message: 'upload_failed' });
+  } catch (e) {
+    throw new RideError({ message: uploadErrorCode(e) });
   }
 }
 

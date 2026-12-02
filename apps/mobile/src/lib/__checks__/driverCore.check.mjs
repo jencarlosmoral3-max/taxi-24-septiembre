@@ -1,8 +1,8 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/driverCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { applicationState, buildApplication, DOC_TYPE, docPath, driverTag, parseApplication, parseRequest, parseStartResult, PHOTO_KEYS, remainingM, summarizeEarnings } from '../driverCore.ts';
-import { rideErrorCode, rideErrorMessage, GENERIC_ERROR } from '../rideCore.ts';
+import { applicationState, buildApplication, DOC_TYPE, docPath, driverTag, MAX_PHOTO_BYTES, offerRemainingMs, parseApplication, parseRequest, parseStartResult, photoMeta, PHOTO_KEYS, remainingM, summarizeEarnings, uploadErrorCode } from '../driverCore.ts';
+import { rideErrorCode, rideErrorMessage, staleMinutes, GENERIC_ERROR } from '../rideCore.ts';
 
 const UID = '11111111-2222-3333-4444-555555555555';
 // Ruta de storage: misma regex que la politica de driver-docs y submit_driver_application.
@@ -43,11 +43,11 @@ assert.equal(applicationState({ ...app, status: 'pending', vehicle: null }), 'no
 assert.equal(applicationState({ ...app, status: 'approved' }), 'approved');
 assert.equal(driverTag(app), 'Moto · Nº interno 118');
 
-const r = parseRequest({ ride_id: 'r1', origin_text: 'A', destination_text: 'B', origin_lng: -63.1, origin_lat: -17.7, dest_lng: -63.2, dest_lat: -17.8, offered_fare_cents: 1800, passenger_count: 2, comment: null, distance_m: 2400, expires_at: '2026-12-02T10:00:00Z', service_kind: 'moto', fare_zone: 'express', pickup_surcharge_cents: 300 });
+const r = parseRequest({ ride_id: 'r1', origin_text: 'A', destination_text: 'B', origin_lng: -63.1, origin_lat: -17.7, dest_lng: -63.2, dest_lat: -17.8, offered_fare_cents: 1800, passenger_count: 2, comment: null, distance_m: 2400, expires_in_s: 30, service_kind: 'moto', fare_zone: 'express', pickup_surcharge_cents: 300 });
 assert.equal(r.zone, 'express');
 assert.equal(r.pickupSurchargeCents, 300);
 assert.equal(r.origin.lat, -17.7);
-assert.equal(r.expiresAt, Date.parse('2026-12-02T10:00:00Z'));
+assert.equal(r.expiresInS, 30);
 
 // start_ride: 200 con ok:false es fallo; solo ok === true es exito.
 assert.deepEqual(parseStartResult({ ok: true }), { ok: true });
@@ -57,7 +57,7 @@ assert.equal(parseStartResult(null).ok, false);
 assert.equal(parseStartResult({ ok: 'true' }).ok, false);
 
 // Errores de la solicitud en español; el match mas largo gana ('owner_name_not_allowed' contiene 'not_allowed').
-for (const c of ['invalid_ci', 'invalid_plate', 'plate_taken', 'missing_documents', 'invalid_state', 'driver_offline', 'upload_failed', 'document_not_found', 'union_number_taken']) {
+for (const c of ['invalid_ci', 'invalid_plate', 'plate_taken', 'missing_documents', 'invalid_state', 'driver_offline', 'upload_failed', 'document_not_found', 'union_number_taken', 'duplicate_document', 'contact_phone_missing', 'photo_too_large', 'photo_forbidden', 'photo_quota', 'photo_format']) {
   assert.equal(rideErrorCode({ message: c }), c);
   assert.notEqual(rideErrorMessage({ message: c }), GENERIC_ERROR, c);
 }
@@ -88,4 +88,25 @@ const g = [[-63.18, -17.78], [-63.18, -17.779], [-63.18, -17.778]];
 assert.ok(Math.abs(remainingM(g, { lng: -63.18, lat: -17.78 }) - 222) < 3);
 assert.ok(Math.abs(remainingM(g, { lng: -63.18, lat: -17.778 })) < 1);
 assert.equal(remainingM([], { lng: 0, lat: 0 }), 0);
+
+// Fotos: extension y contentType coherentes con la politica (jpg|jpeg|png), tope de 5 MB.
+assert.match(docPath(UID, 'car', 'x1', 'png'), re);
+assert.deepEqual(photoMeta('image/png'), { contentType: 'image/png', ext: 'png' });
+assert.deepEqual(photoMeta(undefined), { contentType: 'image/jpeg', ext: 'jpg' });
+assert.equal(photoMeta('image/heic'), null);
+assert.equal(MAX_PHOTO_BYTES, 5242880);
+// Errores de storage -> codigo.
+assert.equal(uploadErrorCode({ statusCode: '413', message: 'The object exceeded the maximum allowed size' }), 'photo_too_large');
+assert.equal(uploadErrorCode({ status: 403, message: 'new row violates row-level security policy' }), 'photo_forbidden');
+assert.equal(uploadErrorCode({ message: 'Storage quota exceeded' }), 'photo_quota');
+assert.equal(uploadErrorCode(new Error('Network request failed')), 'upload_failed');
+// Vigencia de oferta con el reloj del servidor: 60 s de vida, vista hace 20 s en local.
+assert.equal(offerRemainingMs(1_000_000, 1_060_000, 5_000, 25_000), 40_000);
+assert.equal(offerRemainingMs(1_000_000, 1_060_000, 5_000, 99_000), 0);
+// Pedido: expires_in_s del servidor.
+assert.equal(parseRequest({ ride_id: 'r', expires_in_s: 42 }).expiresInS, 42);
+// Ubicacion vieja del conductor: aviso solo pasados 60 s.
+assert.equal(staleMinutes(100_000, 150_000), null);
+assert.equal(staleMinutes(100_000, 170_000), 1);
+assert.equal(staleMinutes(100_000, 100_000 + 5 * 60_000 + 1), 5);
 console.log('driverCore.check OK');

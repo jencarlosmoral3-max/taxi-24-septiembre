@@ -1,5 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Redirect, router } from 'expo-router';
+import { router } from 'expo-router';
+import { useEffect } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -20,6 +21,11 @@ export default function Pendiente() {
   const insets = useSafeAreaInsets();
   const q = useApplicationState();
   const app = q.data ?? null;
+  const leave = q.state === 'approved' || q.state === 'none';
+  // dismissTo vuelve al inicio que ya esta en la pila (un Redirect apilaria un segundo inicio).
+  useEffect(() => {
+    if (leave) router.dismissTo('/conductor');
+  }, [leave]);
   const pad = { paddingTop: insets.top + theme.spacing['3xl'], paddingBottom: insets.bottom + theme.spacing.md };
   if (q.isPending) {
     return (
@@ -38,7 +44,7 @@ export default function Pendiente() {
       </View>
     );
   }
-  if (q.state === 'approved' || q.state === 'none') return <Redirect href="/conductor" />; // aprobada (o sin solicitud): el inicio decide
+  if (leave) return null; // aprobada (o sin solicitud): el inicio decide
   const rejected = q.state === 'rejected';
   const suspended = q.state === 'suspended';
   const wa = UNION_WHATSAPP && `https://wa.me/${UNION_WHATSAPP}?text=${encodeURIComponent('Hola, consulto por mi solicitud de conductor en Vyro.')}`;

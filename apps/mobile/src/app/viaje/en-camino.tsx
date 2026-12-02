@@ -1,11 +1,12 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useMutation } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { Alert, Linking, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, RatingStars, Text } from '@/components';
 import { VEHICLE_NOUN } from '@/lib/labels';
-import { distanceM, rideErrorMessage } from '@/lib/rideCore';
+import { distanceM, rideErrorMessage, staleMinutes } from '@/lib/rideCore';
 import { goToCancel, RideMap, shareTrip, useHardwareBack, useRideGuard, useTripPoints } from '@/lib/rideUi';
 import { getRideContact } from '@/lib/rides';
 import { useActiveRide, useRideSession, useRidePin, useTripDriver, DRIVER_PLACEHOLDER } from '@/lib/useRide';
@@ -33,6 +34,11 @@ export default function EnCamino() {
     onError: (e) => Alert.alert('No se pudo llamar', rideErrorMessage(e)),
   });
   useHardwareBack(goToCancel);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, []);
 
   if (!ok || !ride) return null;
   const kind = ride.kind;
@@ -40,6 +46,7 @@ export default function EnCamino() {
   const pos = driverPos?.rideId === ride.id ? driverPos : undefined;
   const away = pos ? distanceM(pos, origin) : null;
   const awayText = away === null ? 'Tu conductor va en camino' : away < 1000 ? `Tu conductor está a ${Math.max(50, Math.round(away / 50) * 50)} m` : `Tu conductor está a ${(away / 1000).toFixed(1).replace('.', ',')} km`;
+  const stale = pos ? staleMinutes(pos.at, now) : null; // sin ubicacion en segundo plano: el punto puede ser viejo
   const name = driver.name;
   const car = [driver.brand, driver.model, driver.color].filter(Boolean).join(' ');
 
@@ -55,6 +62,11 @@ export default function EnCamino() {
         ) : (
           <Text variant="title20" accessibilityRole="header" accessibilityLiveRegion="polite">
             {awayText}
+          </Text>
+        )}
+        {stale !== null && !arrived && (
+          <Text variant="body14" muted accessibilityLiveRegion="polite">
+            Ubicación de hace {stale} min
           </Text>
         )}
 

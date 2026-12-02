@@ -14,10 +14,11 @@ import { formatMoney } from '@/lib/money';
 import { rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
 import { RideMap } from '@/lib/rideUi';
 import { useSession } from '@/lib/auth';
-import { useDriverLocal, useDriverPhase } from '@/lib/useDriver';
+import { heartbeatNow, useDriverLocal, useDriverPhase } from '@/lib/useDriver';
 import { placeOf } from '@/lib/useRide';
 import { theme } from '@/theme/theme';
 
+const noop = () => {};
 const COUNTER_BS = [1, 2, 5] as const;
 type ExtraChoice = number | 'pickup' | null; // chip elegido: +N Bs o el recargo de recogida
 const MAP_HEIGHT = 0.3; // fraccion de la pantalla para el mapa
@@ -42,7 +43,8 @@ function SolicitudCard({ request }: { request: NearbyRequest }) {
   const [customError, setCustomError] = useState<string>();
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
-  const left = useCountdown(useState(() => Math.max(0, request.expiresAt - Date.now()))[0], ignore);
+  // Segundos del servidor (expires_in_s), sin depender del reloj del telefono. Al llegar a 0 no se ignora: la lista del servidor lo suelta.
+  const left = useCountdown(useState(() => request.expiresInS * 1000)[0], noop);
   useBackConfirm('¿Ignorar esta solicitud?', 'Dejarás de ver este pedido.', 'Ignorar', ignore);
 
   const fare = request.fareCents;
@@ -52,7 +54,13 @@ function SolicitudCard({ request }: { request: NearbyRequest }) {
     setSending(true);
     setError(undefined);
     try {
-      await makeOffer(request.rideId, cents);
+      try {
+        await makeOffer(request.rideId, cents);
+      } catch (e) {
+        // El servidor ya nos dio por fuera de linea (latido viejo): se reenvia la posicion y se reintenta una vez.
+        if (rideErrorCode(e) !== 'driver_offline' || !(await heartbeatNow())) throw e;
+        await makeOffer(request.rideId, cents);
+      }
       // La fase se decide por la base: se relee y la guarda lleva a "esperando".
       await Promise.all([qc.refetchQueries({ queryKey: ['driver-offer', uid] }), qc.invalidateQueries({ queryKey: ['driver-nearby', uid] })]);
     } catch (e) {

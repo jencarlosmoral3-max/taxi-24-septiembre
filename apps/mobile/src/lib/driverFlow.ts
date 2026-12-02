@@ -55,8 +55,24 @@ export function useBackConfirm(title: string, message: string, confirmLabel?: st
   );
 }
 
+// Sin ubicacion en segundo plano (decision pendiente): al abrir otra app el pasajero deja de ver al conductor. Aviso una vez por sesion.
+let navWarned = false;
+export function openNavigation(lat: number, lng: number) {
+  if (navWarned) return launchNavigation(lat, lng);
+  Alert.alert('Abrir Google Maps', 'Mientras uses otra app, el pasajero no verá tu ubicación en vivo. Vuelve a Vyro cuando puedas.', [
+    { text: 'Cancelar', style: 'cancel' },
+    {
+      text: 'Continuar',
+      onPress: () => {
+        navWarned = true;
+        launchNavigation(lat, lng);
+      },
+    },
+  ]);
+}
+
 // Navegacion externa: intent de Google Maps, luego geo:, luego web.
-export async function openNavigation(lat: number, lng: number) {
+async function launchNavigation(lat: number, lng: number) {
   const urls = [
     `google.navigation:q=${lat},${lng}`,
     `geo:${lat},${lng}?q=${lat},${lng}`,

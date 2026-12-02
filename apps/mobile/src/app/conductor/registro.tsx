@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,9 +10,9 @@ import { Button, Text, TextField } from '@/components';
 import { PhotoSlot } from '@/components/driver/PhotoSlot';
 import { useSession } from '@/lib/auth';
 import { getMyName, pruneDriverDocs, submitDriverApplication, uploadDriverDoc } from '@/lib/driver';
-import { buildApplication, docPath, type DriverApplication, type Ownership, type PhotoKey } from '@/lib/driverCore';
+import { buildApplication, docPath, MAX_PHOTO_BYTES, photoMeta, type DriverApplication, type Ownership, type PhotoKey } from '@/lib/driverCore';
 import type { VehicleKind } from '@/lib/labels';
-import { rideErrorMessage, uuidv4 } from '@/lib/rideCore';
+import { rideErrorCode, rideErrorMessage, uuidv4 } from '@/lib/rideCore';
 import { driverAppKey, useDriverApplication } from '@/lib/useDriver';
 import { theme } from '@/theme/theme';
 
@@ -49,7 +49,8 @@ const PHOTOS: Record<PhotoKey, string> = {
   roseta: 'Roseta de inspección',
 };
 // uri = foto recien elegida; path = ya esta en el servidor (subida en un intento anterior o de una solicitud previa).
-type Photo = { uri?: string; path?: string; note?: string };
+// Una foto subida en esta sesion conserva su uri: si el servidor no la ve (document_not_found) se vuelve a subir.
+type Photo = { uri?: string; mime?: string; path?: string; note?: string };
 type Photos = Partial<Record<PhotoKey, Photo>>;
 
 // Devuelve los errores de un paso (vacio = valido).
@@ -62,7 +63,7 @@ function validate(step: number, f: Form, photos: Photos): Errors {
   for (const k of required) if (!f[k].trim()) e[k] = REQUIRED;
   if (step === 0 && !e.name && f.name.trim().length < 3) e.name = 'Escribe tu nombre completo';
   if (step === 0 && !e.ci && !/^\d{5,10}(-[0-9][A-Za-z])?$/.test(f.ci.trim())) e.ci = 'Solo números, con complemento opcional, p. ej. 1234567 o 1234567-1B';
-  if (step === 0 && !e.member && !/^\d{1,20}$/.test(f.member.trim())) e.member = 'Solo números, hasta 20 dígitos';
+  if (step === 0 && !e.member && !/^[A-Za-z0-9-]{1,20}$/.test(f.member.trim())) e.member = 'Solo letras, números y guion, hasta 20 caracteres';
   if (step === 0 && !e.name && f.name.trim().length > 120) e.name = 'El nombre es demasiado largo';
   if (step === 0 && f.ownership === 'hired' && !e.ownerName && f.ownerName.trim().length < 2) e.ownerName = 'Escribe el nombre del propietario';
   if (step === 2) {
@@ -144,31 +145,41 @@ function RegistroForm({ initial }: { initial: { form: Form; photos: Photos } }) 
   }, [back]);
 
   // Sube las fotos que faltan (la ruta queda guardada: un reintento no vuelve a subirlas) y luego envia la solicitud.
+  const busy = useRef(false); // ref: dos toques seguidos no abren dos envios antes de que React pinte `sending`
   const send = async () => {
-    if (!uid || sending) return;
+    if (!uid || busy.current) return;
+    busy.current = true;
     setSending(true);
     setSendError(undefined);
+    let uploaded: PhotoKey[] = [];
     try {
       const paths: Partial<Record<PhotoKey, string>> = {};
+      uploaded = [];
       // Los objetos de documentos rechazados o de intentos viejos cuentan para el tope de 20: se borran antes de subir.
       await pruneDriverDocs(uid, Object.values(photos).flatMap((ph) => (ph?.path ? [ph.path] : [])));
       await Promise.all(
         (Object.keys(PHOTOS) as PhotoKey[]).map(async (k) => {
           const ph = photos[k];
-          if (ph?.uri) {
-            const path = docPath(uid, k, uuidv4());
-            await uploadDriverDoc(path, ph.uri);
-            setPhotos((p) => ({ ...p, [k]: { path } }));
+          if (ph?.path) paths[k] = ph.path;
+          else if (ph?.uri) {
+            const meta = photoMeta(ph.mime)!; // validada al elegir
+            const path = docPath(uid, k, uuidv4(), meta.ext);
+            await uploadDriverDoc(path, ph.uri, meta.contentType);
+            uploaded.push(k);
+            setPhotos((p) => ({ ...p, [k]: { ...p[k], path } }));
             paths[k] = path;
-          } else if (ph?.path) paths[k] = ph.path;
+          }
         }),
       );
       await submitDriverApplication(buildApplication(f, paths));
       await qc.invalidateQueries({ queryKey: driverAppKey(uid) });
       router.replace('/conductor/pendiente');
     } catch (e) {
+      // El servidor no ve alguna foto: se descartan las rutas de esta sesion para que el reintento las suba de nuevo.
+      if (rideErrorCode(e) === 'document_not_found') setPhotos((p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, uploaded.includes(k as PhotoKey) ? { uri: v?.uri, mime: v?.mime } : v])) as Photos);
       setSendError(rideErrorMessage(e));
     } finally {
+      busy.current = false;
       setSending(false);
     }
   };
@@ -185,8 +196,11 @@ function RegistroForm({ initial }: { initial: { form: Form; photos: Photos } }) 
         return Alert.alert('Sin permiso de cámara', 'Actívalo en los ajustes del teléfono o elige la foto de tu galería.');
       }
       const res = await (source === 'camera' ? ImagePicker.launchCameraAsync(opts) : ImagePicker.launchImageLibraryAsync(opts));
-      const uri = res.canceled ? undefined : res.assets[0]?.uri;
-      if (uri) setPhotos((p) => ({ ...p, [k]: { uri } }));
+      const a = res.canceled ? undefined : res.assets[0];
+      if (!a?.uri) return;
+      if (a.fileSize != null && a.fileSize > MAX_PHOTO_BYTES) return Alert.alert('Foto muy pesada', rideErrorMessage({ message: 'photo_too_large' }));
+      if (!photoMeta(a.mimeType)) return Alert.alert('Formato no válido', rideErrorMessage({ message: 'photo_format' }));
+      setPhotos((p) => ({ ...p, [k]: { uri: a.uri, mime: a.mimeType ?? undefined } }));
     } catch {
       Alert.alert('No pudimos abrir la foto', 'Inténtalo de nuevo.');
     }
@@ -251,7 +265,7 @@ function RegistroForm({ initial }: { initial: { form: Form; photos: Photos } }) 
           <>
             {field('name', 'Nombre completo', { autoCapitalize: 'words', textContentType: 'name' })}
             {field('ci', 'Carnet de identidad (CI)', { autoCapitalize: 'characters', autoCorrect: false, placeholder: '1234567 o 1234567-1B' })}
-            {field('member', 'Nº interno / de socio del sindicato', { inputMode: 'numeric' })}
+            {field('member', 'Nº interno / de socio del sindicato', { maxLength: 20, autoCapitalize: 'characters' })}
             <View accessibilityRole="radiogroup" accessibilityLabel="¿Eres propietario del vehículo o chofer?" style={styles.group}>
               <Text variant="body14Medium" muted>¿Eres propietario del vehículo o chofer?</Text>
               {choice('Propietario', 'owner', f.ownership, set('ownership'))}
