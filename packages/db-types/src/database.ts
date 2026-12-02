@@ -415,7 +415,7 @@ isOneToOne: false
 { Args: { "p_comment"?: string,"p_dest_lat": number,"p_dest_lng": number,"p_dest_text": string,"p_offered_fare_cents": number,"p_origin_lat": number,"p_origin_lng": number,"p_origin_text": string,"p_passenger_count"?: number,"p_service_kind"?: Database["public"]['Enums']["vehicle_kind"] }; Returns: string
                            },
 "delete_my_account":
-{ Args: Record<PropertyKey, never>; Returns: undefined
+{ Args: Record<PropertyKey, never>; Returns: (string)[]
                            },
 "driver_arrived":
 { Args: { "p_ride_id": string }; Returns: undefined
