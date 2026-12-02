@@ -468,6 +468,10 @@
   "functions": {
     "geo": {
       "verify_jwt": true
+    },
+    // Lo invoca pg_net desde la base (sin JWT de usuario): se autentica con el secreto compartido x-push-secret.
+    "push": {
+      "verify_jwt": false
     }
   },
 

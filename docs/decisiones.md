@@ -142,3 +142,13 @@ Aprobado por: CTO, en sesión, 2026-12-02.
 | Ubicación del conductor en segundo plano con servicio en primer plano (notificación fija "Vyro en línea") | Reemplaza al spike GPS. **Ajuste del chairman tras review Opus:** el servicio arranca con la app visible y solo con permiso "mientras se usa" (Android lo trata como uso activo), así sigue enviando al abrir Google Maps o apagar la pantalla **sin** pedir "Permitir todo el tiempo" ni la declaración de Play. Deslizar la app fuera de recientes = fuera de línea. Solo Android; iOS queda en primer plano | Fabricantes que matan servicios; no probado en dispositivo | Volver a `watchPositionAsync` solo en primer plano |
 | Push FCM (B4) ahora: el CTO crea el proyecto Firebase | Archivos fuera del repo en `~/Documents/taxi-24-septiembre-secrets/` | La clave de servicio es secreta: solo como secreto de Edge Function | — |
 | Quitar el botón "Probar sin cuenta (demo)" | Solo login con Google | — | Revertir el commit |
+
+## 2026-12-03 · Push (B4)
+Aprobado por: CTO ("Lo creo ahora", 2026-12-02); diseño del chairman tras review Opus. PR #45.
+
+| Decisión | Por qué | Riesgo | Cómo revertir |
+|---|---|---|---|
+| FCM HTTP v1 directo desde una Edge Function (sin Expo Push) | Sin servicio intermedio ni cuenta extra | Cuenta de servicio de Firebase como secreto de la función | Borrar la función y `push_config` |
+| Disparo con `pg_net` desde un trigger (una llamada por transacción), no con cron | Un pedido no puede esperar 60 s | Si falla la entrega, se reintenta solo con el siguiente evento; avisos de más de 2 min se descartan | Agregar cron si hiciera falta |
+| Secreto compartido en `private.push_config` (sin acceso de clientes) en vez de Vault | Vault solo agrega cifrado en backups; el secreto solo permite vaciar la bandeja | — | Mover a Vault |
+| Texto del aviso al conductor con origen → destino y tarifa, visibilidad privada en pantalla bloqueada | Es lo que el conductor ya ve en la app | Direcciones pasan por servidores de Google | Quitar el detalle del cuerpo |

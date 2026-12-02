@@ -450,6 +450,20 @@ isOneToOne: false
 "make_offer":
 { Args: { "p_price_cents": number,"p_ride_id": string }; Returns: string
                            },
+"push_claim":
+{ Args: { "p_limit"?: number }; Returns: {
+              "id": number,"kind": string,"payload": Json,"sent_tokens": (string)[],"tokens": (string)[]
+            }[]
+                           },
+"push_done":
+{ Args: { "p_ids": (number)[] }; Returns: undefined
+                           },
+"push_drop_token":
+{ Args: { "p_token": string }; Returns: undefined
+                           },
+"push_mark_sent":
+{ Args: { "p_id": number,"p_tokens": (string)[] }; Returns: undefined
+                           },
 "quote_fare":
 { Args: { "p_dest_lat": number,"p_dest_lng": number,"p_distance_m": number,"p_duration_s": number,"p_kind": Database["public"]['Enums']["vehicle_kind"],"p_origin_lat": number,"p_origin_lng": number }; Returns: {
               "fare_cents": number,"min_fare_cents": number,"zone": Database["public"]['Enums']["fare_zone"]
@@ -460,6 +474,9 @@ isOneToOne: false
                            },
 "rate_ride":
 { Args: { "p_comment"?: string,"p_ride_id": string,"p_stars": number }; Returns: undefined
+                           },
+"register_push_token":
+{ Args: { "p_platform": string,"p_token": string }; Returns: undefined
                            },
 "set_my_phone":
 { Args: { "p_phone": string }; Returns: undefined
@@ -478,6 +495,9 @@ isOneToOne: false
                            },
 "trigger_sos":
 { Args: { "p_client_event_id": string,"p_lat": number,"p_lng": number,"p_ride_id"?: string }; Returns: string
+                           },
+"unregister_push_token":
+{ Args: { "p_token": string }; Returns: undefined
                            },
 "upsert_driver_location":
 { Args: { "p_heading"?: number,"p_is_online"?: boolean,"p_lat": number,"p_lng": number,"p_speed"?: number }; Returns: undefined

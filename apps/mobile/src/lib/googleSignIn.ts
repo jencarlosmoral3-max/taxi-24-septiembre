@@ -1,6 +1,7 @@
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 
+import { unregisterPush } from '@/lib/push';
 import { goOfflineNow, stopBackgroundLocation, useDriverLocal } from '@/lib/useDriver';
 import { useRideSession } from '@/lib/useRide';
 import { queryClient } from '@/lib/queryClient';
@@ -49,6 +50,7 @@ export async function signInWithGoogle(): Promise<SignInResult> {
 export async function signOut() {
   if (useDriverLocal.getState().online) await goOfflineNow(); // antes de cerrar la sesion: despues el servidor ya no acepta el aviso
   await stopBackgroundLocation(); // sin sesion la tarea no podria enviar y el servicio seguiria con su aviso
+  await unregisterPush(); // antes de cerrar la sesion: despues el servidor ya no acepta el borrado del token
   await supabase.auth.signOut({ scope: 'local' });
   // Privacidad: otra cuenta en el mismo telefono no debe ver recientes ni viaje anterior.
   useTripDraft.getState().reset();

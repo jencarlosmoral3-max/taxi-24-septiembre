@@ -9,6 +9,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { SessionProvider, useMyPhone, useSession } from '@/lib/auth';
+import { PushSync } from '@/lib/push';
 import { queryClient } from '@/lib/queryClient';
 import { LocationBanner } from '@/components/driver/LocationBanner';
 import { DriverSync } from '@/lib/useDriver';
@@ -100,6 +101,7 @@ function Gate() {
   const inApp = hasSession && hasPhone && profileDone;
   return (
     <>
+    {inApp && <PushSync />}
     {inApp && mode === 'passenger' && <RideSync />}
     {inApp && mode === 'driver' && <DriverSync />}
     {inApp && mode === 'driver' && <LocationBanner />}
