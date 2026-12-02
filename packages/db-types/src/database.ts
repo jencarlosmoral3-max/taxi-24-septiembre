@@ -422,7 +422,7 @@ isOneToOne: false
                            },
 "get_my_driver_application":
 { Args: Record<PropertyKey, never>; Returns: {
-              "approved_at": string,"rejected_reason": string,"status": Database["public"]['Enums']["driver_status"],"union_member_number": string
+              "approved_at": string,"ci_number": string,"documents": Json,"license_number": string,"rejected_reason": string,"status": Database["public"]['Enums']["driver_status"],"union_member_number": string,"updated_at": string,"vehicle": Json
             }[]
                            },
 "get_my_phone":
@@ -466,6 +466,9 @@ isOneToOne: false
                            },
 "start_ride":
 { Args: { "p_pin": string,"p_ride_id": string }; Returns: Json
+                           },
+"submit_driver_application":
+{ Args: { "p": Json }; Returns: undefined
                            },
 "suggest_fare":
 { Args: { "p_distance_m": number,"p_duration_s": number }; Returns: number
