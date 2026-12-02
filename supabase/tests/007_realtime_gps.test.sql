@@ -9,7 +9,7 @@ from unnest(array['a1','b1','d1','d2','d3','d4','ad']) with ordinality as t(p, n
 insert into public.profiles (id, full_name) select pg_temp.id(p), 'U ' || p from unnest(array['a1','b1','d1','d2','d3','d4','ad']) p
 on conflict (id) do update set full_name = excluded.full_name;
 insert into public.drivers (profile_id, status) values (pg_temp.id('d1'), 'approved'), (pg_temp.id('d2'), 'approved'), (pg_temp.id('d3'), 'pending'), (pg_temp.id('d4'), 'suspended');
-insert into public.vehicles (driver_id, plate) values (pg_temp.id('d1'), '1111AAA');
+insert into public.vehicles (driver_id, plate, soat_expires_at, inspection_expires_at) values (pg_temp.id('d1'), '1111AAA', current_date + 365, current_date + 365), (pg_temp.id('d2'), '2222BBB', current_date + 365, current_date + 365);
 -- R1: a1 + d1, assigned (camino legal: pedido -> oferta aceptada -> asignado). R2: b1 requested, oferta de d2 rechazada.
 insert into public.rides (id, passenger_id, origin, destination, offered_fare_cents, expires_at) values
   (pg_temp.id('c1'), pg_temp.id('a1'), 'SRID=4326;POINT(-63.18 -17.78)', 'SRID=4326;POINT(-63.19 -17.79)', 1000, now() + interval '5 min'),

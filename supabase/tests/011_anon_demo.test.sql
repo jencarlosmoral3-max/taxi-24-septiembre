@@ -32,7 +32,7 @@ select throws_ok($$select public.get_nearby_requests()$$, '42501', 'not_allowed'
 select throws_ok($$select public.make_offer(gen_random_uuid(), 1000)$$, '42501', 'not_allowed', 'anon: make_offer');
 select throws_ok($$select public.accept_offer(gen_random_uuid())$$, '42501', 'not_allowed', 'anon: accept_offer');
 select throws_ok($$select public.driver_arrived(gen_random_uuid())$$, '42501', 'not_allowed', 'anon: driver_arrived');
-select throws_ok($$select public.start_ride(gen_random_uuid())$$, '42501', 'not_allowed', 'anon: start_ride');
+select throws_ok($$select public.start_ride(gen_random_uuid(), '1234')$$, '42501', 'not_allowed', 'anon: start_ride');
 select throws_ok($$select public.complete_ride(gen_random_uuid())$$, '42501', 'not_allowed', 'anon: complete_ride');
 select throws_ok($$select public.cancel_ride(gen_random_uuid())$$, '42501', 'not_allowed', 'anon: cancel_ride');
 select throws_ok($$select public.rate_ride(gen_random_uuid(), 5::smallint)$$, '42501', 'not_allowed', 'anon: rate_ride');
