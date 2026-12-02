@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Button, OnlineToggle, Text } from '@/components';
 import { MapScreen } from '@/components/driver/MapScreen';
+import { driverTag } from '@/demo/driverExtras';
 import { useDemoDriver } from '@/demo/useDemoDriver';
 import { useDriverPhaseGuard } from '@/lib/driverFlow';
 import { formatMoney } from '@/lib/money';
@@ -16,6 +17,7 @@ export default function ConductorHome() {
   const application = useDemoDriver((s) => s.application);
   const online = useDemoDriver((s) => s.online);
   const setOnline = useDemoDriver((s) => s.setOnline);
+  const profile = useDemoDriver((s) => s.profile);
   const today = useDemoDriver((s) => s.earnings.today);
   if (!idle) return null;
 
@@ -35,12 +37,14 @@ export default function ConductorHome() {
       {application === 'pending' && (
         <>
           <Text variant="title18">Tu solicitud está en revisión</Text>
+          {!!profile && <Text variant="body16Medium">{driverTag(profile)}</Text>}
           <Text muted>Cuando el sindicato la apruebe podrás ponerte en línea.</Text>
           <Button label="Ver estado" onPress={() => router.push('/conductor/pendiente')} />
         </>
       )}
       {application === 'approved' && (
         <>
+          {!!profile && <Text variant="body14Medium" muted>{driverTag(profile)}</Text>}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Ganancias de hoy: ${formatMoney(today.cents)}, ${today.trips} viajes. Ver ganancias`}

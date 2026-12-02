@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text } from '@/components';
-import { UNION_WHATSAPP } from '@/demo/driverExtras';
+import { driverTag, UNION_WHATSAPP } from '@/demo/driverExtras';
 import { useDemoDriver } from '@/demo/useDemoDriver';
 import { openUrl } from '@/lib/driverFlow';
 import { theme } from '@/theme/theme';
@@ -17,6 +17,7 @@ const NEXT = [
 
 export default function Pendiente() {
   const insets = useSafeAreaInsets();
+  const profile = useDemoDriver((s) => s.profile);
   const approve = useDemoDriver((s) => s.approveApplication);
   const wa = `https://wa.me/${UNION_WHATSAPP}?text=${encodeURIComponent('Hola, consulto por mi solicitud de conductor en Vyro.')}`;
   return (
@@ -30,6 +31,7 @@ export default function Pendiente() {
       <Text variant="title24" accessibilityRole="header">
         Solicitud en revisión
       </Text>
+      {!!profile && <Text variant="body16Medium">{driverTag(profile)}</Text>}
       <Text muted>Recibimos tus datos. El sindicato los está revisando; suele tardar poco.</Text>
       <View style={styles.card}>
         <Text variant="title18">Qué pasa ahora</Text>

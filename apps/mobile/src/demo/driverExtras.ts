@@ -1,5 +1,6 @@
 // Fase 1 (demo): datos extra del conductor. Se borra en fase 2 (plan-pantallas.md).
-import { PLACES } from './data';
+import { KIND_LABEL, PLACES } from './data';
+import type { DriverApplicationData } from './useDemoDriver';
 
 // Numeros de ejemplo: NO son reales. En fase 2 vienen de app_config / get_ride_contact.
 export const UNION_WHATSAPP = '59100000000';
@@ -26,3 +27,10 @@ export const DEMO_WEEK_PREVIOUS_DAYS = [
   { label: 'Hace 5 días', trips: 5, cents: 11000 },
   { label: 'Hace 6 días', trips: 5, cents: 13000 },
 ] as const;
+
+// PIN de abordaje que el pasajero dicta al conductor (en fase 2 lo valida el backend: 5 intentos y se bloquea).
+export const DEMO_RIDE_PIN = '4821';
+export const PIN_MAX_ATTEMPTS = 5;
+
+// "Moto · Nº interno 118"
+export const driverTag = (p: DriverApplicationData | null) => (p ? `${KIND_LABEL[p.kind]} · Nº interno ${p.member}` : '');

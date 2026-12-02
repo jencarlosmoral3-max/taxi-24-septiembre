@@ -1,7 +1,11 @@
 // Fase 1 (demo): datos de ejemplo. Se borra en fase 2 (plan-pantallas.md).
 import { create } from 'zustand';
 
-import { DEMO_EARNINGS, DEMO_REQUEST, type DemoRequest } from './data';
+import { DEMO_EARNINGS, DEMO_REQUEST, fareZone, quoteFareCents, type DemoRequest, type FareZone, type Ownership, type VehicleKind } from './data';
+
+export type DriverApplicationData = { kind: VehicleKind; ownership: Ownership; ownerName: string | null; inspection: string; member: string };
+export type DriverRequest = DemoRequest & { kind: VehicleKind; zone: FareZone };
+const PICKUP_DEMO_KM = 2.4; // lejos a proposito: asi aparece el recargo de recogida
 
 // 'none' = sin solicitud de conductor. 'pending' | 'approved' son valores de la enum driver_status.
 export type DriverApplication = 'none' | 'pending' | 'approved';
@@ -15,10 +19,11 @@ type State = {
   application: DriverApplication;
   online: boolean;
   phase: DriverPhase;
-  request: DemoRequest | null;
+  request: DriverRequest | null;
+  profile: DriverApplicationData | null; // datos del registro (demo)
   offeredCents: number | null; // lo ofertado (o precio aceptado) en el viaje actual
   earnings: typeof DEMO_EARNINGS;
-  submitApplication: () => void;
+  submitApplication: (data: DriverApplicationData) => void;
   approveApplication: () => void; // demo: el sindicato aprueba
   setOnline: (on: boolean) => void;
   ignore: () => void;
@@ -39,7 +44,12 @@ export const useDemoDriver = create<State>((set, get) => {
     clear();
     timer = setTimeout(() => {
       const { online, phase } = get();
-      if (online && phase === 'idle') set({ phase: 'incoming', request: DEMO_REQUEST });
+      if (online && phase === 'idle') {
+        const kind = get().profile?.kind ?? 'taxi';
+        const { pickup, dropoff } = DEMO_REQUEST;
+        const offered = kind === 'moto' ? quoteFareCents('moto', pickup, dropoff, 5) : DEMO_REQUEST.offered_fare_cents;
+        set({ phase: 'incoming', request: { ...DEMO_REQUEST, offered_fare_cents: offered, distanceKm: PICKUP_DEMO_KM, kind, zone: fareZone(pickup, dropoff) } });
+      }
     }, REQUEST_AFTER_MS);
   };
   const toIdle = () => {
@@ -52,9 +62,10 @@ export const useDemoDriver = create<State>((set, get) => {
     online: false,
     phase: 'idle',
     request: null,
+    profile: null,
     offeredCents: null,
     earnings: DEMO_EARNINGS,
-    submitApplication: () => set({ application: 'pending' }),
+    submitApplication: (data) => set({ application: 'pending', profile: data }),
     approveApplication: () => set({ application: 'approved' }),
     setOnline: (on) => {
       set({ online: on });
@@ -83,7 +94,7 @@ export const useDemoDriver = create<State>((set, get) => {
     reset: toIdle,
     wipe: () => {
       clear();
-      set({ application: 'none', online: false, phase: 'idle', request: null, offeredCents: null, earnings: DEMO_EARNINGS });
+      set({ application: 'none', profile: null, online: false, phase: 'idle', request: null, offeredCents: null, earnings: DEMO_EARNINGS });
     },
   };
 });
