@@ -1,0 +1,105 @@
+// Parte pura del flujo del pasajero (sin react-native): mapeo de errores de las RPC y utilidades de geo.
+// La corre el check de Node: node --experimental-strip-types src/lib/__checks__/rideCore.check.mjs
+
+// Mensajes de las excepciones de las RPC (supabase/migrations/*). Clave = texto del `raise exception`.
+const MESSAGES: Record<string, string> = {
+  fare_below_minimum: 'La tarifa es menor al mínimo del sindicato. Súbela e inténtalo de nuevo.',
+  fare_too_high: 'La tarifa es demasiado alta.',
+  rate_limited: 'Hiciste muchos pedidos seguidos. Espera unos minutos e inténtalo de nuevo.',
+  phone_required: 'Registra tu celular de contacto para pedir un viaje.',
+  not_allowed: 'No tienes permiso para esta acción. Si usas una cuenta de prueba, inicia sesión con Google.',
+  'not allowed': 'No tienes permiso para esta acción.',
+  invalid_route: 'No podemos calcular este recorrido. Revisa que origen y destino estén a más de 100 m y dentro del área de servicio.',
+  invalid_coordinates: 'La ubicación no es válida. Fija de nuevo el origen y el destino.',
+  invalid_passenger_count: 'La cantidad de pasajeros no es válida para este tipo de vehículo.',
+  invalid_input: 'Hay un dato que no es válido. Revísalo e inténtalo de nuevo.',
+  invalid_phone: 'Ingresa un celular válido: 8 dígitos que empiecen con 6 o 7.',
+  config_missing: 'La tarifa para este recorrido aún no está configurada. Inténtalo más tarde.',
+  passenger_has_open_ride: 'Ya tienes un viaje en curso.',
+  ride_not_open: 'Este pedido ya no está disponible.',
+  ride_not_found: 'No encontramos este viaje.',
+  ride_not_completed: 'El viaje aún no terminó.',
+  invalid_transition: 'El viaje ya cambió de estado. Se actualizará en un momento.',
+  offer_not_found: 'Esta oferta ya no existe.',
+  offer_expired: 'La oferta venció. Elige otra.',
+  offer_not_active: 'Esta oferta ya no está disponible.',
+  driver_unavailable: 'El conductor ya no está disponible. Elige otra oferta.',
+  driver_has_no_vehicle: 'El conductor no tiene un vehículo registrado. Elige otra oferta.',
+  documents_expired: 'Los documentos del vehículo de este conductor están vencidos. Elige otra oferta.',
+  vehicle_kind_mismatch: 'El vehículo del conductor no corresponde al tipo de servicio pedido.',
+  driver_busy: 'El conductor ya tomó otro viaje. Elige otra oferta.',
+  rating_window_closed: 'Ya pasó el plazo para calificar este viaje.',
+  already_rated: 'Ya calificaste este viaje.',
+  account_deleted: 'Esta cuenta fue eliminada.',
+};
+
+const NETWORK = /network request failed|failed to fetch|fetch failed|timeout|timed out/i;
+export const GENERIC_ERROR = 'Algo salió mal. Inténtalo de nuevo.';
+export const NETWORK_ERROR = 'Sin conexión. Revisa tu internet e inténtalo de nuevo.';
+
+const messageOf = (e: unknown) => (typeof e === 'object' && e !== null && 'message' in e ? String((e as { message: unknown }).message) : '');
+
+// Código de negocio de un error de PostgREST/RPC ({message}) o de una Error; null si no es uno conocido.
+export function rideErrorCode(e: unknown): string | null {
+  if (e instanceof RideError) return e.code;
+  const msg = messageOf(e);
+  return Object.keys(MESSAGES).find((k) => msg.includes(k)) ?? null;
+}
+
+export function rideErrorMessage(e: unknown): string {
+  if (e instanceof RideError) return e.message;
+  const code = rideErrorCode(e);
+  if (code) return MESSAGES[code];
+  return NETWORK.test(messageOf(e)) ? NETWORK_ERROR : GENERIC_ERROR;
+}
+
+// Error de una RPC ya traducido: `message` va listo para mostrar y `code` sirve para decidir (p. ej. refrescar ofertas).
+export class RideError extends Error {
+  readonly code: string | null;
+  constructor(raw: unknown) {
+    super(rideErrorMessage(raw));
+    this.name = 'RideError';
+    this.code = rideErrorCode(raw);
+  }
+}
+
+export type LatLng = { lat: number; lng: number };
+
+export function distanceM(a: LatLng, b: LatLng): number {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+  return 12742000 * Math.asin(Math.sqrt(h));
+}
+
+// PostgREST devuelve `geography` como GeoJSON o como EWKB en hex segun la version; se aceptan ambos. shortcut: solo Point.
+export function parsePoint(v: unknown): LatLng | null {
+  if (v && typeof v === 'object' && (v as { type?: string }).type === 'Point') {
+    const c = (v as { coordinates?: unknown }).coordinates;
+    return Array.isArray(c) && typeof c[0] === 'number' && typeof c[1] === 'number' ? { lng: c[0], lat: c[1] } : null;
+  }
+  if (typeof v !== 'string' || !/^([0-9a-f]{2})+$/i.test(v)) return null;
+  const b = new Uint8Array(v.match(/../g)!.map((h) => parseInt(h, 16)));
+  if (b.length < 21) return null;
+  const dv = new DataView(b.buffer);
+  const le = b[0] === 1;
+  const type = dv.getUint32(1, le);
+  if ((type & 0xff) !== 1) return null;
+  const off = 5 + (type & 0x20000000 ? 4 : 0);
+  if (b.length < off + 16) return null;
+  return { lng: dv.getFloat64(off, le), lat: dv.getFloat64(off + 8, le) };
+}
+
+// Ancla de "parada larga": se mueve cuando la posicion se aleja mas de moveM del ancla; si no, conserva su hora.
+export type StopAnchor = { pos: LatLng; at: number };
+export function nextAnchor(anchor: StopAnchor | null, pos: LatLng, now: number, moveM = 30): StopAnchor {
+  return anchor && distanceM(anchor.pos, pos) <= moveM ? anchor : { pos, at: now };
+}
+export const stoppedLongEnough = (anchor: StopAnchor | null, now: number, longStopS: number) => !!anchor && now - anchor.at >= longStopS * 1000;
+
+// Id de idempotencia (v4) para trigger_sos. No es un secreto: basta con que no colisione entre pulsaciones.
+export function uuidv4(rnd: () => number = Math.random): string {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = Math.floor(rnd() * 16);
+    return (c === 'x' ? r : (r & 3) | 8).toString(16);
+  });
+}

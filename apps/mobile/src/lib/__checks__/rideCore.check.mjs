@@ -1,0 +1,48 @@
+// Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/rideCore.check.mjs
+import assert from 'node:assert/strict';
+
+import { distanceM, GENERIC_ERROR, nextAnchor, NETWORK_ERROR, parsePoint, rideErrorCode, rideErrorMessage, RideError, stoppedLongEnough, uuidv4 } from '../rideCore.ts';
+
+// Errores de PostgREST: el texto del `raise exception` llega en message.
+for (const code of ['fare_below_minimum', 'rate_limited', 'phone_required', 'not_allowed', 'invalid_route', 'config_missing', 'driver_busy', 'documents_expired', 'offer_expired', 'already_rated', 'passenger_has_open_ride', 'invalid_passenger_count', 'vehicle_kind_mismatch', 'rating_window_closed']) {
+  assert.equal(rideErrorCode({ message: code, code: 'P0001' }), code, code);
+  assert.notEqual(rideErrorMessage({ message: code }), GENERIC_ERROR, code);
+}
+assert.equal(rideErrorCode({ message: 'not allowed', code: '42501' }), 'not allowed'); // get_ride_contact
+assert.equal(rideErrorMessage({ message: 'Network request failed' }), NETWORK_ERROR);
+assert.equal(rideErrorMessage({ message: 'boom' }), GENERIC_ERROR);
+assert.equal(rideErrorMessage(null), GENERIC_ERROR);
+assert.match(rideErrorMessage({ message: 'fare_below_minimum' }), /mínimo/);
+const re = new RideError({ message: 'driver_busy' });
+assert.equal(re.code, 'driver_busy');
+assert.equal(rideErrorMessage(re), re.message);
+assert.equal(rideErrorCode(re), 'driver_busy');
+
+// Punto: GeoJSON y EWKB hex (SRID 4326, little endian) de (-63.18, -17.78).
+assert.deepEqual(parsePoint({ type: 'Point', coordinates: [-63.18, -17.78] }), { lng: -63.18, lat: -17.78 });
+const dv = new DataView(new ArrayBuffer(25));
+dv.setUint8(0, 1);
+dv.setUint32(1, 0x20000001, true);
+dv.setUint32(5, 4326, true);
+dv.setFloat64(9, -63.18, true);
+dv.setFloat64(17, -17.78, true);
+assert.deepEqual(parsePoint(Array.from(new Uint8Array(dv.buffer), (b) => b.toString(16).padStart(2, '0')).join('')), { lng: -63.18, lat: -17.78 });
+assert.equal(parsePoint(null), null);
+assert.equal(parsePoint('zz'), null);
+assert.equal(parsePoint({ type: 'Polygon' }), null);
+
+// Parada larga: el ancla solo se mueve si se avanza mas de 30 m.
+const A = { lat: -17.78, lng: -63.18 };
+assert.ok(Math.abs(distanceM(A, { lat: -17.78 + 0.0009, lng: -63.18 }) - 100) < 1);
+let a = nextAnchor(null, A, 0);
+a = nextAnchor(a, { lat: -17.78 + 0.0001, lng: -63.18 }, 100_000); // ~11 m: sigue detenido
+assert.equal(a.at, 0);
+assert.equal(stoppedLongEnough(a, 299_000, 300), false);
+assert.equal(stoppedLongEnough(a, 300_000, 300), true);
+a = nextAnchor(a, { lat: -17.78 + 0.0005, lng: -63.18 }, 310_000); // ~55 m: se movio
+assert.equal(a.at, 310_000);
+assert.equal(stoppedLongEnough(null, 1e9, 300), false);
+
+assert.match(uuidv4(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+assert.notEqual(uuidv4(), uuidv4());
+console.log('rideCore.check OK');
