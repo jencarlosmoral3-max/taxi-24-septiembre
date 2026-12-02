@@ -152,11 +152,12 @@ function RegistroForm({ initial }: { initial: { form: Form; photos: Photos } }) 
     setSending(true);
     setSendError(undefined);
     let uploaded: PhotoKey[] = [];
+    let pruned = true;
     try {
       const paths: Partial<Record<PhotoKey, string>> = {};
       uploaded = [];
       // Los objetos de documentos rechazados o de intentos viejos cuentan para el tope de 20: se borran antes de subir.
-      await pruneDriverDocs(uid, Object.values(photos).flatMap((ph) => (ph?.path ? [ph.path] : [])));
+      pruned = await pruneDriverDocs(uid, Object.values(photos).flatMap((ph) => (ph?.path ? [ph.path] : [])));
       await Promise.all(
         (Object.keys(PHOTOS) as PhotoKey[]).map(async (k) => {
           const ph = photos[k];
@@ -177,7 +178,7 @@ function RegistroForm({ initial }: { initial: { form: Form; photos: Photos } }) 
     } catch (e) {
       // El servidor no ve alguna foto: se descartan las rutas de esta sesion para que el reintento las suba de nuevo.
       if (rideErrorCode(e) === 'document_not_found') setPhotos((p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, uploaded.includes(k as PhotoKey) ? { uri: v?.uri, mime: v?.mime } : v])) as Photos);
-      setSendError(rideErrorMessage(e));
+      setSendError(rideErrorCode(e) === 'photo_quota' && !pruned ? 'No pudimos limpiar tus fotos anteriores y llegaste al máximo. Revisa tu conexión y toca Reintentar.' : rideErrorMessage(e));
     } finally {
       busy.current = false;
       setSending(false);

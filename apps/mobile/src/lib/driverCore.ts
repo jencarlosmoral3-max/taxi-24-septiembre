@@ -175,7 +175,7 @@ export function parseStartResult(v: unknown): StartResult {
 }
 
 // Latido de ubicacion: el servidor ignora los de menos de 5 s. En viaje rapido (la ruta del pasajero lo sigue); en espera, lento.
-export const locationIntervalMs = (inRide: boolean) => (inRide ? 5000 : 15000);
+export const locationIntervalMs = (inRide: boolean) => (inRide ? 6000 : 15000);
 
 // Ganancias: viajes completados del conductor -> hoy y ultimos 7 dias (dia local).
 export type EarnedRide = { id: string; from: string; to: string; cents: number; at: number };

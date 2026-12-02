@@ -122,10 +122,13 @@ export type MyOffer = { id: string; rideId: string; priceCents: number; expiresA
 export function useMyOffer() {
   const uid = useSession()?.user.id;
   const [now, setNow] = useState(Date.now);
+  const approved = useApplicationState().state === 'approved';
+  const online = useDriverLocal((s) => s.online);
   const q = useQuery({
     queryKey: ['driver-offer', uid],
-    enabled: !!uid,
-    refetchInterval: 5000,
+    enabled: !!uid && approved,
+    refetchInterval: (query) => (online || query.state.data ? 5000 : false), // solo en linea o con una oferta pendiente
+
     queryFn: async (): Promise<MyOffer | null> => {
       const { data, error } = await supabase.from('ride_offers').select('id,ride_id,price_cents,created_at,expires_at').eq('driver_id', uid!).eq('status', 'active').order('created_at', { ascending: false }).limit(1).maybeSingle();
       if (error) throw new RideError(error);
@@ -147,7 +150,7 @@ export function useMyOffer() {
     const t = setTimeout(() => setNow(Date.now()), expiresAt - Date.now() + 50);
     return () => clearTimeout(t);
   }, [expiresAt]);
-  return { offer, loading: q.isPending && !!uid };
+  return { offer, loading: q.isPending && !!uid && approved };
 }
 
 export const nearbyKey = (uid: string | undefined) => ['driver-nearby', uid] as const;
@@ -157,7 +160,7 @@ export function useNearbyRequests(enabled: boolean) {
   return useQuery({ queryKey: nearbyKey(uid), enabled: enabled && !!uid, refetchInterval: 5000, retry: 1, queryFn: getNearbyRequests });
 }
 
-export type PhaseInfo = { phase: DriverPhase; request: NearbyRequest | null; ride: DriverRide | null; offer: MyOffer | null; loading: boolean };
+export type PhaseInfo = { phase: DriverPhase; request: NearbyRequest | null; requestAt: number; ride: DriverRide | null; offer: MyOffer | null; loading: boolean };
 
 // La fase manda: viaje (o cobro pendiente) > oferta esperando > pedido entrante > inactivo.
 export function useDriverPhase(): PhaseInfo {
@@ -168,9 +171,13 @@ export function useDriverPhase(): PhaseInfo {
   // "Cancelar oferta" solo deja de esperar: no hay RPC para retirarla y sigue vigente hasta vencer (si la aceptan, el viaje se asigna igual).
   const offer = liveOffer && !ignored.includes(liveOffer.rideId) ? liveOffer : null;
   const nearby = useNearbyRequests(online && !ride && !offer);
-  const request = online && !ride && !offer ? ((nearby.data ?? []).find((r) => !ignored.includes(r.rideId)) ?? null) : null;
+  // Se sigue mostrando el pedido que el conductor esta leyendo mientras siga en la lista (no salta al mas nuevo).
+  const [shownId, setShownId] = useState<string | null>(null);
+  const open = online && !ride && !offer ? (nearby.data ?? []).filter((r) => !ignored.includes(r.rideId)) : [];
+  const request = open.find((r) => r.rideId === shownId) ?? open[0] ?? null;
+  if ((request?.rideId ?? null) !== shownId) setShownId(request?.rideId ?? null);
   const phase: DriverPhase = ride ? ride.status === 'completed' ? 'completed' : (ride.status as DriverPhase) : offer ? 'waiting' : request ? 'incoming' : 'idle';
-  return { phase, request, ride, offer, loading: rideLoading || offerLoading };
+  return { phase, request, requestAt: nearby.dataUpdatedAt, ride, offer, loading: rideLoading || offerLoading };
 }
 
 export const earningsKey = (uid: string | undefined) => ['driver-earnings', uid] as const;
@@ -219,6 +226,7 @@ export const heartbeatNow = (): Promise<boolean> => (lastPos ? setDriverLocation
 export const goOfflineNow = (ms = 3000): Promise<void> =>
   lastPos ? Promise.race([setDriverLocation({ pos: lastPos, online: false }).catch(() => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve();
 const FATAL = ['not_allowed', 'documents_expired', 'driver_has_no_vehicle'];
+const NOT_CONNECTIVITY = [...FATAL, 'implausible_location']; // el servidor respondio: no es un problema de conexion
 
 // Se monta una sola vez (en el layout, modo conductor): canal driver:{uid}, ubicacion en primer plano y refresco de consultas.
 export function DriverSync(): null {
@@ -275,7 +283,7 @@ export function DriverSync(): null {
           if (code && FATAL.includes(code) && useDriverLocal.getState().online && !inRide) {
             useDriverLocal.getState().setOnline(false);
             Alert.alert('Saliste de línea', e instanceof RideError ? e.message : 'No pudimos mantenerte en línea.');
-          } else if (++fails >= 3) useDriverLocal.getState().setGpsFailing(true);
+          } else if (!(code && NOT_CONNECTIVITY.includes(code)) && ++fails >= 3) useDriverLocal.getState().setGpsFailing(true);
         },
       );
     };
@@ -288,7 +296,7 @@ export function DriverSync(): null {
           heading = coords.heading;
           speed = coords.speed;
           useDriverLocal.getState().setPos({ ...lastPos, heading: coords.heading != null && coords.heading >= 0 ? coords.heading : null });
-          if (Date.now() - sentAt >= every - 500) send();
+          if (Date.now() - sentAt >= every) send();
         });
         if (gone || my !== gen) s.remove();
         else sub = s;
@@ -303,9 +311,11 @@ export function DriverSync(): null {
     };
     start();
     // Respaldo: si el GPS no emite (quieto, iOS), igual se reenvia la ultima posicion cada `every` ms.
+    // Se revisa a mitad de periodo para que la fluctuacion del reloj no salte un ciclo; sin envios en segundo plano (posicion vieja).
     const timer = setInterval(() => {
-      if (Date.now() - sentAt >= every - 500) send();
-    }, every);
+      if (AppState.currentState !== 'active') return;
+      if (Date.now() - sentAt >= every) send();
+    }, every / 2);
     const app = AppState.addEventListener('change', (st) => {
       stop();
       if (st === 'active') start();
@@ -315,6 +325,8 @@ export function DriverSync(): null {
       clearInterval(timer);
       app.remove();
       stop();
+      // Termino el viaje y ya no esta en linea: el servidor podria seguir en linea (el aviso de fuera de linea fue rechazado con viaje activo).
+      if (inRide && lastPos && !useDriverLocal.getState().online) setDriverLocation({ pos: lastPos, online: false }).catch(() => {});
     };
   }, [tracking, inRide]);
 

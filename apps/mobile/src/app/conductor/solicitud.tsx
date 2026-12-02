@@ -25,12 +25,12 @@ const MAP_HEIGHT = 0.3; // fraccion de la pantalla para el mapa
 
 export default function Solicitud() {
   const ok = useDriverPhaseGuard(['incoming']);
-  const { request } = useDriverPhase();
+  const { request, requestAt } = useDriverPhase();
   if (!ok || !request) return null;
-  return <SolicitudCard key={request.rideId} request={request} />; // una por pedido: el contador arranca con cada uno
+  return <SolicitudCard key={request.rideId} request={request} receivedAt={requestAt} />; // una por pedido: el contador arranca con cada uno
 }
 
-function SolicitudCard({ request }: { request: NearbyRequest }) {
+function SolicitudCard({ request, receivedAt }: { request: NearbyRequest; receivedAt: number }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const qc = useQueryClient();
@@ -44,7 +44,9 @@ function SolicitudCard({ request }: { request: NearbyRequest }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
   // Segundos del servidor (expires_in_s), sin depender del reloj del telefono. Al llegar a 0 no se ignora: la lista del servidor lo suelta.
-  const left = useCountdown(useState(() => request.expiresInS * 1000)[0], noop);
+  // Los segundos son de cuando llego la lectura (dataUpdatedAt): se descuenta la edad de la cache y se reajusta con cada lectura nueva.
+  // eslint-disable-next-line react-hooks/purity -- edad de la lectura respecto a ahora
+  const left = useCountdown(Math.max(0, request.expiresInS * 1000 - (Date.now() - receivedAt)), noop, receivedAt);
   useBackConfirm('¿Ignorar esta solicitud?', 'Dejarás de ver este pedido.', 'Ignorar', ignore);
 
   const fare = request.fareCents;
