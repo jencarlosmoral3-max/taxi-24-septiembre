@@ -146,7 +146,7 @@ select pg_temp.login('00000000-0000-0000-0000-0000000000d4');
 select is((select count(*)::int from public.rides), 0, 'D4 sigue sin ver el viaje completado de B');
 reset role;
 
--- Conductor pendiente D3: se registra solo a sí mismo
+-- Conductor pendiente D3: sin escritura directa en drivers/vehicles/driver_documents (solo por submit_driver_application)
 select pg_temp.login('00000000-0000-0000-0000-0000000000d3');
 select throws_ok($$insert into public.drivers (profile_id, license_number) values ('00000000-0000-0000-0000-0000000000d3', 'L-3')$$, '42501', null, 'D3 no inserta su fila de conductor directo (va por RPC)');
 select throws_ok($$insert into public.drivers (profile_id) values ('00000000-0000-0000-0000-0000000000f2')$$, '42501', null, 'no se crea conductor para otro usuario');

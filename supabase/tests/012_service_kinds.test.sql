@@ -309,7 +309,7 @@ select pg_temp.login(pg_temp.id('ad'), 'admin');
 select public.admin_set_vehicle_docs((select id from public.vehicles where plate = '5555EEE'), current_date + 60, current_date + 60);
 reset role;
 select is((select count(*)::int from private.nearby_driver_ids(pg_temp.g('rb')) where driver_id = pg_temp.id('e5')), 1, 'tras admin_set_vehicle_docs: emparejado');
--- Cambiar la placa invalida la vigencia (solo un conductor pendiente puede editar su vehículo).
+-- Cambiar la placa invalida la vigencia (el conductor no escribe vehicles directo: solo vía submit_driver_application).
 update public.drivers set status = 'pending' where profile_id = pg_temp.id('e5');
 select pg_temp.login(pg_temp.id('e5'));
 select throws_ok($$update public.vehicles set plate = '5555EEF' where plate = '5555EEE'$$, '42501', null, 'el conductor no edita la placa directo');

@@ -8,6 +8,9 @@
 --  * Permitido sin fila (alta), pending (editar/reenviar) o rejected (volver a postular => pending, sin motivo). approved/suspended => invalid_state.
 --  * Un documento pendiente (nunca revisado) que se reemplaza se BORRA; los rechazados por el admin quedan como historial.
 --  * Las tablas drivers/vehicles/driver_documents ya no admiten INSERT/UPDATE directo desde la app: todo entra por este RPC.
+--  * El número de socio es único solo entre aprobados (índice parcial de rls_policies; la unicidad global ya se eliminó allí): varios
+--    pendientes pueden declarar el mismo número y la revisión admin lanza union_number_taken. Cualquier unique_violation residual
+--    sobre drivers se mapea al mismo código estable.
 --  * Subida a storage: se permite sin fila de conductor (el solicitante sube antes de enviar) salvo aprobados/suspendidos; el dueño puede
 --    borrar sus objetos no referenciados por un documento pendiente/aprobado (el tope de 20 no lo deja bloqueado tras rechazos).
 --  * Las fechas de SOAT/inspección NO las fija el conductor (solo admin_set_vehicle_docs): el vehículo nace/queda con fechas NULL si cambian
@@ -90,9 +93,13 @@ begin
   insert into public.drivers (profile_id) values (v_uid) on conflict (profile_id) do nothing;
   select d.status into v_status from public.drivers d where d.profile_id = v_uid for update;
   if v_status not in ('pending', 'rejected') then raise exception 'invalid_state' using errcode = 'P0001'; end if;
-  update public.drivers set status = 'pending', rejected_reason = null, approved_at = null,
-    union_member_number = v_union, license_number = v_license, ci_number = v_ci
-    where profile_id = v_uid;
+  begin
+    update public.drivers set status = 'pending', rejected_reason = null, approved_at = null,
+      union_member_number = v_union, license_number = v_license, ci_number = v_ci
+      where profile_id = v_uid;
+  exception when unique_violation then
+    raise exception 'union_number_taken' using errcode = 'P0001';
+  end;
   if v_name is not null then update public.profiles set full_name = v_name where id = v_uid; end if;
 
   -- Vehículo activo (el más reciente): se actualiza en sitio; si no hay, se crea.
@@ -142,9 +149,16 @@ grant execute on function private.can_delete_driver_doc(text) to authenticated;
 create policy driver_docs_delete on storage.objects for delete to authenticated
   using (bucket_id = 'driver-docs' and (select private.can_delete_driver_doc(name)));
 
--- Sin escritura directa: drivers, vehicles y driver_documents solo se escriben por RPC (SECURITY DEFINER). Las políticas RLS de
--- INSERT/UPDATE quedan inertes (sin privilegio de tabla no se evalúan).
+-- Sin escritura directa: drivers, vehicles y driver_documents solo se escriben por RPC (SECURITY DEFINER).
 revoke insert, update on public.drivers, public.vehicles, public.driver_documents from authenticated;
+-- Las políticas de escritura y sus helpers quedan muertos (sin privilegio de tabla no se evalúan): se eliminan.
+drop policy drivers_insert on public.drivers;
+drop policy drivers_update on public.drivers;
+drop policy vehicles_insert on public.vehicles;
+drop policy vehicles_update on public.vehicles;
+drop policy driver_documents_insert on public.driver_documents;
+drop function private.my_vehicle_count();
+drop function private.vehicle_in_use(uuid);
 
 -- Mi solicitud: se amplía (misma función, columnas previas al inicio) con datos de edición, vehículo y documentos.
 -- Solo datos propios: el conductor ve su ruat/owner_name/fechas aquí (no por la API directa).
