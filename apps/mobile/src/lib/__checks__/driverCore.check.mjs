@@ -1,0 +1,91 @@
+// Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/driverCore.check.mjs
+import assert from 'node:assert/strict';
+
+import { applicationState, buildApplication, DOC_TYPE, docPath, driverTag, parseApplication, parseRequest, parseStartResult, PHOTO_KEYS, remainingM, summarizeEarnings } from '../driverCore.ts';
+import { rideErrorCode, rideErrorMessage, GENERIC_ERROR } from '../rideCore.ts';
+
+const UID = '11111111-2222-3333-4444-555555555555';
+// Ruta de storage: misma regex que la politica de driver-docs y submit_driver_application.
+const re = new RegExp(`^${UID}/[A-Za-z0-9_-]+\\.(jpg|jpeg|png|pdf)$`);
+const paths = {};
+for (const k of PHOTO_KEYS) {
+  paths[k] = docPath(UID, k, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee');
+  assert.match(paths[k], re, k);
+}
+assert.equal(PHOTO_KEYS.length, 8);
+assert.deepEqual(new Set(Object.values(DOC_TYPE)), new Set(['license', 'ci_front', 'ci_back', 'ruat', 'soat', 'vehicle_photo', 'selfie', 'inspection']));
+
+const form = { name: ' Juan Perez ', ci: '1234567-1b', member: ' 118 ', ownership: 'owner', ownerName: 'ignorado', kind: 'moto', plate: 'abc-123', brand: 'Honda', model: 'XR150', color: 'Rojo', year: '2020', ruat: ' R1 ' };
+const p = buildApplication(form, paths);
+assert.equal(p.ci_number, '1234567-1B');
+assert.equal(p.vehicle.plate, 'ABC123');
+assert.equal('owner_name' in p.vehicle, false); // propietario: el backend rechaza owner_name
+assert.equal(Object.keys(p.documents).length, 8);
+assert.equal(buildApplication({ ...form, ownership: 'hired', ownerName: ' Ana ' }, paths).vehicle.owner_name, 'Ana');
+assert.throws(() => buildApplication(form, { ...paths, selfie: undefined }), /missing_photo:selfie/);
+
+// Lectura de la solicitud: el documento mas nuevo (primero) por tipo gana.
+const app = parseApplication({
+  status: 'rejected', rejected_reason: 'Foto borrosa', union_member_number: '118', ci_number: '1234567',
+  vehicle: { kind: 'moto', plate: 'ABC123', brand: 'Honda', model: 'XR', color: 'Rojo', year: 2020, ruat: 'R1', ownership: 'hired', owner_name: 'Ana' },
+  documents: [
+    { type: 'license', storage_path: 'new.jpg', status: 'pending', reason: null },
+    { type: 'license', storage_path: 'old.jpg', status: 'rejected', reason: 'x' },
+    { type: 'inspection', storage_path: 'i.jpg', status: 'rejected', reason: 'vencida' },
+  ],
+});
+assert.equal(app.documents.license.path, 'new.jpg');
+assert.equal(app.documents.roseta.reason, 'vencida');
+assert.equal(app.vehicle.ownerName, 'Ana');
+assert.equal(applicationState(app), 'rejected');
+assert.equal(applicationState(null), 'none');
+assert.equal(applicationState({ ...app, status: 'pending', vehicle: null }), 'none');
+assert.equal(applicationState({ ...app, status: 'approved' }), 'approved');
+assert.equal(driverTag(app), 'Moto · Nº interno 118');
+
+const r = parseRequest({ ride_id: 'r1', origin_text: 'A', destination_text: 'B', origin_lng: -63.1, origin_lat: -17.7, dest_lng: -63.2, dest_lat: -17.8, offered_fare_cents: 1800, passenger_count: 2, comment: null, distance_m: 2400, expires_at: '2026-12-02T10:00:00Z', service_kind: 'moto', fare_zone: 'express', pickup_surcharge_cents: 300 });
+assert.equal(r.zone, 'express');
+assert.equal(r.pickupSurchargeCents, 300);
+assert.equal(r.origin.lat, -17.7);
+assert.equal(r.expiresAt, Date.parse('2026-12-02T10:00:00Z'));
+
+// start_ride: 200 con ok:false es fallo; solo ok === true es exito.
+assert.deepEqual(parseStartResult({ ok: true }), { ok: true });
+assert.deepEqual(parseStartResult({ ok: false, error: 'invalid_pin', attempts_left: 3 }), { ok: false, error: 'invalid_pin', attemptsLeft: 3 });
+assert.deepEqual(parseStartResult({ ok: false, error: 'pin_locked', attempts_left: 0 }), { ok: false, error: 'pin_locked', attemptsLeft: 0 });
+assert.equal(parseStartResult(null).ok, false);
+assert.equal(parseStartResult({ ok: 'true' }).ok, false);
+
+// Errores de la solicitud en español; el match mas largo gana ('owner_name_not_allowed' contiene 'not_allowed').
+for (const c of ['invalid_ci', 'invalid_plate', 'plate_taken', 'missing_documents', 'invalid_state', 'driver_offline', 'upload_failed', 'document_not_found']) {
+  assert.equal(rideErrorCode({ message: c }), c);
+  assert.notEqual(rideErrorMessage({ message: c }), GENERIC_ERROR, c);
+}
+assert.equal(rideErrorCode({ message: 'owner_name_not_allowed' }), 'owner_name_not_allowed');
+assert.equal(rideErrorCode({ message: 'not_allowed' }), 'not_allowed');
+
+// Ganancias por dia local.
+const now = new Date(2026, 11, 2, 15, 0).getTime();
+const at = (daysAgo, h) => new Date(2026, 11, 2 - daysAgo, h, 0).getTime();
+const s = summarizeEarnings(
+  [
+    { id: 'a', from: 'x', to: 'y', cents: 1500, at: at(0, 8) },
+    { id: 'b', from: 'x', to: 'y', cents: 2000, at: at(0, 12) },
+    { id: 'c', from: 'x', to: 'y', cents: 3000, at: at(1, 23) },
+    { id: 'd', from: 'x', to: 'y', cents: 999, at: at(6, 1) },
+    { id: 'e', from: 'x', to: 'y', cents: 777, at: at(7, 23) }, // fuera de la semana
+  ],
+  now,
+);
+assert.deepEqual(s.today, { cents: 3500, trips: 2 });
+assert.deepEqual(s.week, { cents: 7499, trips: 4 });
+assert.equal(s.days[1].label, 'Ayer');
+assert.equal(s.days[6].label, 'Hace 6 días');
+assert.deepEqual(s.todayRides.map((x) => x.id), ['b', 'a']); // el mas reciente primero
+
+// Distancia restante por la ruta.
+const g = [[-63.18, -17.78], [-63.18, -17.779], [-63.18, -17.778]];
+assert.ok(Math.abs(remainingM(g, { lng: -63.18, lat: -17.78 }) - 222) < 3);
+assert.ok(Math.abs(remainingM(g, { lng: -63.18, lat: -17.778 })) < 1);
+assert.equal(remainingM([], { lng: 0, lat: 0 }), 0);
+console.log('driverCore.check OK');

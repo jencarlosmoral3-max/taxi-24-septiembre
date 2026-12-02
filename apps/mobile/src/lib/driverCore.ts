@@ -1,0 +1,194 @@
+// Parte pura del flujo del conductor (sin react-native): armado/lectura de la solicitud, pedidos cercanos, PIN y ganancias.
+// La corre el check de Node: node --experimental-strip-types src/lib/__checks__/driverCore.check.mjs
+import { KIND_LABEL, type FareZone, type VehicleKind } from './labels.ts';
+import { distanceM, type LatLng } from './rideCore.ts';
+
+export type Ownership = 'owner' | 'hired';
+export type DriverStatus = 'pending' | 'approved' | 'suspended' | 'rejected';
+
+// Casilla de foto de la app -> document_type de la BD (8 tipos; la BD exige todos).
+export const DOC_TYPE = {
+  license: 'license',
+  ciFront: 'ci_front',
+  ciBack: 'ci_back',
+  ruat: 'ruat',
+  soat: 'soat',
+  roseta: 'inspection',
+  car: 'vehicle_photo',
+  selfie: 'selfie',
+} as const;
+export type PhotoKey = keyof typeof DOC_TYPE;
+export const PHOTO_KEYS = Object.keys(DOC_TYPE) as PhotoKey[];
+const KEY_OF_TYPE = Object.fromEntries(PHOTO_KEYS.map((k) => [DOC_TYPE[k], k])) as Record<string, PhotoKey>;
+
+// Ruta en driver-docs: debe cumplir ^<uid>/[A-Za-z0-9_-]+\.(jpg|jpeg|png|pdf)$ (politica de storage y submit_driver_application).
+export const docPath = (uid: string, key: PhotoKey, id: string) => `${uid}/${DOC_TYPE[key]}-${id}.jpg`;
+
+export type ApplicationForm = {
+  name: string; ci: string; member: string; ownership: Ownership | ''; ownerName: string;
+  kind: VehicleKind; plate: string; brand: string; model: string; color: string; year: string; ruat: string;
+};
+
+// Carga util de submit_driver_application. paths: foto -> ruta ya subida (todas obligatorias).
+export function buildApplication(f: ApplicationForm, paths: Partial<Record<PhotoKey, string>>) {
+  const documents: Record<string, string> = {};
+  for (const k of PHOTO_KEYS) {
+    const p = paths[k];
+    if (!p) throw new Error(`missing_photo:${k}`);
+    documents[DOC_TYPE[k]] = p;
+  }
+  return {
+    full_name: f.name.trim(),
+    ci_number: f.ci.trim().toUpperCase(),
+    union_member_number: f.member.trim(),
+    vehicle: {
+      kind: f.kind,
+      plate: f.plate.replace(/[\s-]/g, '').toUpperCase(),
+      brand: f.brand.trim(),
+      model: f.model.trim(),
+      color: f.color.trim(),
+      year: f.year.trim(),
+      ruat: f.ruat.trim(),
+      ownership: f.ownership,
+      ...(f.ownership === 'hired' ? { owner_name: f.ownerName.trim() } : {}), // con propietario el backend rechaza owner_name
+    },
+    documents,
+  };
+}
+
+export type DriverApplication = {
+  status: DriverStatus;
+  rejectedReason: string | null;
+  unionNumber: string;
+  ci: string;
+  vehicle: {
+    kind: VehicleKind; plate: string; brand: string; model: string; color: string; year: number; ruat: string;
+    ownership: Ownership; ownerName: string | null;
+  } | null;
+  documents: Partial<Record<PhotoKey, { path: string; status: 'pending' | 'approved' | 'rejected'; reason: string | null }>>;
+};
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null);
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
+const num = (v: unknown) => (typeof v === 'number' ? v : Number(v) || 0);
+
+// Fila de get_my_driver_application -> modelo. La lista de documentos viene del mas nuevo al mas viejo: gana el primero por tipo.
+export function parseApplication(row: Obj | null | undefined): DriverApplication | null {
+  if (!row) return null;
+  const v = obj(row.vehicle);
+  const documents: DriverApplication['documents'] = {};
+  for (const d of Array.isArray(row.documents) ? row.documents : []) {
+    const o = obj(d);
+    const key = o && KEY_OF_TYPE[str(o.type)];
+    if (!o || !key || documents[key]) continue;
+    documents[key] = { path: str(o.storage_path), status: o.status as 'pending' | 'approved' | 'rejected', reason: typeof o.reason === 'string' ? o.reason : null };
+  }
+  return {
+    status: row.status as DriverStatus,
+    rejectedReason: typeof row.rejected_reason === 'string' ? row.rejected_reason : null,
+    unionNumber: str(row.union_member_number),
+    ci: str(row.ci_number),
+    vehicle: v
+      ? { kind: v.kind === 'moto' ? 'moto' : 'taxi', plate: str(v.plate), brand: str(v.brand), model: str(v.model), color: str(v.color), year: num(v.year), ruat: str(v.ruat), ownership: v.ownership === 'hired' ? 'hired' : 'owner', ownerName: typeof v.owner_name === 'string' ? v.owner_name : null }
+      : null,
+    documents,
+  };
+}
+
+// Pantalla de inicio del conductor segun la solicitud. Una fila 'pending' sin vehiculo no tiene nada que revisar: se trata como "sin solicitud".
+export type ApplicationState = 'none' | 'pending' | 'rejected' | 'approved' | 'suspended';
+export function applicationState(a: DriverApplication | null): ApplicationState {
+  if (!a || (a.status === 'pending' && !a.vehicle)) return 'none';
+  return a.status;
+}
+
+// "Moto · Nº interno 118"
+export const driverTag = (a: DriverApplication | null) => (a?.vehicle ? `${KIND_LABEL[a.vehicle.kind]} · Nº interno ${a.unionNumber}` : '');
+
+export type NearbyRequest = {
+  rideId: string;
+  originText: string;
+  destinationText: string;
+  origin: { lat: number; lng: number };
+  destination: { lat: number; lng: number };
+  fareCents: number;
+  passengers: number;
+  comment: string | null;
+  distanceM: number; // del conductor al pasajero
+  expiresAt: number; // ms epoch
+  kind: VehicleKind;
+  zone: FareZone;
+  pickupSurchargeCents: number;
+};
+
+export function parseRequest(o: Obj): NearbyRequest {
+  return {
+    rideId: str(o.ride_id),
+    originText: str(o.origin_text) || 'Origen',
+    destinationText: str(o.destination_text) || 'Destino',
+    origin: { lat: num(o.origin_lat), lng: num(o.origin_lng) },
+    destination: { lat: num(o.dest_lat), lng: num(o.dest_lng) },
+    fareCents: num(o.offered_fare_cents),
+    passengers: num(o.passenger_count) || 1,
+    comment: typeof o.comment === 'string' && o.comment ? o.comment : null,
+    distanceM: num(o.distance_m),
+    expiresAt: Date.parse(str(o.expires_at)),
+    kind: o.service_kind === 'moto' ? 'moto' : 'taxi',
+    zone: o.fare_zone === 'intermunicipal' || o.fare_zone === 'express' ? o.fare_zone : 'urban',
+    pickupSurchargeCents: num(o.pickup_surcharge_cents),
+  };
+}
+
+// start_ride responde 200 con {ok:false} ante un PIN malo: todo lo que no sea ok === true es fallo.
+export type StartResult = { ok: true } | { ok: false; error: 'invalid_pin' | 'pin_locked'; attemptsLeft: number };
+export function parseStartResult(v: unknown): StartResult {
+  const o = obj(v);
+  if (o?.ok === true) return { ok: true };
+  const locked = o?.error === 'pin_locked';
+  return { ok: false, error: locked ? 'pin_locked' : 'invalid_pin', attemptsLeft: locked ? 0 : Math.max(0, num(o?.attempts_left)) };
+}
+
+// Latido de ubicacion: el servidor ignora los de menos de 5 s. En viaje rapido (la ruta del pasajero lo sigue); en espera, lento.
+export const locationIntervalMs = (inRide: boolean) => (inRide ? 5000 : 15000);
+
+// Ganancias: viajes completados del conductor -> hoy y ultimos 7 dias (dia local).
+export type EarnedRide = { id: string; from: string; to: string; cents: number; at: number };
+export type DayTotal = { label: string; trips: number; cents: number };
+
+const dayStart = (t: number) => {
+  const d = new Date(t);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+};
+const dayLabel = (n: number) => (n === 0 ? 'Hoy' : n === 1 ? 'Ayer' : `Hace ${n} días`);
+
+export function summarizeEarnings(rides: EarnedRide[], now: number) {
+  const today0 = dayStart(now);
+  const days: DayTotal[] = Array.from({ length: 7 }, (_, n) => ({ label: dayLabel(n), trips: 0, cents: 0 }));
+  const todayRides: EarnedRide[] = [];
+  for (const r of rides) {
+    const n = Math.round((today0 - dayStart(r.at)) / 86_400_000);
+    if (n < 0 || n > 6) continue;
+    days[n].trips += 1;
+    days[n].cents += r.cents;
+    if (n === 0) todayRides.push(r);
+  }
+  todayRides.sort((a, b) => b.at - a.at);
+  const week = days.reduce((a, d) => ({ cents: a.cents + d.cents, trips: a.trips + d.trips }), { cents: 0, trips: 0 });
+  return { today: { cents: days[0].cents, trips: days[0].trips }, week, days, todayRides };
+}
+
+// Metros que faltan por la ruta ([lng, lat][]) desde el punto de la ruta mas cercano a pos, mas la distancia hasta ese punto.
+export function remainingM(geometry: [number, number][], pos: LatLng): number {
+  if (geometry.length === 0) return 0;
+  const pt = (i: number): LatLng => ({ lng: geometry[i][0], lat: geometry[i][1] });
+  let best = 0;
+  let bestD = Infinity;
+  for (let i = 0; i < geometry.length; i++) {
+    const d = distanceM(pos, pt(i));
+    if (d < bestD) [best, bestD] = [i, d];
+  }
+  let sum = bestD;
+  for (let i = best; i < geometry.length - 1; i++) sum += distanceM(pt(i), pt(i + 1));
+  return sum;
+}

@@ -8,7 +8,7 @@ export type VehicleKind = Enums<'vehicle_kind'>;
 export type FareZone = Enums<'fare_zone'>;
 
 // Los tipos generados marcan todo retorno como nullable; las RPC de tabla devuelven [] y las escalares usadas aqui nunca null.
-async function unwrap<T>(p: PromiseLike<{ data: T; error: unknown }>): Promise<NonNullable<T>> {
+export async function unwrap<T>(p: PromiseLike<{ data: T; error: unknown }>): Promise<NonNullable<T>> {
   let res;
   try {
     res = await p;
