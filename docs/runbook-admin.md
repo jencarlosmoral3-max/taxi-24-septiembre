@@ -32,7 +32,8 @@ El `update` debe imprimir `UPDATE 1`; si imprime `UPDATE 0`, el rol **no** se qu
 Registrar quién otorgó o quitó el rol y cuándo en `docs/decisiones.md`.
 
 ## Panel web (apps/admin en GitHub Pages): pasos únicos del CTO
-El panel usa Supabase real con login Google. Hasta completar esto el sitio carga pero no inicia sesión.
+El panel usa Supabase real con login Google. Mientras falte la variable `NEXT_PUBLIC_SUPABASE_URL`, el workflow compila pero **no despliega**: Pages sigue mostrando el panel demo anterior (datos ficticios).
+0. **Antes de las variables:** aplicar al remoto las migraciones `20261201000000`, `20261201000100` y `20261202000000` (y las siguientes de `supabase/migrations/`); sin ellas el panel desplegado falla en cada RPC.
 1. **Variables del repo** (GitHub > Settings > Secrets and variables > Actions > pestaña *Variables* > New repository variable): `NEXT_PUBLIC_SUPABASE_URL` (URL del proyecto) y `NEXT_PUBLIC_SUPABASE_ANON_KEY` (clave publishable/anon). Son públicas por diseño; la seguridad la dan RLS y los RPC. **Nunca** poner aquí la service_role.
 2. **Supabase > Authentication > URL Configuration > Redirect URLs**: agregar `https://<usuario>.github.io/taxi-24-septiembre/solicitudes/` (el panel pasa esa URL como `redirectTo`; sin ella Supabase vuelve al Site URL).
 3. **Google Cloud (cliente OAuth web)**: no hace falta tocar nada si ya está la URI `https://<ref>.supabase.co/auth/v1/callback` (el panel inicia el flujo vía Supabase). Solo si Google reclama el origen, agregar `https://<usuario>.github.io` en "Orígenes autorizados de JavaScript".
