@@ -9,7 +9,7 @@ import { formatMoney } from '@/lib/money';
 import { useDriverLocal, useDriverPhase } from '@/lib/useDriver';
 import { theme } from '@/theme/theme';
 
-const CANCEL_MSG = 'Dejarás de esperar. Si el pasajero acepta antes de que venza, el viaje te quedará asignado.';
+const CANCEL_MSG = 'Tu oferta sigue activa. Si el pasajero la acepta, el viaje te quedará asignado y te llevaremos a él.';
 
 export default function Esperando() {
   const ok = useDriverPhaseGuard(['waiting']);
@@ -23,8 +23,8 @@ function EsperandoView({ rideId, offered, expiresAt }: { rideId: string; offered
   const ignore = useDriverLocal((s) => s.ignore);
   const cancel = () => ignore(rideId);
   const left = useCountdown(useState(() => Math.max(0, expiresAt - Date.now()))[0], () => {}); // al vencer, useMyOffer la oculta y la fase vuelve sola
-  const ask = () => confirmAction('¿Dejar de esperar?', CANCEL_MSG, 'Dejar de esperar', cancel);
-  useBackConfirm('¿Dejar de esperar?', CANCEL_MSG, 'Dejar de esperar', cancel);
+  const ask = () => confirmAction('¿Volver al inicio?', CANCEL_MSG, 'Volver al inicio', cancel);
+  useBackConfirm('¿Volver al inicio?', CANCEL_MSG, 'Volver al inicio', cancel);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + theme.spacing['3xl'], paddingBottom: insets.bottom + theme.spacing.md }]}>
@@ -47,7 +47,10 @@ function EsperandoView({ rideId, offered, expiresAt }: { rideId: string; offered
           </View>
         </View>
       </View>
-      <Button label="Dejar de esperar" variant="secondary" onPress={ask} />
+      <Text muted style={styles.text}>
+        {CANCEL_MSG}
+      </Text>
+      <Button label="Volver al inicio" variant="secondary" onPress={ask} />
     </View>
   );
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, RatingStars, Text, TextField } from '@/components';
@@ -43,7 +43,12 @@ function CobroView({ rideId, passengerId, offered }: { rideId: string; passenger
       setSending(false);
     }
   };
-  useBackConfirm(paid ? 'Falta un paso' : 'Falta cobrar', paid ? 'Toca "Listo" para terminar.' : 'Confirma que recibiste el pago.');
+  useBackConfirm(paid ? 'Falta un paso' : 'Falta cobrar', paid ? 'Tienes una calificación pendiente. Termínala desde esta pantalla.' : 'Tienes un cobro pendiente. Termínalo desde esta pantalla.');
+  const confirmPaid = () =>
+    Alert.alert(`¿Recibiste ${formatMoney(offered)} en efectivo?`, undefined, [
+      { text: 'No', style: 'cancel' },
+      { text: 'Sí', onPress: () => setPaid(true) },
+    ]);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + theme.spacing['3xl'], paddingBottom: insets.bottom + theme.spacing.md }]}>
@@ -59,7 +64,7 @@ function CobroView({ rideId, passengerId, offered }: { rideId: string; passenger
               El pasajero te paga directo, en mano.
             </Text>
           </View>
-          <Button label="Recibí el pago" variant="success" onPress={() => setPaid(true)} />
+          <Button label={`Recibí ${formatMoney(offered)}`} variant="success" onPress={confirmPaid} />
         </>
       ) : (
         <>
@@ -78,7 +83,7 @@ function CobroView({ rideId, passengerId, offered }: { rideId: string; passenger
             />
           </ScrollView>
           {!!error && <Text color={theme.colors.danger} accessibilityLiveRegion="polite">{error}</Text>}
-          <Button label="Listo" onPress={finish} loading={sending} />
+          <Button label={stars === 0 ? 'Omitir calificación' : 'Enviar calificación'} onPress={finish} loading={sending} />
         </>
       )}
     </KeyboardAvoidingView>

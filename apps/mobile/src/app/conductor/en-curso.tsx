@@ -6,6 +6,7 @@ import { AccessibilityInfo, Alert, StyleSheet, useWindowDimensions, View } from 
 
 import { Button, Text } from '@/components';
 import { MapScreen } from '@/components/driver/MapScreen';
+import { NoMapPanel } from '@/components/driver/NoMapPanel';
 import { completeRide } from '@/lib/driver';
 import { remainingM } from '@/lib/driverCore';
 import { confirmAction, openNavigation, useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
@@ -21,6 +22,7 @@ const PITCH = 60;
 const ZOOM = 17;
 const ARRIVED_M = 60; // a menos de esto del destino se considera llegada
 const CAM_MS = 1000;
+const BACK_MSG = 'Tienes un viaje en curso. Termínalo desde esta pantalla.';
 
 const fmtKm = (km: number) => km.toFixed(1).replace('.', ',');
 const fmtDist = (m: number) => (m >= 1000 ? `${fmtKm(m / 1000)} km` : `${Math.max(10, Math.round(m / 10) * 10)} m`);
@@ -28,11 +30,45 @@ const fmtDist = (m: number) => (m >= 1000 ? `${fmtKm(m / 1000)} km` : `${Math.ma
 export default function EnCurso() {
   const ok = useDriverPhaseGuard(['in_progress']);
   const { ride } = useDriverPhase();
-  if (!ok || !ride?.origin || !ride.destination) return null;
+  if (!ok || !ride) return null;
+  if (!ride.origin || !ride.destination) return <EnCursoSinMapa rideId={ride.id} origin={ride.originText} destination={ride.destinationText} />; // sin coordenadas: no queda en blanco
   return <EnCursoView rideId={ride.id} origin={ride.origin} dropoff={{ ...ride.destination, name: ride.destinationText }} />;
 }
 
 type Pt = { lat: number; lng: number };
+
+function EnCursoSinMapa({ rideId, origin, destination }: { rideId: string; origin: string; destination: string }) {
+  const { run, busy } = useDriverAction();
+  const eventId = useRef<string | null>(null);
+  const sos = useMutation({
+    mutationFn: async () => {
+      eventId.current ??= uuidv4();
+      return triggerSos({ clientEventId: eventId.current, rideId, position: await sosPosition() });
+    },
+  });
+  useBackConfirm('Viaje en curso', BACK_MSG);
+  const askSos = () =>
+    Alert.alert('¿Enviar alerta de emergencia?', 'Avisaremos al sindicato.', [
+      { text: 'Volver', style: 'cancel' },
+      { text: 'Enviar alerta', style: 'destructive', onPress: () => { eventId.current = null; sos.reset(); sos.mutate(); } },
+    ]);
+  return (
+    <NoMapPanel origin={origin} destination={destination}>
+      {(sos.isPending || sos.isSuccess || sos.isError) && (
+        <View style={styles.sos} accessibilityLiveRegion="polite">
+          <Text variant="body16Medium">{sos.isPending ? 'Enviando alerta…' : sos.isSuccess ? 'Alerta enviada' : 'No se pudo enviar la alerta'}</Text>
+          {sos.isError && <Button label="Reintentar alerta" variant="danger" onPress={() => sos.mutate()} />}
+        </View>
+      )}
+      <Button label="SOS" variant="danger" accessibilityLabel="SOS, enviar alerta de emergencia" onPress={askSos} />
+      <Button
+        label="Finalizar viaje"
+        loading={busy}
+        onPress={() => confirmAction('¿Finalizar el viaje?', 'Pasarás a cobrar al pasajero.', 'Finalizar', () => run(() => completeRide(rideId)))}
+      />
+    </NoMapPanel>
+  );
+}
 
 function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; dropoff: Pt & { name: string } }) {
   const kind = useDriverApplication().data?.vehicle?.kind ?? 'taxi';
@@ -49,7 +85,7 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
       return triggerSos({ clientEventId: eventId.current, rideId, position: await sosPosition() });
     },
   });
-  useBackConfirm('Viaje en curso', 'Cuando llegues al destino, toca "Finalizar viaje".');
+  useBackConfirm('Viaje en curso', BACK_MSG);
 
   const route = useRoute(origin, dropoff).data; // la misma ruta (cacheada) que ve el pasajero
   const geometry = route?.geometry ?? null;

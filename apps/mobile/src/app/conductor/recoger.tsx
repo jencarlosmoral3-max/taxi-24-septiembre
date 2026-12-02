@@ -4,6 +4,7 @@ import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import { BottomSheet, Button, RatingStars, Text, TextField } from '@/components';
 import { MapScreen } from '@/components/driver/MapScreen';
+import { NoMapPanel } from '@/components/driver/NoMapPanel';
 import { driverArrived, startRide } from '@/lib/driver';
 import { confirmAction, openNavigation, openUrl, useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
 import { useRoute } from '@/lib/geo';
@@ -16,11 +17,11 @@ import { theme } from '@/theme/theme';
 export default function Recoger() {
   const ok = useDriverPhaseGuard(['assigned', 'driver_arrived']);
   const { ride } = useDriverPhase();
-  if (!ok || !ride?.origin) return null;
-  return <RecogerView ride={ride} pickup={ride.origin} />;
+  if (!ok || !ride) return null;
+  return <RecogerView ride={ride} pickup={ride.origin} />; // sin coordenadas: pantalla sin mapa, no en blanco
 }
 
-function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: number; lng: number } }) {
+function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: number; lng: number } | null }) {
   const { run, busy } = useDriverAction();
   const passenger = usePassenger(ride.passengerId).data;
   const me = useMyPosition();
@@ -79,16 +80,11 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
     });
   useBackConfirm('Tienes un viaje asignado', '¿Quieres cancelarlo?', 'Cancelar viaje', doCancel);
 
-  const pickup = { lat: at.lat, lng: at.lng, name: ride.originText };
+  const pickup = { name: ride.originText };
   const rating = passenger?.rating ?? 0;
   const here = ride.status === 'driver_arrived';
-  return (
-    <MapScreen
-      center={[pickup.lng, pickup.lat]}
-      zoom={15}
-      route={road ?? undefined}
-      pins={[{ lngLat: [pickup.lng, pickup.lat], kind: 'pickup', label: `Recogida: ${pickup.name}` }]}
-    >
+  const panel = (
+    <>
       <Text variant="body14Medium" muted accessibilityLiveRegion="polite">
         {here ? 'Avisamos al pasajero que llegaste' : 'Ve a recoger a'}
       </Text>
@@ -116,18 +112,18 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
         </View>
       )}
       <View style={styles.row}>
-        <Button label="Navegar" variant="secondary" style={styles.flex} onPress={() => openNavigation(pickup.lat, pickup.lng)} />
+        {at && <Button label="Navegar" variant="secondary" style={styles.flex} onPress={() => openNavigation(at.lat, at.lng)} />}
         <Button label="Llamar" variant="secondary" style={styles.flex} onPress={call} disabled={busy} />
         <Button label="SOS" variant="danger" style={styles.flex} accessibilityLabel="SOS, enviar alerta de emergencia" onPress={askSos} />
       </View>
       {here ? <Button label="Iniciar viaje" onPress={() => setSheet(true)} /> : <Button label="Llegué" loading={busy} onPress={() => run(() => driverArrived(ride.id))} />}
-      <Pressable accessibilityRole="button" disabled={busy} onPress={ask} style={styles.cancel}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Cancelar viaje" disabled={busy} onPress={ask} style={styles.cancel}>
         <Text variant="body16Medium" color={theme.colors.danger}>
           Cancelar viaje
         </Text>
       </Pressable>
       <BottomSheet visible={sheet} onClose={() => setSheet(false)} title="PIN del pasajero">
-        <Text muted>Pídele al pasajero los 4 dígitos de su PIN para comenzar el viaje.</Text>
+        <Text muted>Pídele al pasajero el PIN de 4 dígitos que ve en su pantalla.</Text>
         <TextField
           label="PIN de 4 dígitos"
           value={pin}
@@ -142,8 +138,15 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
           inputStyle={styles.pin}
         />
         <Button label="Confirmar PIN" loading={pinBusy} disabled={locked || pin.length !== 4} onPress={confirmPin} />
+        {locked && <Button label="Llamar al pasajero" variant="secondary" loading={busy} onPress={call} />}
         {locked && <Button label="Cancelar viaje" variant="secondary" onPress={() => { setSheet(false); ask(); }} />}
       </BottomSheet>
+    </>
+  );
+  if (!at) return <NoMapPanel origin={pickup.name}>{panel}</NoMapPanel>;
+  return (
+    <MapScreen center={[at.lng, at.lat]} zoom={15} route={road ?? undefined} pins={[{ lngLat: [at.lng, at.lat], kind: 'pickup', label: `Recogida: ${pickup.name}` }]}>
+      {panel}
     </MapScreen>
   );
 }
@@ -154,5 +157,5 @@ const styles = StyleSheet.create({
   pin: { ...theme.typography.amount32, letterSpacing: theme.spacing.md },
   rating: { alignItems: 'flex-end' },
   sos: { padding: theme.spacing.sm, borderRadius: theme.radii.input, backgroundColor: theme.colors.surface2, borderWidth: 1, borderColor: theme.colors.danger },
-  cancel: { minHeight: theme.size.touchMin, alignItems: 'center', justifyContent: 'center' },
+  cancel: { minHeight: theme.size.touchMin, alignItems: 'center', justifyContent: 'center', marginTop: theme.spacing.xl }, // lejos del boton principal: evita cancelar sin querer
 });

@@ -20,7 +20,7 @@ type Props = {
   kind?: 'taxi' | 'moto';
   zoneLabel?: string; // p. ej. "Urbano"
   pickupDistanceM?: number; // distancia del conductor al pasajero
-  pickupSurchargeCents?: number; // recargo por recoger lejos; > 0 habilita el chip "Con recogida"
+  pickupSurchargeCents?: number; // recargo por recoger lejos; > 0 habilita el chip de recargo por recoger lejos
   expiresAt: number; // ms epoch; el card cuenta hacia atras y llama onExpire una sola vez
   onAccept: () => void;
   onCounter: (totalCents: number) => void; // monto total ofertado (oferta + chip elegido)
@@ -119,7 +119,7 @@ export function RequestCard(p: Props) {
         {surcharge > 0 && (
           <Chip
             neutral
-            label={`Con recogida +${formatMoney(surcharge)}`}
+            label={`Recargo por recoger lejos +${formatMoney(surcharge)}`}
             accessibilityLabel={`Contraofertar ${formatMoney(p.offeredCents + surcharge)} con recargo de recogida`}
             selected={pick === 'pickup'}
             disabled={expired}
