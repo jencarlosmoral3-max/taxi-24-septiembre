@@ -325,7 +325,7 @@ begin
     and token not in (select t.token from private.push_tokens t where t.user_id = v_uid order by t.updated_at desc limit 5);
 end $$;
 
--- submit_driver_application: igual que la vigente salvo el rechazo de cuentas eliminadas.
+-- submit_driver_application: igual que la de 20261203000100 (fechas propuestas) salvo el rechazo de cuentas eliminadas.
 create or replace function public.submit_driver_application(p jsonb) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -346,6 +346,8 @@ declare
   v_type public.document_type;
   v_path text;
   v_vid uuid;
+  v_soat date;
+  v_insp date;
 begin
   if v_uid is null or private.is_anon() then raise exception 'not_allowed' using errcode = '42501'; end if;
   if exists (select 1 from public.profiles pd where pd.id = v_uid and pd.deleted_at is not null) then raise exception 'not_allowed' using errcode = '42501'; end if; -- cuenta eliminada
@@ -382,6 +384,23 @@ begin
     raise exception 'owner_name_required' using errcode = 'P0001';
   end if;
   if v_own = 'owner' and v_owner is not null then raise exception 'owner_name_not_allowed' using errcode = 'P0001'; end if;
+
+  -- Fechas propuestas (opcionales, 'AAAA-MM-DD'): el sindicato las confirma o corrige al revisar (admin_set_vehicle_docs).
+  begin
+    if nullif(p ->> 'soat_expires_at', '') is not null then
+      if p ->> 'soat_expires_at' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then raise exception 'invalid_vehicle_dates' using errcode = 'P0001'; end if;
+      v_soat := (p ->> 'soat_expires_at')::date;
+    end if;
+    if nullif(p ->> 'inspection_expires_at', '') is not null then
+      if p ->> 'inspection_expires_at' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then raise exception 'invalid_vehicle_dates' using errcode = 'P0001'; end if;
+      v_insp := (p ->> 'inspection_expires_at')::date;
+    end if;
+  exception when invalid_datetime_format or datetime_field_overflow then
+    raise exception 'invalid_vehicle_dates' using errcode = 'P0001';
+  end;
+  if v_soat < private.today_bo() or v_soat > private.today_bo() + 3650 or v_insp < private.today_bo() or v_insp > private.today_bo() + 3650 then
+    raise exception 'invalid_vehicle_dates' using errcode = 'P0001';
+  end if;
 
   -- Documentos: todos los tipos, ruta propia y objeto realmente subido.
   if exists (select 1 from jsonb_object_keys(v_docs) k where k not in (select t::text from unnest(enum_range(null::public.document_type)) t)) then
@@ -425,6 +444,14 @@ begin
   exception when unique_violation then
     raise exception 'plate_taken' using errcode = 'P0001';
   end;
+  -- Propuestas (las fechas reales las fija el admin). Si el documento de SOAT o de inspección cambia de ruta (o el anterior fue
+  -- rechazado), la fecha real confirmada ya no corresponde a lo que se sube: se anula y el sindicato la confirma de nuevo.
+  update public.vehicles set proposed_soat_expires_at = v_soat, proposed_inspection_expires_at = v_insp,
+    soat_expires_at = case when exists (select 1 from public.driver_documents dd where dd.driver_id = v_uid and dd.type = 'soat'
+      and dd.status in ('pending', 'approved') and dd.storage_path = v_docs ->> 'soat') then soat_expires_at end,
+    inspection_expires_at = case when exists (select 1 from public.driver_documents dd where dd.driver_id = v_uid and dd.type = 'inspection'
+      and dd.status in ('pending', 'approved') and dd.storage_path = v_docs ->> 'inspection') then inspection_expires_at end
+    where id = (select av.id from private.active_vehicle(v_uid) av);
 
   -- Documentos: el pendiente con otra ruta se borra; el de la misma ruta se conserva.
   foreach v_type in array enum_range(null::public.document_type) loop
