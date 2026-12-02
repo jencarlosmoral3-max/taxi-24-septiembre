@@ -32,10 +32,43 @@ const MESSAGES: Record<string, string> = {
   driver_busy: 'El conductor ya tomó otro viaje. Elige otra oferta.',
   rating_window_closed: 'Ya pasó el plazo para calificar este viaje.',
   already_rated: 'Ya calificaste este viaje.',
+  driver_offline: 'Estás fuera de línea. Ponte en línea para ofertar.',
+  too_many_offers: 'Llegaste al máximo de ofertas para este pedido.',
+  implausible_location: 'Tu ubicación cambió demasiado rápido. Se actualizará en un momento.',
+  invalid_name: 'Escribe tu nombre completo (3 a 120 letras).',
+  invalid_ci: 'El carnet no es válido. Usa solo números, con complemento opcional, p. ej. 1234567 o 1234567-1B.',
+  invalid_union_number: 'El número de socio no es válido: solo letras, números y guion, hasta 20 caracteres.',
+  invalid_license: 'El número de licencia no es válido.',
+  invalid_kind: 'Elige si tu vehículo es taxi o moto.',
+  invalid_plate: 'La placa no es válida: de 5 a 8 letras o números.',
+  invalid_vehicle: 'Revisa marca, modelo, color y RUAT del vehículo: ninguno puede ir vacío ni pasar de 40 caracteres.',
+  invalid_year: 'El año del vehículo no es válido.',
+  invalid_ownership: 'Indica si eres propietario o chofer.',
+  owner_name_required: 'Escribe el nombre del propietario del vehículo.',
+  owner_name_not_allowed: 'Si eres el propietario no hace falta el nombre del propietario.',
+  invalid_document_type: 'Hay un documento que no corresponde. Vuelve a elegir las fotos.',
+  missing_documents: 'Faltan fotos. Agrega todas para enviar la solicitud.',
+  invalid_document_path: 'Una foto no se guardó bien. Vuelve a elegirla e inténtalo de nuevo.',
+  document_not_found: 'Una foto no llegó al servidor. Inténtalo de nuevo.',
+  invalid_state: 'Tu solicitud ya no se puede modificar en este estado.',
+  union_number_taken: 'Ese número de socio ya lo usa otro conductor.',
+  plate_taken: 'Esa placa ya está registrada por otro conductor. Revísala o escribe al sindicato.',
+  location_denied: 'Necesitamos tu ubicación para recibir pedidos. Actívala en los ajustes del teléfono.',
+  location_unavailable: 'No pudimos obtener tu ubicación. Revisa que el GPS esté activo e inténtalo de nuevo.',
+  duplicate_document: 'Esa foto ya se usó en otro documento. Elige una foto distinta para cada uno.',
+  contact_phone_missing: 'No hay un teléfono disponible para llamar.',
+  photo_too_large: 'La foto pesa demasiado (máx. 5 MB).',
+  photo_forbidden: 'No tienes permiso para subir esta foto.',
+  photo_quota: 'Llegaste al máximo de fotos guardadas. Toca Reintentar para limpiar las anteriores.',
+  photo_format: 'Usa una foto JPG o PNG.',
+  upload_failed: 'No pudimos subir las fotos. Revisa tu conexión e inténtalo de nuevo.',
   account_deleted: 'Esta cuenta fue eliminada.',
 };
 
 const NETWORK = /network request failed|failed to fetch|fetch failed|timeout|timed out/i;
+// "Ubicación de hace N min" cuando el ultimo punto del conductor tiene mas de 60 s (sin ubicacion en segundo plano); null = reciente.
+export const staleMinutes = (atMs: number, now: number): number | null => (now - atMs > 60_000 ? Math.max(1, Math.floor((now - atMs) / 60_000)) : null);
+
 export const GENERIC_ERROR = 'Algo salió mal. Inténtalo de nuevo.';
 export const NETWORK_ERROR = 'Sin conexión. Revisa tu internet e inténtalo de nuevo.';
 
@@ -45,7 +78,8 @@ const messageOf = (e: unknown) => (typeof e === 'object' && e !== null && 'messa
 export function rideErrorCode(e: unknown): string | null {
   if (e instanceof RideError) return e.code;
   const msg = messageOf(e);
-  return Object.keys(MESSAGES).find((k) => msg.includes(k)) ?? null;
+  // El match mas largo gana: 'owner_name_not_allowed' contiene 'not_allowed'.
+  return Object.keys(MESSAGES).filter((k) => msg.includes(k)).sort((a, b) => b.length - a.length)[0] ?? null;
 }
 
 export function rideErrorMessage(e: unknown): string {

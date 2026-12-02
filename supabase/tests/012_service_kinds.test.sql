@@ -1,5 +1,5 @@
 begin;
-select plan(138);
+select plan(139);
 
 -- Usuarios (ids de 2 hex): pasajeros a1..d1; conductores e1 (taxi válido), e2 (moto válido), e3 (taxi SOAT vencido),
 -- e4 (taxi sin inspección), e5 (pendiente, para vehículos); ad (admin); f1 (anónimo).
@@ -99,6 +99,7 @@ select is((select array_agg(driver_id) from private.nearby_driver_ids(pg_temp.g(
 select pg_temp.login(pg_temp.id('e1'));
 select is((select array_agg(j->>'service_kind') from public.get_nearby_requests() j), array['taxi'], 'el taxi solo ve pedidos de taxi dentro de su radio');
 select results_eq($$select j->>'fare_zone', (j->>'pickup_surcharge_cents')::int from public.get_nearby_requests() j$$, $$values ('urban', 500)$$, 'recargo de recogida taxi: ~1,5 km sobre el km libre x Bs 3 = Bs 5');
+select ok((select (j->>'expires_in_s')::int from public.get_nearby_requests() j) between 1 and 3600, 'get_nearby_requests informa expires_in_s con el reloj del servidor');
 select pg_temp.login(pg_temp.id('e2'));
 select is((select array_agg(j->>'service_kind') from public.get_nearby_requests() j), array['moto'], 'la moto solo ve pedidos de moto');
 select is((select (j->>'pickup_surcharge_cents')::int from public.get_nearby_requests() j), 200, 'recargo de recogida moto: ~1,5 km x Bs 1 = Bs 2');

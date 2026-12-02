@@ -4,14 +4,15 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { theme } from '@/theme/theme';
 
-// Demo: tocar alterna "Foto lista". En fase 2 abre la camara / galeria.
-export function PhotoSlot({ label, ready, onToggle }: { label: string; ready: boolean; onToggle: () => void }) {
+// Tocar abre camara / galeria (lo decide el padre en onPress). `note` reemplaza el texto de estado (p. ej. motivo de rechazo).
+export function PhotoSlot({ label, ready, onPress, note, disabled }: { label: string; ready: boolean; onPress: () => void; note?: string; disabled?: boolean }) {
   return (
     <Pressable
       accessibilityRole="checkbox"
       accessibilityLabel={label}
-      accessibilityState={{ checked: ready }}
-      onPress={onToggle}
+      accessibilityState={{ checked: ready, disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
       style={({ pressed }) => [styles.slot, ready && styles.ready, pressed && styles.pressed]}
     >
       <MaterialCommunityIcons
@@ -21,8 +22,8 @@ export function PhotoSlot({ label, ready, onToggle }: { label: string; ready: bo
       />
       <View style={styles.flex}>
         <Text variant="body16Medium">{label}</Text>
-        <Text variant="body14" color={ready ? theme.colors.success : theme.colors.textMuted}>
-          {ready ? 'Foto lista' : 'Toca para agregar'}
+        <Text variant="body14" color={note ? theme.colors.danger : ready ? theme.colors.success : theme.colors.textMuted}>
+          {note ?? (ready ? 'Foto lista · toca para cambiarla' : 'Toca para tomar o elegir una foto')}
         </Text>
       </View>
     </Pressable>

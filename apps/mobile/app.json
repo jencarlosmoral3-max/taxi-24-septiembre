@@ -43,6 +43,13 @@
           }
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Vyro necesita tus fotos para que elijas los documentos de tu solicitud de conductor.",
+          "cameraPermission": "Vyro necesita la cámara para fotografiar tus documentos y tu vehículo."
+        }
+      ],
       "expo-web-browser",
       "@maplibre/maplibre-react-native"
     ],

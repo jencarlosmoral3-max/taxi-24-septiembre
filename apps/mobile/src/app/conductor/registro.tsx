@@ -1,19 +1,26 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, BackHandler, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text, TextField } from '@/components';
 import { PhotoSlot } from '@/components/driver/PhotoSlot';
-import type { Ownership, VehicleKind } from '@/demo/data';
-import { useDemoDriver } from '@/demo/useDemoDriver';
+import { useSession } from '@/lib/auth';
+import { getMyName, pruneDriverDocs, submitDriverApplication, uploadDriverDoc } from '@/lib/driver';
+import { buildApplication, docPath, MAX_PHOTO_BYTES, photoMeta, type DriverApplication, type Ownership, type PhotoKey } from '@/lib/driverCore';
+import type { VehicleKind } from '@/lib/labels';
+import { rideErrorCode, rideErrorMessage, uuidv4 } from '@/lib/rideCore';
+import { driverAppKey, useDriverApplication } from '@/lib/useDriver';
 import { theme } from '@/theme/theme';
 
 const TITLES = ['Tus datos', 'Documentos', 'Tu vehículo', 'Fotos finales'];
 const REQUIRED = 'Obligatorio';
 const MAX_YEAR = new Date().getFullYear() + 1;
 
+// soat / inspection son informativos: no se envian, la fecha la fija el sindicato al revisar.
 type Form = {
   name: string; ci: string; member: string; ownership: Ownership | ''; ownerName: string;
   kind: VehicleKind; plate: string; brand: string; model: string; color: string; year: string; ruat: string; soat: string; inspection: string;
@@ -31,71 +38,184 @@ function monthError(v: string, subject: string): string | undefined {
   if (+v.slice(3) > now.getFullYear() + 10) return 'Revisa el año: no puede pasar de 10 años desde hoy';
   if (+v.slice(3) * 12 + +v.slice(0, 2) < now.getFullYear() * 12 + now.getMonth() + 1) return `${subject} vencido`;
 }
-const PHOTOS = {
+const PHOTOS: Record<PhotoKey, string> = {
   license: 'Licencia de conducir',
   ciFront: 'Carnet de identidad (anverso)',
   ciBack: 'Carnet de identidad (reverso)',
   car: 'Foto del vehículo',
-  plate: 'Foto de la placa',
   selfie: 'Selfie',
   ruat: 'RUAT',
   soat: 'SOAT',
   roseta: 'Roseta de inspección',
-} as const;
-type PhotoKey = keyof typeof PHOTOS;
+};
+// uri = foto recien elegida; path = ya esta en el servidor (subida en un intento anterior o de una solicitud previa).
+// Una foto subida en esta sesion conserva su uri: si el servidor no la ve (document_not_found) se vuelve a subir.
+type Photo = { uri?: string; mime?: string; path?: string; note?: string };
+type Photos = Partial<Record<PhotoKey, Photo>>;
 
 // Devuelve los errores de un paso (vacio = valido).
 type Errors = Partial<Record<keyof Form | 'photos', string>>;
-const STEP_PHOTOS: Partial<Record<number, PhotoKey[]>> = { 1: ['license', 'ciFront', 'ciBack', 'ruat', 'soat', 'roseta'], 3: ['car', 'plate', 'selfie'] };
-function validate(step: number, f: Form, photos: Partial<Record<PhotoKey, boolean>>): Errors {
+const STEP_PHOTOS: Partial<Record<number, PhotoKey[]>> = { 1: ['license', 'ciFront', 'ciBack', 'ruat', 'soat', 'roseta'], 3: ['car', 'selfie'] };
+function validate(step: number, f: Form, photos: Photos): Errors {
   const e: Errors = {};
-  if (STEP_PHOTOS[step]?.some((k) => !photos[k])) e.photos = 'Marca todas las fotos como listas para continuar';
-  const required: (keyof Form)[] = step === 0 ? ['name', 'ci', 'member', 'ownership', ...(f.ownership === 'hired' ? ['ownerName' as const] : [])] : step === 2 ? ['plate', 'brand', 'model', 'color', 'year', 'ruat', 'soat', 'inspection'] : [];
+  if (STEP_PHOTOS[step]?.some((k) => !photos[k]?.uri && !photos[k]?.path)) e.photos = 'Agrega todas las fotos para continuar';
+  const required: (keyof Form)[] = step === 0 ? ['name', 'ci', 'member', 'ownership', ...(f.ownership === 'hired' ? ['ownerName' as const] : [])] : step === 2 ? ['plate', 'brand', 'model', 'color', 'year', 'ruat'] : [];
   for (const k of required) if (!f[k].trim()) e[k] = REQUIRED;
   if (step === 0 && !e.name && f.name.trim().length < 3) e.name = 'Escribe tu nombre completo';
   if (step === 0 && !e.ci && !/^\d{5,10}(-[0-9][A-Za-z])?$/.test(f.ci.trim())) e.ci = 'Solo números, con complemento opcional, p. ej. 1234567 o 1234567-1B';
-  if (step === 0 && !e.member && !/^\d+$/.test(f.member.trim())) e.member = 'Solo números';
+  if (step === 0 && !e.member && !/^[A-Za-z0-9-]{1,20}$/.test(f.member.trim())) e.member = 'Solo letras, números y guion, hasta 20 caracteres';
+  if (step === 0 && !e.name && f.name.trim().length > 120) e.name = 'El nombre es demasiado largo';
+  if (step === 0 && f.ownership === 'hired' && !e.ownerName && f.ownerName.trim().length < 2) e.ownerName = 'Escribe el nombre del propietario';
   if (step === 2) {
+    if (!e.plate && !/^[A-Z0-9]{5,8}$/.test(f.plate.replace(/[\s-]/g, '').toUpperCase())) e.plate = 'La placa debe tener de 5 a 8 letras o números';
+    for (const k of ['brand', 'model', 'color'] as const) if (!e[k] && f[k].trim().length > 40) e[k] = 'Máximo 40 caracteres';
+    if (!e.ruat && f.ruat.trim().length > 30) e.ruat = 'Máximo 30 caracteres';
     if (!e.year && (!/^\d{4}$/.test(f.year) || +f.year < 1980 || +f.year > MAX_YEAR)) e.year = 'Año de 4 dígitos, p. ej. 2016';
-    const soat = !e.soat && monthError(f.soat, 'Tu SOAT está');
+    const soat = f.soat.trim() && monthError(f.soat, 'Tu SOAT está');
     if (soat) e.soat = soat;
-    const inspection = !e.inspection && monthError(f.inspection, 'Tu inspección vehicular está');
+    const inspection = f.inspection.trim() && monthError(f.inspection, 'Tu inspección vehicular está');
     if (inspection) e.inspection = inspection;
   }
   return e;
 }
 
+// Datos previos para "Corregir y reenviar": lo que el conductor ya envio. Las fotos rechazadas no se reutilizan.
+function prefill(a: DriverApplication | null | undefined, name: string): { form: Form; photos: Photos } {
+  const photos: Photos = {};
+  for (const [k, d] of Object.entries(a?.documents ?? {}) as [PhotoKey, NonNullable<DriverApplication['documents'][PhotoKey]>][]) {
+    photos[k] = d.status === 'rejected' ? { note: `Rechazada${d.reason ? `: ${d.reason}` : ''}. Sube otra.` } : { path: d.path };
+  }
+  const v = a?.vehicle;
+  if (!a || !v) return { form: { ...EMPTY, name }, photos };
+  return {
+    photos,
+    form: { ...EMPTY, name, ci: a.ci, member: a.unionNumber, ownership: v.ownership, ownerName: v.ownerName ?? '', kind: v.kind, plate: v.plate, brand: v.brand, model: v.model, color: v.color, year: String(v.year), ruat: v.ruat },
+  };
+}
+
 export default function Registro() {
+  const uid = useSession()?.user.id;
+  const app = useDriverApplication();
+  const name = useQuery({ queryKey: ['my-name', uid], enabled: !!uid, staleTime: Infinity, queryFn: () => getMyName(uid!) });
   const insets = useSafeAreaInsets();
-  const submit = useDemoDriver((s) => s.submitApplication);
+  if (app.isPending || name.isPending) {
+    return (
+      <View style={[styles.root, styles.loading, { paddingTop: insets.top }]}>
+        <ActivityIndicator color={theme.colors.primary} />
+      </View>
+    );
+  }
+  if (app.isError || name.isError) {
+    return (
+      <View style={[styles.root, styles.loading, { paddingTop: insets.top }]}>
+        <Text variant="title20">No pudimos cargar tu solicitud</Text>
+        <Text muted>Revisa tu conexión e inténtalo de nuevo.</Text>
+        <Button label="Reintentar" onPress={() => { app.refetch(); name.refetch(); }} />
+        <Button label="Cerrar" variant="secondary" onPress={() => router.back()} />
+      </View>
+    );
+  }
+  return <RegistroForm initial={prefill(app.data, name.data ?? '')} />;
+}
+
+function RegistroForm({ initial }: { initial: { form: Form; photos: Photos } }) {
+  const insets = useSafeAreaInsets();
+  const uid = useSession()?.user.id;
+  const qc = useQueryClient();
   const [step, setStep] = useState(0);
-  const [f, setF] = useState<Form>(EMPTY);
+  const [f, setF] = useState<Form>(initial.form);
   const [tried, setTried] = useState(false);
-  const [photos, setPhotos] = useState<Partial<Record<PhotoKey, boolean>>>({});
+  const [photos, setPhotos] = useState<Photos>(initial.photos);
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string>();
   const set = (k: keyof Form) => (v: string) => setF((p) => ({ ...p, [k]: v }));
   const errors = tried ? validate(step, f, photos) : {};
   const last = step === TITLES.length - 1;
 
   const back = useCallback(() => {
+    if (sending) return true;
     if (step === 0) return false;
     setStep((s) => s - 1);
     setTried(false);
     return true;
-  }, [step]);
+  }, [step, sending]);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', back);
     return () => sub.remove();
   }, [back]);
 
+  // Sube las fotos que faltan (la ruta queda guardada: un reintento no vuelve a subirlas) y luego envia la solicitud.
+  const busy = useRef(false); // ref: dos toques seguidos no abren dos envios antes de que React pinte `sending`
+  const send = async () => {
+    if (!uid || busy.current) return;
+    busy.current = true;
+    setSending(true);
+    setSendError(undefined);
+    let uploaded: PhotoKey[] = [];
+    let pruned = true;
+    try {
+      const paths: Partial<Record<PhotoKey, string>> = {};
+      uploaded = [];
+      // Los objetos de documentos rechazados o de intentos viejos cuentan para el tope de 20: se borran antes de subir.
+      pruned = await pruneDriverDocs(uid, Object.values(photos).flatMap((ph) => (ph?.path ? [ph.path] : [])));
+      await Promise.all(
+        (Object.keys(PHOTOS) as PhotoKey[]).map(async (k) => {
+          const ph = photos[k];
+          if (ph?.path) paths[k] = ph.path;
+          else if (ph?.uri) {
+            const meta = photoMeta(ph.mime)!; // validada al elegir
+            const path = docPath(uid, k, uuidv4(), meta.ext);
+            await uploadDriverDoc(path, ph.uri, meta.contentType);
+            uploaded.push(k);
+            setPhotos((p) => ({ ...p, [k]: { ...p[k], path } }));
+            paths[k] = path;
+          }
+        }),
+      );
+      await submitDriverApplication(buildApplication(f, paths));
+      await qc.invalidateQueries({ queryKey: driverAppKey(uid) });
+      router.replace('/conductor/pendiente');
+    } catch (e) {
+      // El servidor no ve alguna foto: se descartan las rutas de esta sesion para que el reintento las suba de nuevo.
+      if (rideErrorCode(e) === 'document_not_found') setPhotos((p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, uploaded.includes(k as PhotoKey) ? { uri: v?.uri, mime: v?.mime } : v])) as Photos);
+      setSendError(rideErrorCode(e) === 'photo_quota' && !pruned ? 'No pudimos limpiar tus fotos anteriores y llegaste al máximo. Revisa tu conexión y toca Reintentar.' : rideErrorMessage(e));
+    } finally {
+      busy.current = false;
+      setSending(false);
+    }
+  };
   const next = () => {
     if (Object.keys(validate(step, f, photos)).length) return setTried(true);
     setTried(false);
-    if (last) {
-      submit({ kind: f.kind, ownership: f.ownership as Ownership, ownerName: f.ownership === 'hired' ? f.ownerName.trim() : null, inspection: f.inspection, member: f.member.trim() });
-      router.replace('/conductor/pendiente');
-    } else setStep(step + 1);
+    if (last) send();
+    else setStep(step + 1);
   };
-  const slot = (k: PhotoKey) => <PhotoSlot key={k} label={PHOTOS[k]} ready={!!photos[k]} onToggle={() => setPhotos((p) => ({ ...p, [k]: !p[k] }))} />;
+  const choose = async (k: PhotoKey, source: 'camera' | 'library') => {
+    try {
+      const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6 };
+      if (source === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
+        return Alert.alert('Sin permiso de cámara', 'Actívalo en los ajustes del teléfono o elige la foto de tu galería.');
+      }
+      const res = await (source === 'camera' ? ImagePicker.launchCameraAsync(opts) : ImagePicker.launchImageLibraryAsync(opts));
+      const a = res.canceled ? undefined : res.assets[0];
+      if (!a?.uri) return;
+      if (a.fileSize != null && a.fileSize > MAX_PHOTO_BYTES) return Alert.alert('Foto muy pesada', rideErrorMessage({ message: 'photo_too_large' }));
+      if (!photoMeta(a.mimeType)) return Alert.alert('Formato no válido', rideErrorMessage({ message: 'photo_format' }));
+      setPhotos((p) => ({ ...p, [k]: { uri: a.uri, mime: a.mimeType ?? undefined } }));
+    } catch {
+      Alert.alert('No pudimos abrir la foto', 'Inténtalo de nuevo.');
+    }
+  };
+  const pick = (k: PhotoKey) =>
+    Alert.alert(PHOTOS[k], 'Que se vea clara y completa.', [
+      { text: 'Cámara', onPress: () => choose(k, 'camera') },
+      { text: 'Galería', onPress: () => choose(k, 'library') },
+      { text: 'Cancelar', style: 'cancel' },
+    ]);
+  const slot = (k: PhotoKey) => {
+    const ph = photos[k];
+    return <PhotoSlot key={k} label={PHOTOS[k]} ready={!!ph?.uri || !!ph?.path} note={ph?.uri || ph?.path ? undefined : ph?.note} disabled={sending} onPress={() => pick(k)} />;
+  };
   const choice = <T extends string>(label: string, value: T, current: string, onPick: (v: T) => void, icon?: 'car' | 'motorbike') => (
     <Pressable
       key={value}
@@ -146,7 +266,7 @@ export default function Registro() {
           <>
             {field('name', 'Nombre completo', { autoCapitalize: 'words', textContentType: 'name' })}
             {field('ci', 'Carnet de identidad (CI)', { autoCapitalize: 'characters', autoCorrect: false, placeholder: '1234567 o 1234567-1B' })}
-            {field('member', 'Nº interno / de socio del sindicato', { inputMode: 'numeric' })}
+            {field('member', 'Nº interno / de socio del sindicato', { maxLength: 20, autoCapitalize: 'characters' })}
             <View accessibilityRole="radiogroup" accessibilityLabel="¿Eres propietario del vehículo o chofer?" style={styles.group}>
               <Text variant="body14Medium" muted>¿Eres propietario del vehículo o chofer?</Text>
               {choice('Propietario', 'owner', f.ownership, set('ownership'))}
@@ -158,7 +278,7 @@ export default function Registro() {
         )}
         {step === 1 && (
           <>
-            <Text muted>En la próxima versión podrás subir las fotos reales. Por ahora toca cada recuadro para marcarla como lista.</Text>
+            <Text muted>Toma cada foto con buena luz y que se lea todo. Puedes usar la cámara o tu galería.</Text>
             {slot('license')}
             {slot('ciFront')}
             {slot('ciBack')}
@@ -183,13 +303,13 @@ export default function Registro() {
             {field('ruat', 'Nº de RUAT', { autoCapitalize: 'characters' })}
             {field('soat', 'Vencimiento del SOAT (MM/AAAA)', { inputMode: 'numeric', placeholder: '08/2027', maxLength: 7 })}
             {field('inspection', 'Inspección vehicular vence (MM/AAAA)', { inputMode: 'numeric', placeholder: '08/2027', maxLength: 7 })}
+            <Text variant="body14" muted>La fecha la confirma el sindicato al revisar.</Text>
           </>
         )}
         {step === 3 && (
           <>
-            <Text muted>En la próxima versión podrás subir las fotos reales. Por ahora toca cada recuadro para marcarla como lista.</Text>
+            <Text muted>Toma cada foto con buena luz. Puedes usar la cámara o tu galería.</Text>
             {slot('car')}
-            {slot('plate')}
             {slot('selfie')}
             {!!errors.photos && <Text color={theme.colors.danger}>{errors.photos}</Text>}
           </>
@@ -197,7 +317,8 @@ export default function Registro() {
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + theme.spacing.md }]}>
-        <Button label={last ? 'Enviar solicitud' : 'Continuar'} onPress={next} />
+        {!!sendError && <Text color={theme.colors.danger} accessibilityLiveRegion="polite">{sendError}</Text>}
+        <Button label={last ? (sendError ? 'Reintentar envío' : 'Enviar solicitud') : 'Continuar'} onPress={next} loading={sending} />
       </View>
     </KeyboardAvoidingView>
   );
@@ -218,5 +339,6 @@ const styles = StyleSheet.create({
     borderRadius: theme.radii.input, backgroundColor: theme.colors.surface2, borderWidth: 1, borderColor: theme.colors.border,
   },
   choiceOn: { borderColor: theme.colors.primary },
-  footer: { paddingHorizontal: theme.size.screenPadding, paddingTop: theme.spacing.sm },
+  footer: { paddingHorizontal: theme.size.screenPadding, paddingTop: theme.spacing.sm, gap: theme.spacing.xs },
+  loading: { justifyContent: 'center', gap: theme.spacing.md, padding: theme.size.screenPadding },
 });

@@ -1,25 +1,41 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import { Button, OnlineToggle, Text } from '@/components';
 import { MapScreen } from '@/components/driver/MapScreen';
-import { driverTag } from '@/demo/driverExtras';
-import { useDemoDriver } from '@/demo/useDemoDriver';
+import { driverTag } from '@/lib/driverCore';
 import { useDriverPhaseGuard } from '@/lib/driverFlow';
 import { formatMoney } from '@/lib/money';
+import { rideErrorMessage } from '@/lib/rideCore';
+import { goOnline, useApplicationState, useDriverLocal, useEarnings } from '@/lib/useDriver';
 import { theme } from '@/theme/theme';
 
 const SANTA_CRUZ: [number, number] = [-63.1821, -17.7833];
 
 export default function ConductorHome() {
   const idle = useDriverPhaseGuard(['idle']);
-  const application = useDemoDriver((s) => s.application);
-  const online = useDemoDriver((s) => s.online);
-  const setOnline = useDemoDriver((s) => s.setOnline);
-  const profile = useDemoDriver((s) => s.profile);
-  const today = useDemoDriver((s) => s.earnings.today);
+  const q = useApplicationState();
+  const application = q.state;
+  const profile = q.data ?? null;
+  const online = useDriverLocal((s) => s.online);
+  const earnings = useEarnings();
+  const today = earnings.summary?.today ?? { cents: 0, trips: 0 };
+  const [going, setGoing] = useState(false);
   if (!idle) return null;
+
+  const toggle = async (on: boolean) => {
+    if (!on) return useDriverLocal.getState().setOnline(false);
+    setGoing(true);
+    try {
+      await goOnline();
+    } catch (e) {
+      Alert.alert('No pudimos ponerte en línea', rideErrorMessage(e));
+    } finally {
+      setGoing(false);
+    }
+  };
 
   return (
     <MapScreen
@@ -27,6 +43,14 @@ export default function ConductorHome() {
       zoom={14}
       top={<Button label="Perfil" variant="secondary" onPress={() => router.push('/perfil')} />}
     >
+      {q.isPending && <ActivityIndicator color={theme.colors.primary} />}
+      {q.isError && (
+        <>
+          <Text variant="title18">No pudimos cargar tu cuenta de conductor</Text>
+          <Text muted>{rideErrorMessage(q.error)}</Text>
+          <Button label="Reintentar" onPress={() => q.refetch()} loading={q.isFetching} />
+        </>
+      )}
       {application === 'none' && (
         <>
           <Text variant="title18">Regístrate como conductor del sindicato</Text>
@@ -39,6 +63,20 @@ export default function ConductorHome() {
           <Text variant="title18">Tu solicitud está en revisión</Text>
           {!!profile && <Text variant="body16Medium">{driverTag(profile)}</Text>}
           <Text muted>Cuando el sindicato la apruebe podrás ponerte en línea.</Text>
+          <Button label="Ver estado" onPress={() => router.push('/conductor/pendiente')} />
+        </>
+      )}
+      {application === 'rejected' && (
+        <>
+          <Text variant="title18">Tu solicitud fue rechazada</Text>
+          <Text muted>Revisa el motivo, corrige tus datos y vuelve a enviarla.</Text>
+          <Button label="Ver motivo y corregir" onPress={() => router.push('/conductor/pendiente')} />
+        </>
+      )}
+      {application === 'suspended' && (
+        <>
+          <Text variant="title18">Tu cuenta está suspendida</Text>
+          <Text muted>No puedes recibir pedidos por ahora. Escribe al sindicato para saber el motivo.</Text>
           <Button label="Ver estado" onPress={() => router.push('/conductor/pendiente')} />
         </>
       )}
@@ -62,7 +100,7 @@ export default function ConductorHome() {
             </Text>
             <MaterialCommunityIcons name="chevron-right" size={theme.size.icon} color={theme.colors.textMuted} />
           </Pressable>
-          <OnlineToggle online={online} onToggle={setOnline} />
+          <OnlineToggle online={online} onToggle={toggle} disabled={going} />
           <Text muted accessibilityLiveRegion="polite" style={styles.hint}>
             {online ? 'Buscando pedidos cerca de ti…' : 'Ponte en línea para recibir pedidos.'}
           </Text>

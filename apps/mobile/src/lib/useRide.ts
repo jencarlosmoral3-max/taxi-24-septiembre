@@ -44,8 +44,8 @@ const RATE_WINDOW_MS = 30 * 60_000; // un viaje terminado sigue en pantalla de "
 type Session = {
   dismissed: string[]; // viajes terminados ya calificados u omitidos
   dismiss: (id: string) => void;
-  driverPos: (LatLng & { rideId: string }) | null; // ultima posicion del conductor (evento `pos` de trip:{id})
-  setDriverPos: (p: LatLng & { rideId: string }) => void;
+  driverPos: (LatLng & { rideId: string; at: number }) | null; // ultima posicion del conductor (evento `pos` de trip:{id})
+  setDriverPos: (p: LatLng & { rideId: string; at: number }) => void;
 };
 // `dismissed` se persiste: al reabrir la app un viaje ya calificado u omitido no vuelve a la pantalla de "fin".
 export const useRideSession = create<Session>()(
@@ -69,7 +69,7 @@ const COLS = 'id,status,service_kind,offered_fare_cents,final_fare_cents,origin_
 export const rideKey = (uid: string | undefined) => ['ride', uid] as const;
 
 // `dismissed` viene de AsyncStorage: hasta hidratar no se decide si un viaje terminado sigue pendiente de calificar.
-function useRideSessionHydrated(): boolean {
+export function useRideSessionHydrated(): boolean {
   return useSyncExternalStore((cb) => useRideSession.persist.onFinishHydration(cb), () => useRideSession.persist.hasHydrated());
 }
 
@@ -198,7 +198,9 @@ export function RideSync(): null {
     tripId ? `trip:${tripId}` : null,
     (event, payload) => {
       if (event === 'pos' && typeof payload.lat === 'number' && typeof payload.lng === 'number') {
-        useRideSession.getState().setDriverPos({ rideId: tripId!, lat: payload.lat, lng: payload.lng });
+        // `at` = now() del servidor (upsert_driver_location): la edad real del punto, no la hora en que llego al telefono.
+        const at = typeof payload.at === 'string' ? Date.parse(payload.at) : NaN;
+        useRideSession.getState().setDriverPos({ rideId: tripId!, lat: payload.lat, lng: payload.lng, at: Number.isFinite(at) ? at : Date.now() });
       } else refresh();
     },
     refresh,

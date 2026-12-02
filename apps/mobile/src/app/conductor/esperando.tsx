@@ -1,24 +1,30 @@
+import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text } from '@/components';
 import { Countdown, useCountdown } from '@/components/driver/Countdown';
-import { OFFER_TTL_MS } from '@/demo/data';
-import { useDemoDriver } from '@/demo/useDemoDriver';
 import { confirmAction, useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
 import { formatMoney } from '@/lib/money';
+import { useDriverLocal, useDriverPhase } from '@/lib/useDriver';
 import { theme } from '@/theme/theme';
 
+const CANCEL_MSG = 'Dejarás de esperar. Si el pasajero acepta antes de que venza, el viaje te quedará asignado.';
+
 export default function Esperando() {
-  const insets = useSafeAreaInsets();
   const ok = useDriverPhaseGuard(['waiting']);
-  const offered = useDemoDriver((s) => s.offeredCents);
-  const request = useDemoDriver((s) => s.request);
-  const cancel = useDemoDriver((s) => s.cancel);
-  const left = useCountdown(OFFER_TTL_MS, () => useDemoDriver.getState().phase === 'waiting' && cancel()); // la oferta vence sola
-  const ask = () => confirmAction('¿Cancelar tu oferta?', 'El pasajero ya no la verá.', 'Cancelar oferta', cancel);
-  useBackConfirm('¿Cancelar tu oferta?', 'El pasajero ya no la verá.', 'Cancelar oferta', cancel);
-  if (!ok || offered === null) return null;
+  const { offer } = useDriverPhase();
+  if (!ok || !offer) return null;
+  return <EsperandoView key={offer.id} rideId={offer.rideId} offered={offer.priceCents} expiresAt={offer.expiresAt} />;
+}
+
+function EsperandoView({ rideId, offered, expiresAt }: { rideId: string; offered: number; expiresAt: number }) {
+  const insets = useSafeAreaInsets();
+  const ignore = useDriverLocal((s) => s.ignore);
+  const cancel = () => ignore(rideId);
+  const left = useCountdown(useState(() => Math.max(0, expiresAt - Date.now()))[0], () => {}); // al vencer, useMyOffer la oculta y la fase vuelve sola
+  const ask = () => confirmAction('¿Dejar de esperar?', CANCEL_MSG, 'Dejar de esperar', cancel);
+  useBackConfirm('¿Dejar de esperar?', CANCEL_MSG, 'Dejar de esperar', cancel);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + theme.spacing['3xl'], paddingBottom: insets.bottom + theme.spacing.md }]}>
@@ -28,7 +34,7 @@ export default function Esperando() {
           Esperando al pasajero
         </Text>
         <Text muted style={styles.text}>
-          {request ? `${request.passenger.full_name} está viendo tu oferta.` : 'El pasajero está viendo tu oferta.'}
+          El pasajero está viendo tu oferta.
         </Text>
         <View style={styles.card}>
           <Text variant="body14" muted>
@@ -41,7 +47,7 @@ export default function Esperando() {
           </View>
         </View>
       </View>
-      <Button label="Cancelar oferta" variant="secondary" onPress={ask} />
+      <Button label="Dejar de esperar" variant="secondary" onPress={ask} />
     </View>
   );
 }

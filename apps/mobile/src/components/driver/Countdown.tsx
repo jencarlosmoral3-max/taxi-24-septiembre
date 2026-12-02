@@ -4,8 +4,12 @@ import { AccessibilityInfo, Platform } from 'react-native';
 import { Text } from '@/components/Text';
 
 // Segundos restantes hasta ttlMs desde el montaje; onExpire se llama una sola vez.
-export function useCountdown(ttlMs: number, onExpire: () => void): number {
-  const [deadline] = useState(() => Date.now() + ttlMs);
+// syncKey: al cambiar, la cuenta se reajusta a ttlMs (p. ej. llegaron datos nuevos del servidor).
+export function useCountdown(ttlMs: number, onExpire: () => void, syncKey: unknown = null): number {
+  const [state, setState] = useState(() => ({ key: syncKey, deadline: Date.now() + ttlMs }));
+  // eslint-disable-next-line react-hooks/purity -- reajuste de estado durante el render, solo cuando cambia syncKey
+  if (state.key !== syncKey) setState({ key: syncKey, deadline: Date.now() + ttlMs });
+  const { deadline } = state;
   const [left, setLeft] = useState(Math.ceil(ttlMs / 1000));
   const expire = useRef(onExpire);
   const fired = useRef(false);

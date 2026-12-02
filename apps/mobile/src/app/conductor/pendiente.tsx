@@ -1,12 +1,14 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text } from '@/components';
-import { driverTag, UNION_WHATSAPP } from '@/demo/driverExtras';
-import { useDemoDriver } from '@/demo/useDemoDriver';
-import { openUrl } from '@/lib/driverFlow';
+import { driverTag } from '@/lib/driverCore';
+import { openUrl, UNION_WHATSAPP } from '@/lib/driverFlow';
+import { useApplicationState } from '@/lib/useDriver';
+import { rideErrorMessage } from '@/lib/rideCore';
 import { theme } from '@/theme/theme';
 
 const NEXT = [
@@ -17,48 +19,72 @@ const NEXT = [
 
 export default function Pendiente() {
   const insets = useSafeAreaInsets();
-  const profile = useDemoDriver((s) => s.profile);
-  const approve = useDemoDriver((s) => s.approveApplication);
-  const wa = `https://wa.me/${UNION_WHATSAPP}?text=${encodeURIComponent('Hola, consulto por mi solicitud de conductor en Vyro.')}`;
+  const q = useApplicationState();
+  const app = q.data ?? null;
+  const leave = q.state === 'approved' || q.state === 'none';
+  // dismissTo vuelve al inicio que ya esta en la pila (un Redirect apilaria un segundo inicio).
+  useEffect(() => {
+    if (leave) router.dismissTo('/conductor');
+  }, [leave]);
+  const pad = { paddingTop: insets.top + theme.spacing['3xl'], paddingBottom: insets.bottom + theme.spacing.md };
+  if (q.isPending) {
+    return (
+      <View style={[styles.root, styles.content, pad]}>
+        <ActivityIndicator color={theme.colors.primary} />
+      </View>
+    );
+  }
+  if (q.isError) {
+    return (
+      <View style={[styles.root, styles.content, pad]}>
+        <Text variant="title20">No pudimos cargar tu solicitud</Text>
+        <Text muted>{rideErrorMessage(q.error)}</Text>
+        <Button label="Reintentar" onPress={() => q.refetch()} loading={q.isFetching} />
+        <Button label="Volver al inicio" variant="secondary" onPress={() => router.back()} />
+      </View>
+    );
+  }
+  if (leave) return null; // aprobada (o sin solicitud): el inicio decide
+  const rejected = q.state === 'rejected';
+  const suspended = q.state === 'suspended';
+  const wa = UNION_WHATSAPP && `https://wa.me/${UNION_WHATSAPP}?text=${encodeURIComponent('Hola, consulto por mi solicitud de conductor en Vyro.')}`;
   return (
-    <ScrollView
-      style={styles.root}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + theme.spacing['3xl'], paddingBottom: insets.bottom + theme.spacing.md }]}
-    >
+    <ScrollView style={styles.root} contentContainerStyle={[styles.content, pad]}>
       <View style={styles.icon}>
-        <MaterialCommunityIcons name="clock-outline" size={theme.size.toggleHeight / 2} color={theme.colors.primary} />
+        <MaterialCommunityIcons name={rejected || suspended ? 'alert-circle-outline' : 'clock-outline'} size={theme.size.toggleHeight / 2} color={rejected || suspended ? theme.colors.danger : theme.colors.primary} />
       </View>
       <Text variant="title24" accessibilityRole="header">
-        Solicitud en revisión
+        {suspended ? 'Cuenta suspendida' : rejected ? 'Solicitud rechazada' : 'Solicitud en revisión'}
       </Text>
-      {!!profile && <Text variant="body16Medium">{driverTag(profile)}</Text>}
-      <Text muted>Recibimos tus datos. El sindicato los está revisando; suele tardar poco.</Text>
-      <View style={styles.card}>
-        <Text variant="title18">Qué pasa ahora</Text>
-        {NEXT.map((t, i) => (
-          <View key={t} style={styles.step}>
-            <Text variant="body16Medium" color={theme.colors.primary}>
-              {i + 1}
-            </Text>
-            <Text style={styles.flex}>{t}</Text>
+      {!!app && <Text variant="body16Medium">{driverTag(app)}</Text>}
+      {suspended ? (
+        <Text muted>Tu cuenta de conductor está suspendida. Escribe al sindicato para saber el motivo.</Text>
+      ) : rejected ? (
+        <>
+          <Text muted>El sindicato no pudo aprobar tu solicitud:</Text>
+          <View style={styles.card}>
+            <Text>{app?.rejectedReason || 'Sin motivo indicado. Escribe al sindicato.'}</Text>
           </View>
-        ))}
-      </View>
-      <Button label="Escribir al sindicato por WhatsApp" onPress={() => openUrl(wa)} />
-      <Text variant="body14" muted>
-        Número de ejemplo: en la versión real aquí va el WhatsApp del sindicato.
-      </Text>
+          <Button label="Corregir y reenviar" onPress={() => router.replace('/conductor/registro')} />
+        </>
+      ) : (
+        <>
+          <Text muted>Recibimos tus datos. El sindicato los está revisando; suele tardar poco.</Text>
+          <View style={styles.card}>
+            <Text variant="title18">Qué pasa ahora</Text>
+            {NEXT.map((t, i) => (
+              <View key={t} style={styles.step}>
+                <Text variant="body16Medium" color={theme.colors.primary}>
+                  {i + 1}
+                </Text>
+                <Text style={styles.flex}>{t}</Text>
+              </View>
+            ))}
+          </View>
+        </>
+      )}
+      {!!wa && <Button label="Escribir al sindicato por WhatsApp" variant={rejected ? 'secondary' : 'primary'} onPress={() => openUrl(wa)} />}
       <Button label="Volver al inicio" variant="secondary" onPress={() => router.back()} />
-      <View style={styles.demo}>
-        <Button
-          label="Simular aprobación (demo)"
-          variant="pill"
-          onPress={() => {
-            approve();
-            router.back();
-          }}
-        />
-      </View>
     </ScrollView>
   );
 }
@@ -77,5 +103,4 @@ const styles = StyleSheet.create({
   card: { gap: theme.spacing.sm, padding: theme.spacing.md, borderRadius: theme.radii.card, backgroundColor: theme.colors.surface },
   step: { flexDirection: 'row', gap: theme.spacing.sm },
   flex: { flex: 1 },
-  demo: { marginTop: theme.spacing.lg, alignItems: 'flex-start' },
 });
