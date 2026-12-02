@@ -72,6 +72,9 @@ export default function Esperando() {
                   unionNumber={d.unionNumber}
                   etaMin={o.etaMin}
                   priceCents={o.price_cents}
+                  kind={d.vehicle.kind}
+                  ownership={d.ownership}
+                  badges={d.badges}
                   onAccept={() => acceptOffer(o.id)}
                   onReject={() => setRejected((r) => [...r, o.id])}
                 />
