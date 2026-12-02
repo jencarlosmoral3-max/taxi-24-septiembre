@@ -329,14 +329,14 @@ isOneToOne: false
                   ]
                 },"vehicles": {
                   Row: {
-                    "brand": string | null,"color": string | null,"created_at": string,"driver_id": string,"id": string,"inspection_expires_at": string | null,"kind": Database["public"]['Enums']["vehicle_kind"],"model": string | null,"owner_name": string | null,"ownership": Database["public"]['Enums']["vehicle_ownership"],"plate": string,"ruat": string | null,"soat_expires_at": string | null,"updated_at": string,"year": number | null
+                    "brand": string | null,"color": string | null,"created_at": string,"driver_id": string,"id": string,"inspection_expires_at": string | null,"kind": Database["public"]['Enums']["vehicle_kind"],"model": string | null,"owner_name": string | null,"ownership": Database["public"]['Enums']["vehicle_ownership"],"plate": string,"proposed_inspection_expires_at": string | null,"proposed_soat_expires_at": string | null,"ruat": string | null,"soat_expires_at": string | null,"updated_at": string,"year": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "brand"?: string | null,"color"?: string | null,"created_at"?: string,"driver_id": string,"id"?: string,"inspection_expires_at"?: string | null,"kind"?: Database["public"]['Enums']["vehicle_kind"],"model"?: string | null,"owner_name"?: string | null,"ownership"?: Database["public"]['Enums']["vehicle_ownership"],"plate": string,"ruat"?: string | null,"soat_expires_at"?: string | null,"updated_at"?: string,"year"?: number | null
+                    "brand"?: string | null,"color"?: string | null,"created_at"?: string,"driver_id": string,"id"?: string,"inspection_expires_at"?: string | null,"kind"?: Database["public"]['Enums']["vehicle_kind"],"model"?: string | null,"owner_name"?: string | null,"ownership"?: Database["public"]['Enums']["vehicle_ownership"],"plate": string,"proposed_inspection_expires_at"?: string | null,"proposed_soat_expires_at"?: string | null,"ruat"?: string | null,"soat_expires_at"?: string | null,"updated_at"?: string,"year"?: number | null
                   }
                   Update: {
-                    "brand"?: string | null,"color"?: string | null,"created_at"?: string,"driver_id"?: string,"id"?: string,"inspection_expires_at"?: string | null,"kind"?: Database["public"]['Enums']["vehicle_kind"],"model"?: string | null,"owner_name"?: string | null,"ownership"?: Database["public"]['Enums']["vehicle_ownership"],"plate"?: string,"ruat"?: string | null,"soat_expires_at"?: string | null,"updated_at"?: string,"year"?: number | null
+                    "brand"?: string | null,"color"?: string | null,"created_at"?: string,"driver_id"?: string,"id"?: string,"inspection_expires_at"?: string | null,"kind"?: Database["public"]['Enums']["vehicle_kind"],"model"?: string | null,"owner_name"?: string | null,"ownership"?: Database["public"]['Enums']["vehicle_ownership"],"plate"?: string,"proposed_inspection_expires_at"?: string | null,"proposed_soat_expires_at"?: string | null,"ruat"?: string | null,"soat_expires_at"?: string | null,"updated_at"?: string,"year"?: number | null
                   }
                   Relationships: [
                     {

@@ -47,7 +47,7 @@ export function TrustedContactSection() {
       </Text>
       {loading ? null : form ? (
         <>
-          <TextField label="Nombre" value={name} onChangeText={setName} maxLength={40} autoComplete="name" placeholder="Ej.: Mamá" />
+          <TextField label="Nombre" value={name} onChangeText={setName} maxLength={40} autoCapitalize="words" autoComplete="name" placeholder="Ej.: Mamá" />
           <PhoneField value={digits} onChange={setDigits} label="Celular" error={digits.length === 8 && !isValidBoMobile(digits) ? INVALID : undefined} />
           <Button label="Guardar contacto" loading={saveContact.isPending} disabled={!valid} onPress={save} />
           {contact && <Button label="Cancelar" variant="secondary" onPress={() => setEditing(false)} />}

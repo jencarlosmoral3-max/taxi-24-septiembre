@@ -6,11 +6,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, Text, TextField } from '@/components';
+import { Button, DateField, Text, TextField } from '@/components';
 import { PhotoSlot } from '@/components/driver/PhotoSlot';
 import { useSession } from '@/lib/auth';
 import { getMyName, pruneDriverDocs, submitDriverApplication, uploadDriverDoc } from '@/lib/driver';
-import { buildApplication, docPath, MAX_PHOTO_BYTES, photoMeta, type DriverApplication, type Ownership, type PhotoKey } from '@/lib/driverCore';
+import { buildApplication, docPath, fromYmd, MAX_PHOTO_BYTES, photoMeta, type DriverApplication, type Ownership, type PhotoKey } from '@/lib/driverCore';
 import type { VehicleKind } from '@/lib/labels';
 import { rideErrorCode, rideErrorMessage, uuidv4 } from '@/lib/rideCore';
 import { driverAppKey, useDriverApplication } from '@/lib/useDriver';
@@ -20,24 +20,30 @@ const TITLES = ['Tus datos', 'Documentos', 'Tu vehículo', 'Fotos finales'];
 const REQUIRED = 'Obligatorio';
 const MAX_YEAR = new Date().getFullYear() + 1;
 
-// soat / inspection son informativos: no se envian, la fecha la fija el sindicato al revisar.
 type Form = {
   name: string; ci: string; member: string; ownership: Ownership | ''; ownerName: string;
-  kind: VehicleKind; plate: string; brand: string; model: string; color: string; year: string; ruat: string; soat: string; inspection: string;
+  kind: VehicleKind; plate: string; brand: string; model: string; color: string; year: string; ruat: string;
 };
-const EMPTY: Form = { name: '', ci: '', member: '', ownership: '', ownerName: '', kind: 'taxi', plate: '', brand: '', model: '', color: '', year: '', ruat: '', soat: '', inspection: '' };
+// Fechas de SOAT e inspección: propuestas del conductor; el sindicato las confirma o corrige al revisar.
+type Dates = { soat: Date | null; inspection: Date | null };
+const NO_DATES: Dates = { soat: null, inspection: null };
+const EMPTY: Form = { name: '', ci: '', member: '', ownership: '', ownerName: '', kind: 'taxi', plate: '', brand: '', model: '', color: '', year: '', ruat: '' };
 // Placeholders segun el tipo de vehiculo.
 const HINTS = {
   taxi: { brand: 'Toyota', model: 'Corolla', color: 'Blanco' },
   moto: { brand: 'Honda', model: 'XR150', color: 'Rojo' },
 } as const;
-// Valida "MM/AAAA" y que no este vencido (vale hasta fin del mes indicado).
-function monthError(v: string, subject: string): string | undefined {
-  if (!/^(0[1-9]|1[0-2])\/\d{4}$/.test(v)) return 'Usa el formato MM/AAAA, p. ej. 08/2027';
-  const now = new Date();
-  if (+v.slice(3) > now.getFullYear() + 10) return 'Revisa el año: no puede pasar de 10 años desde hoy';
-  if (+v.slice(3) * 12 + +v.slice(0, 2) < now.getFullYear() * 12 + now.getMonth() + 1) return `${subject} vencido`;
-}
+const startOfToday = () => {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+};
+const maxExpiry = () => {
+  const d = startOfToday();
+  d.setDate(d.getDate() + 3650); // mismo tope que el servidor
+  return d;
+};
+// Opcional; si hay fecha no puede estar vencida (el selector ya lo impide, esto cubre el cambio de día con el formulario abierto).
+const dateError = (d: Date | null, subject: string) => (d && d < startOfToday() ? `${subject} vencido` : undefined);
 const PHOTOS: Record<PhotoKey, string> = {
   license: 'Licencia de conducir',
   ciFront: 'Carnet de identidad (anverso)',
@@ -54,9 +60,9 @@ type Photo = { uri?: string; mime?: string; path?: string; note?: string };
 type Photos = Partial<Record<PhotoKey, Photo>>;
 
 // Devuelve los errores de un paso (vacio = valido).
-type Errors = Partial<Record<keyof Form | 'photos', string>>;
+type Errors = Partial<Record<keyof Form | keyof Dates | 'photos', string>>;
 const STEP_PHOTOS: Partial<Record<number, PhotoKey[]>> = { 1: ['license', 'ciFront', 'ciBack', 'ruat', 'soat', 'roseta'], 3: ['car', 'selfie'] };
-function validate(step: number, f: Form, photos: Photos): Errors {
+function validate(step: number, f: Form, dates: Dates, photos: Photos): Errors {
   const e: Errors = {};
   if (STEP_PHOTOS[step]?.some((k) => !photos[k]?.uri && !photos[k]?.path)) e.photos = 'Agrega todas las fotos para continuar';
   const required: (keyof Form)[] = step === 0 ? ['name', 'ci', 'member', 'ownership', ...(f.ownership === 'hired' ? ['ownerName' as const] : [])] : step === 2 ? ['plate', 'brand', 'model', 'color', 'year', 'ruat'] : [];
@@ -71,24 +77,27 @@ function validate(step: number, f: Form, photos: Photos): Errors {
     for (const k of ['brand', 'model', 'color'] as const) if (!e[k] && f[k].trim().length > 40) e[k] = 'Máximo 40 caracteres';
     if (!e.ruat && f.ruat.trim().length > 30) e.ruat = 'Máximo 30 caracteres';
     if (!e.year && (!/^\d{4}$/.test(f.year) || +f.year < 1980 || +f.year > MAX_YEAR)) e.year = 'Año de 4 dígitos, p. ej. 2016';
-    const soat = f.soat.trim() && monthError(f.soat, 'Tu SOAT está');
+    const soat = dateError(dates.soat, 'Tu SOAT está');
     if (soat) e.soat = soat;
-    const inspection = f.inspection.trim() && monthError(f.inspection, 'Tu inspección vehicular está');
+    const inspection = dateError(dates.inspection, 'Tu inspección vehicular está');
     if (inspection) e.inspection = inspection;
   }
   return e;
 }
 
 // Datos previos para "Corregir y reenviar": lo que el conductor ya envio. Las fotos rechazadas no se reutilizan.
-function prefill(a: DriverApplication | null | undefined, name: string): { form: Form; photos: Photos } {
+function prefill(a: DriverApplication | null | undefined, name: string): { form: Form; photos: Photos; dates: Dates } {
   const photos: Photos = {};
   for (const [k, d] of Object.entries(a?.documents ?? {}) as [PhotoKey, NonNullable<DriverApplication['documents'][PhotoKey]>][]) {
     photos[k] = d.status === 'rejected' ? { note: `Rechazada${d.reason ? `: ${d.reason}` : ''}. Sube otra.` } : { path: d.path };
   }
   const v = a?.vehicle;
-  if (!a || !v) return { form: { ...EMPTY, name }, photos };
+  if (!a || !v) return { form: { ...EMPTY, name }, photos, dates: NO_DATES };
+  // Una fecha ya vencida no se reutiliza (el selector no la admite).
+  const alive = (s: string | null) => { const d = fromYmd(s); return d && d >= startOfToday() ? d : null; };
   return {
     photos,
+    dates: { soat: alive(v.soatExpiresAt), inspection: alive(v.inspectionExpiresAt) },
     form: { ...EMPTY, name, ci: a.ci, member: a.unionNumber, ownership: v.ownership, ownerName: v.ownerName ?? '', kind: v.kind, plate: v.plate, brand: v.brand, model: v.model, color: v.color, year: String(v.year), ruat: v.ruat },
   };
 }
@@ -118,18 +127,19 @@ export default function Registro() {
   return <RegistroForm initial={prefill(app.data, name.data ?? '')} />;
 }
 
-function RegistroForm({ initial }: { initial: { form: Form; photos: Photos } }) {
+function RegistroForm({ initial }: { initial: { form: Form; photos: Photos; dates: Dates } }) {
   const insets = useSafeAreaInsets();
   const uid = useSession()?.user.id;
   const qc = useQueryClient();
   const [step, setStep] = useState(0);
   const [f, setF] = useState<Form>(initial.form);
+  const [dates, setDates] = useState<Dates>(initial.dates);
   const [tried, setTried] = useState(false);
   const [photos, setPhotos] = useState<Photos>(initial.photos);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string>();
   const set = (k: keyof Form) => (v: string) => setF((p) => ({ ...p, [k]: v }));
-  const errors = tried ? validate(step, f, photos) : {};
+  const errors = tried ? validate(step, f, dates, photos) : {};
   const last = step === TITLES.length - 1;
 
   const back = useCallback(() => {
@@ -172,12 +182,13 @@ function RegistroForm({ initial }: { initial: { form: Form; photos: Photos } }) 
           }
         }),
       );
-      await submitDriverApplication(buildApplication(f, paths));
+      await submitDriverApplication(buildApplication(f, paths, dates));
       await qc.invalidateQueries({ queryKey: driverAppKey(uid) });
       router.replace('/conductor/pendiente');
     } catch (e) {
       // El servidor no ve alguna foto: se descartan las rutas de esta sesion para que el reintento las suba de nuevo.
       if (rideErrorCode(e) === 'document_not_found') setPhotos((p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, uploaded.includes(k as PhotoKey) ? { uri: v?.uri, mime: v?.mime } : v])) as Photos);
+      if (rideErrorCode(e) === 'invalid_vehicle_dates') setStep(2); // las fechas se editan en el paso del vehículo
       setSendError(rideErrorCode(e) === 'photo_quota' && !pruned ? 'No pudimos limpiar tus fotos anteriores y llegaste al máximo. Revisa tu conexión y toca Reintentar.' : rideErrorMessage(e));
     } finally {
       busy.current = false;
@@ -185,7 +196,7 @@ function RegistroForm({ initial }: { initial: { form: Form; photos: Photos } }) 
     }
   };
   const next = () => {
-    if (Object.keys(validate(step, f, photos)).length) return setTried(true);
+    if (Object.keys(validate(step, f, dates, photos)).length) return setTried(true);
     setTried(false);
     if (last) send();
     else setStep(step + 1);
@@ -207,7 +218,7 @@ function RegistroForm({ initial }: { initial: { form: Form; photos: Photos } }) 
     }
   };
   const pick = (k: PhotoKey) =>
-    Alert.alert(PHOTOS[k], 'Que se vea clara y completa.', [
+    Alert.alert(PHOTOS[k], 'Procura que se vea clara y completa.', [
       { text: 'Cámara', onPress: () => choose(k, 'camera') },
       { text: 'Galería', onPress: () => choose(k, 'library') },
       { text: 'Cancelar', style: 'cancel' },
@@ -264,16 +275,16 @@ function RegistroForm({ initial }: { initial: { form: Form; photos: Photos } }) 
         </Text>
         {step === 0 && (
           <>
-            {field('name', 'Nombre completo', { autoCapitalize: 'words', textContentType: 'name' })}
-            {field('ci', 'Carnet de identidad (CI)', { autoCapitalize: 'characters', autoCorrect: false, placeholder: '1234567 o 1234567-1B' })}
-            {field('member', 'Nº interno / de socio del sindicato', { maxLength: 20, autoCapitalize: 'characters' })}
+            {field('name', 'Nombre completo', { autoCapitalize: 'words', textContentType: 'name', maxLength: 120 })}
+            {field('ci', 'Carnet de identidad (CI)', { autoCapitalize: 'characters', autoCorrect: false, maxLength: 13, placeholder: '1234567 o 1234567-1B' })}
+            {field('member', 'Número interno / de socio del sindicato', { maxLength: 20, autoCapitalize: 'characters', autoCorrect: false })}
             <View accessibilityRole="radiogroup" accessibilityLabel="¿Eres propietario del vehículo o chofer?" style={styles.group}>
               <Text variant="body14Medium" muted>¿Eres propietario del vehículo o chofer?</Text>
               {choice('Propietario', 'owner', f.ownership, set('ownership'))}
               {choice('Chofer', 'hired', f.ownership, set('ownership'))}
               {!!errors.ownership && <Text variant="body14" color={theme.colors.danger} accessibilityLiveRegion="polite">{errors.ownership}</Text>}
             </View>
-            {f.ownership === 'hired' && field('ownerName', 'Nombre del propietario', { autoCapitalize: 'words' })}
+            {f.ownership === 'hired' && field('ownerName', 'Nombre del propietario', { autoCapitalize: 'words', maxLength: 120 })}
           </>
         )}
         {step === 1 && (
@@ -295,14 +306,14 @@ function RegistroForm({ initial }: { initial: { form: Form; photos: Photos } }) 
               {choice('Taxi', 'taxi', f.kind, set('kind') as (v: VehicleKind) => void, 'car')}
               {choice('Moto', 'moto', f.kind, set('kind') as (v: VehicleKind) => void, 'motorbike')}
             </View>
-            <TextField label="Placa" value={f.plate} onChangeText={(v) => set('plate')(v.toUpperCase())} error={errors.plate} autoCapitalize="characters" autoCorrect={false} />
-            {field('brand', 'Marca', { autoCapitalize: 'words', placeholder: HINTS[f.kind].brand })}
-            {field('model', 'Modelo', { autoCapitalize: 'words', placeholder: HINTS[f.kind].model })}
-            {field('color', 'Color', { autoCapitalize: 'words', placeholder: HINTS[f.kind].color })}
-            {field('year', 'Año', { inputMode: 'numeric', maxLength: 4 })}
-            {field('ruat', 'Nº de RUAT', { autoCapitalize: 'characters' })}
-            {field('soat', 'Vencimiento del SOAT (MM/AAAA)', { inputMode: 'numeric', placeholder: '08/2027', maxLength: 7 })}
-            {field('inspection', 'Inspección vehicular vence (MM/AAAA)', { inputMode: 'numeric', placeholder: '08/2027', maxLength: 7 })}
+            <TextField label="Placa" value={f.plate} onChangeText={(v) => set('plate')(v.toUpperCase())} error={errors.plate} autoCapitalize="characters" autoCorrect={false} maxLength={10} placeholder="1234ABC" />
+            {field('brand', 'Marca', { autoCapitalize: 'words', maxLength: 40, placeholder: HINTS[f.kind].brand })}
+            {field('model', 'Modelo', { autoCapitalize: 'words', maxLength: 40, placeholder: HINTS[f.kind].model })}
+            {field('color', 'Color', { autoCapitalize: 'words', maxLength: 40, placeholder: HINTS[f.kind].color })}
+            {field('year', 'Año', { inputMode: 'numeric', maxLength: 4, placeholder: '2016' })}
+            {field('ruat', 'Número de RUAT', { autoCapitalize: 'characters', autoCorrect: false, maxLength: 30 })}
+            <DateField label="Vencimiento del SOAT (opcional)" value={dates.soat} onChange={(d) => setDates((p) => ({ ...p, soat: d }))} minimumDate={startOfToday()} maximumDate={maxExpiry()} error={errors.soat} />
+            <DateField label="Vencimiento de la inspección vehicular (opcional)" value={dates.inspection} onChange={(d) => setDates((p) => ({ ...p, inspection: d }))} minimumDate={startOfToday()} maximumDate={maxExpiry()} error={errors.inspection} />
             <Text variant="body14" muted>La fecha la confirma el sindicato al revisar.</Text>
           </>
         )}

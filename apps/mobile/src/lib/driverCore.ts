@@ -54,8 +54,15 @@ export type ApplicationForm = {
   kind: VehicleKind; plate: string; brand: string; model: string; color: string; year: string; ruat: string;
 };
 
+// 'AAAA-MM-DD' con las partes locales de la fecha (toISOString la correria un dia por la zona horaria).
+export const toYmd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const fromYmd = (s: string | null | undefined) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) : null);
+
+// Fechas de vencimiento propuestas por el conductor (opcionales; el sindicato las confirma al revisar).
+export type ProposedDates = { soat?: Date | null; inspection?: Date | null };
+
 // Carga util de submit_driver_application. paths: foto -> ruta ya subida (todas obligatorias).
-export function buildApplication(f: ApplicationForm, paths: Partial<Record<PhotoKey, string>>) {
+export function buildApplication(f: ApplicationForm, paths: Partial<Record<PhotoKey, string>>, dates: ProposedDates = {}) {
   const documents: Record<string, string> = {};
   for (const k of PHOTO_KEYS) {
     const p = paths[k];
@@ -78,6 +85,8 @@ export function buildApplication(f: ApplicationForm, paths: Partial<Record<Photo
       ...(f.ownership === 'hired' ? { owner_name: f.ownerName.trim() } : {}), // con propietario el backend rechaza owner_name
     },
     documents,
+    ...(dates.soat ? { soat_expires_at: toYmd(dates.soat) } : {}),
+    ...(dates.inspection ? { inspection_expires_at: toYmd(dates.inspection) } : {}),
   };
 }
 
@@ -88,7 +97,7 @@ export type DriverApplication = {
   ci: string;
   vehicle: {
     kind: VehicleKind; plate: string; brand: string; model: string; color: string; year: number; ruat: string;
-    ownership: Ownership; ownerName: string | null;
+    ownership: Ownership; ownerName: string | null; soatExpiresAt: string | null; inspectionExpiresAt: string | null;
   } | null;
   documents: Partial<Record<PhotoKey, { path: string; status: 'pending' | 'approved' | 'rejected'; reason: string | null }>>;
 };
@@ -115,7 +124,7 @@ export function parseApplication(row: Obj | null | undefined): DriverApplication
     unionNumber: str(row.union_member_number),
     ci: str(row.ci_number),
     vehicle: v
-      ? { kind: v.kind === 'moto' ? 'moto' : 'taxi', plate: str(v.plate), brand: str(v.brand), model: str(v.model), color: str(v.color), year: num(v.year), ruat: str(v.ruat), ownership: v.ownership === 'hired' ? 'hired' : 'owner', ownerName: typeof v.owner_name === 'string' ? v.owner_name : null }
+      ? { kind: v.kind === 'moto' ? 'moto' : 'taxi', plate: str(v.plate), brand: str(v.brand), model: str(v.model), color: str(v.color), year: num(v.year), ruat: str(v.ruat), ownership: v.ownership === 'hired' ? 'hired' : 'owner', ownerName: typeof v.owner_name === 'string' ? v.owner_name : null, soatExpiresAt: typeof v.proposed_soat_expires_at === 'string' ? v.proposed_soat_expires_at : null, inspectionExpiresAt: typeof v.proposed_inspection_expires_at === 'string' ? v.proposed_inspection_expires_at : null }
       : null,
     documents,
   };

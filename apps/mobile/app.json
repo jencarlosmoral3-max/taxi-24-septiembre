@@ -43,6 +43,7 @@
         }
       ],
       "expo-web-browser",
+      "@react-native-community/datetimepicker",
       "@maplibre/maplibre-react-native"
     ],
     "experiments": {

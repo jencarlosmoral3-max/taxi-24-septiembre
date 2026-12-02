@@ -1,6 +1,7 @@
 export { BottomSheet } from './BottomSheet';
 export { Button, type ButtonVariant } from './Button';
 export { Chip } from './Chip';
+export { DateField } from './DateField';
 export { MoneyField } from './MoneyField';
 export { OfferCard } from './OfferCard';
 export { OnlineToggle } from './OnlineToggle';
