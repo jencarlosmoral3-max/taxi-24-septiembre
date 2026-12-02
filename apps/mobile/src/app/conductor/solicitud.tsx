@@ -14,7 +14,7 @@ import { formatMoney } from '@/lib/money';
 import { theme } from '@/theme/theme';
 
 const COUNTER_BS = [1, 2, 5] as const;
-type Pick = number | 'pickup' | null; // chip elegido: +N Bs o el recargo de recogida
+type ExtraChoice = number | 'pickup' | null; // chip elegido: +N Bs o el recargo de recogida
 const MAP_HEIGHT = 0.3; // fraccion de la pantalla para el mapa
 
 export default function Solicitud() {
@@ -24,7 +24,7 @@ export default function Solicitud() {
   const request = useDemoDriver((s) => s.request);
   const offer = useDemoDriver((s) => s.offer);
   const ignore = useDemoDriver((s) => s.ignore);
-  const [extraBs, setExtraBs] = useState<Pick>(null);
+  const [extraBs, setExtraBs] = useState<ExtraChoice>(null);
   const [sheet, setSheet] = useState(false);
   const [custom, setCustom] = useState<number | null>(null);
   const [customError, setCustomError] = useState<string>();

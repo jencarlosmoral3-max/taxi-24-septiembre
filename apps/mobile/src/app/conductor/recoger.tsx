@@ -91,7 +91,7 @@ export default function Recoger() {
         />
         <Text variant="body14" muted>Demo: el PIN es {DEMO_RIDE_PIN}</Text>
         <Button label="Confirmar PIN" disabled={locked || pin.length !== 4} onPress={confirmPin} />
-        {locked && <Button label="Cancelar viaje" variant="secondary" onPress={ask} />}
+        {locked && <Button label="Cancelar viaje" variant="secondary" onPress={() => { setSheet(false); ask(); }} />}
       </BottomSheet>
     </MapScreen>
   );

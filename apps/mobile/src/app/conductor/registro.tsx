@@ -28,6 +28,7 @@ const HINTS = {
 function monthError(v: string, subject: string): string | undefined {
   if (!/^(0[1-9]|1[0-2])\/\d{4}$/.test(v)) return 'Usa el formato MM/AAAA, p. ej. 08/2027';
   const now = new Date();
+  if (+v.slice(3) > now.getFullYear() + 10) return 'Revisa el año: no puede pasar de 10 años desde hoy';
   if (+v.slice(3) * 12 + +v.slice(0, 2) < now.getFullYear() * 12 + now.getMonth() + 1) return `${subject} vencido`;
 }
 const PHOTOS = {
@@ -56,8 +57,10 @@ function validate(step: number, f: Form, photos: Partial<Record<PhotoKey, boolea
   if (step === 0 && !e.member && !/^\d+$/.test(f.member.trim())) e.member = 'Solo números';
   if (step === 2) {
     if (!e.year && (!/^\d{4}$/.test(f.year) || +f.year < 1980 || +f.year > MAX_YEAR)) e.year = 'Año de 4 dígitos, p. ej. 2016';
-    if (!e.soat) e.soat = monthError(f.soat, 'Tu SOAT está');
-    if (!e.inspection) e.inspection = monthError(f.inspection, 'Tu inspección vehicular está');
+    const soat = !e.soat && monthError(f.soat, 'Tu SOAT está');
+    if (soat) e.soat = soat;
+    const inspection = !e.inspection && monthError(f.inspection, 'Tu inspección vehicular está');
+    if (inspection) e.inspection = inspection;
   }
   return e;
 }
