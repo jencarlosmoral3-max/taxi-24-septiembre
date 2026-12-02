@@ -50,7 +50,7 @@ select isnt((select count(*) from public.profiles where id = '00000000-0000-0000
 reset role;
 select pg_temp.login('00000000-0000-0000-0000-0000000000e1');
 select lives_ok($$select public.set_my_phone('+59170000101')$$, 'normal: set_my_phone');
-select lives_ok($$insert into public.drivers (profile_id, union_member_number, license_number, ci_number) values ('00000000-0000-0000-0000-0000000000e1', 'S2', 'L2', 'C2')$$, 'normal: insert drivers');
+select throws_ok($$insert into public.drivers (profile_id, union_member_number, license_number, ci_number) values ('00000000-0000-0000-0000-0000000000e1', 'S2', 'L2', 'C2')$$, '42501', null, 'normal: insert drivers directo cerrado (va por RPC)');
 select lives_ok($$insert into storage.objects (bucket_id, name, owner_id) values ('driver-docs', '00000000-0000-0000-0000-0000000000e1/ci.jpg', '00000000-0000-0000-0000-0000000000e1')$$, 'normal: upload driver-docs');
 with u as (update public.profiles set full_name = 'x' where id = '00000000-0000-0000-0000-0000000000e1' returning 1)
 select is((select count(*) from u), 1::bigint, 'normal: update profiles afecta su fila');

@@ -1,19 +1,21 @@
 begin;
-select plan(39);
+select plan(88);
 
 -- Usuarios: u1 alta nueva + flujo admin; u2 reenvío en pending; u3 rechazado; u4 aprobado; u5 anónimo; u6 sin solicitud (ve vacío); ad admin.
 create function pg_temp.id(p text) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-0000000000' || p)::uuid $$;
 insert into auth.users (id, instance_id, aud, role, phone, is_anonymous)
 select pg_temp.id(p), '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', '591700' || lpad(n::text, 5, '0'), p = 'a5'
-from unnest(array['ad','a1','a2','a3','a4','a5','a6','a7']) with ordinality as t(p, n);
+from unnest(array['ad','a1','a2','a3','a4','a5','a6','a7','a8','a9','b1','b2','c1','c2']) with ordinality as t(p, n);
 update public.profiles set full_name = 'U ' || id::text where true;
+update public.profiles set full_name = null where id = pg_temp.id('a8');
 insert into public.drivers (profile_id, status, union_member_number, rejected_reason) values
-  (pg_temp.id('a3'), 'rejected', '33', 'La licencia no se lee bien'), (pg_temp.id('a4'), 'approved', '44', null);
+  (pg_temp.id('a3'), 'rejected', '33', 'La licencia no se lee bien'), (pg_temp.id('a4'), 'approved', '44', null),
+  (pg_temp.id('a9'), 'suspended', '99', null);
 insert into public.vehicles (driver_id, plate, kind) values (pg_temp.id('a4'), '4444DDD', 'moto');
 -- Objetos ya subidos: <uid>/<tipo>.jpg y <uid>/<tipo>_2.jpg para todos los tipos.
 insert into storage.objects (bucket_id, name)
 select 'driver-docs', pg_temp.id(u)::text || '/' || t::text || s || '.jpg'
-from unnest(array['a1','a2','a3','a4','a5','a6','a7']) u, unnest(enum_range(null::public.document_type)) t, unnest(array['', '_2']) s;
+from unnest(array['a1','a2','a3','a4','a5','a6','a7','a8','a9','b2','c1','c2']) u, unnest(enum_range(null::public.document_type)) t, unnest(array['', '_2']) s;
 
 -- Payload válido; s = sufijo de archivo, o = overrides del vehículo (jsonb), d = overrides de documentos.
 create function pg_temp.payload(u text, s text default '', o jsonb default '{}', d jsonb default '{}') returns jsonb language sql stable as $$
@@ -48,6 +50,19 @@ begin
     'app_metadata', json_build_object('role', 'admin'))::text, true);
   perform public.admin_review_driver(d, false, why);
 end $$;
+create function pg_temp.admin_approve(d uuid, ids uuid[], seen timestamptz) returns void language plpgsql security definer as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', pg_temp.id('ad'), 'role', 'authenticated', 'is_anonymous', false,
+    'app_metadata', json_build_object('role', 'admin'))::text, true);
+  perform public.admin_review_driver(d, true, null, ids, seen);
+end $$;
+create function pg_temp.admin_reject_seen(d uuid, why text, seen timestamptz) returns void language plpgsql security definer as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', pg_temp.id('ad'), 'role', 'authenticated', 'is_anonymous', false,
+    'app_metadata', json_build_object('role', 'admin'))::text, true);
+  perform public.admin_review_driver(d, false, why, null, seen);
+end $$;
+grant execute on function pg_temp.admin_approve(uuid, uuid[], timestamptz), pg_temp.admin_reject_seen(uuid, text, timestamptz) to public;
 grant execute on function pg_temp.id(text), pg_temp.payload(text, text, jsonb, jsonb), pg_temp.login(uuid, text, boolean), pg_temp.drv(uuid),
   pg_temp.dids(uuid), pg_temp.cnt(uuid, public.document_status), pg_temp.veh(uuid), pg_temp.admin_flow(uuid), pg_temp.reject(uuid, text) to public;
 
@@ -102,7 +117,7 @@ select is((select count(*) from public.vehicles where driver_id = pg_temp.id('a2
 select is((select vehicle ->> 'plate' from public.get_my_driver_application()), '9999ZZZ', 'u2: vehículo actualizado');
 select is((select jsonb_array_length(documents) from public.get_my_driver_application()), 8, 'u2: get_my solo muestra los 8 vigentes (oculta los reemplazados)');
 reset role;
-select is(pg_temp.cnt(pg_temp.id('a2'), 'pending') || '/' || pg_temp.cnt(pg_temp.id('a2'), 'rejected'), '8/7', 'u2: 8 pendientes y 7 reemplazados (rejected)');
+select is(pg_temp.cnt(pg_temp.id('a2'), 'pending') || '/' || pg_temp.cnt(pg_temp.id('a2'), 'rejected'), '8/0', 'u2: 8 pendientes y los 7 reemplazados se borraron (0 rejected)');
 
 -- Rechazado => volver a postular (u3) (4)
 select pg_temp.login(pg_temp.id('a3'));
@@ -133,6 +148,114 @@ select is(pg_temp.cnt(pg_temp.id('a1'), 'approved'), 8::bigint, 'u1: 8 documento
 select pg_temp.login(pg_temp.id('a1'));
 select throws_ok($$select public.submit_driver_application(pg_temp.payload('a1', '_2'))$$, 'P0001', 'invalid_state', 'u1: ya aprobado, no reenvía');
 reset role;
+
+-- Validaciones extra (a1 sigue sin fila hasta el flujo completo; ya aprobado => usamos a6, sin solicitud) (15)
+select pg_temp.login(pg_temp.id('a6'));
+select throws_ok($$select public.submit_driver_application(pg_temp.payload('a6') || '{"ci_number": "12"}')$$, 'P0001', 'invalid_ci', 'CI demasiado corto');
+select throws_ok($$select public.submit_driver_application(pg_temp.payload('a6') || '{"union_member_number": "una cosa larga con espacios"}')$$, 'P0001', 'invalid_union_number', 'número de sindicato con espacios/largo');
+select throws_ok($$select public.submit_driver_application(pg_temp.payload('a6') || jsonb_build_object('union_member_number', repeat('1', 21)))$$, 'P0001', 'invalid_union_number', 'número de sindicato de 21 caracteres');
+select throws_ok($$select public.submit_driver_application(pg_temp.payload('a6') || jsonb_build_object('license_number', repeat('L', 31)))$$, 'P0001', 'invalid_license', 'licencia de 31 caracteres');
+select throws_ok($$select public.submit_driver_application(pg_temp.payload('a6', '', jsonb_build_object('brand', repeat('x', 41))))$$, 'P0001', 'invalid_vehicle', 'marca de 41 caracteres');
+select throws_ok($$select public.submit_driver_application(pg_temp.payload('a6', '', jsonb_build_object('ruat', repeat('x', 31))))$$, 'P0001', 'invalid_vehicle', 'RUAT de 31 caracteres');
+select throws_ok($$select public.submit_driver_application(pg_temp.payload('a6', '', '{"model": " "}'))$$, 'P0001', 'invalid_vehicle', 'modelo en blanco');
+select throws_ok($$select public.submit_driver_application(pg_temp.payload('a6', '', '{"year": 2016.5}'))$$, 'P0001', 'invalid_year', 'año decimal');
+select throws_ok($$select public.submit_driver_application(pg_temp.payload('a6', '', '{"year": "٢٠١٦"}'))$$, 'P0001', 'invalid_year', 'año con dígitos no ASCII: invalid_year, no 22P02');
+select throws_ok($$select public.submit_driver_application(pg_temp.payload('a6', '', '{"year": "20x6"}'))$$, 'P0001', 'invalid_year', 'año con letras');
+select throws_ok($$select public.submit_driver_application(pg_temp.payload('a6') || '{"ci_number": "١٢٣٤٥٦٧"}')$$, 'P0001', 'invalid_ci', 'CI con dígitos no ASCII');
+select throws_ok($$select public.submit_driver_application(pg_temp.payload('a6', '', '{}', jsonb_build_object('selfie', pg_temp.id('a6')::text || '/selfie.JPG')))$$, 'P0001', 'invalid_document_path', 'extensión .JPG en mayúsculas');
+select throws_ok($$select public.submit_driver_application(pg_temp.payload('a6', '', '{}', jsonb_build_object('selfie', pg_temp.id('a6')::text || 'x/selfie.jpg')))$$, 'P0001', 'invalid_document_path', 'carpeta <uid>x');
+select throws_ok($$select public.submit_driver_application(pg_temp.payload('a6', '', '{}', jsonb_build_object('selfie', pg_temp.id('a6')::text || '/selfie.jpg' || chr(10))))$$, 'P0001', 'invalid_document_path', 'ruta con salto de línea final');
+select throws_ok($$select public.submit_driver_application(pg_temp.payload('a6', '', '{}', jsonb_build_object('selfie', pg_temp.id('a6')::text || '/license.jpg')))$$, 'P0001', 'duplicate_document', 'misma ruta en dos tipos de documento');
+reset role;
+
+-- Nombre obligatorio si el perfil no tiene (a8 sin nombre) (3)
+select pg_temp.login(pg_temp.id('a8'));
+select throws_ok($$select public.submit_driver_application(pg_temp.payload('a8') - 'full_name')$$, 'P0001', 'invalid_name', 'perfil sin nombre y payload sin full_name');
+select throws_ok($$select public.submit_driver_application(pg_temp.payload('a8') || '{"full_name": "  "}')$$, 'P0001', 'invalid_name', 'full_name en blanco');
+reset role;
+select pg_temp.login(pg_temp.id('b2'));
+select lives_ok($$select public.submit_driver_application((pg_temp.payload('b2') - 'full_name') || '{"ci_number": "1234567"}' || jsonb_build_object('vehicle', (pg_temp.payload('b2') -> 'vehicle') || '{"year": "2016"}'))$$,
+  'perfil con nombre: full_name opcional; CI sin complemento y año como string "2016" válidos');
+reset role;
+
+-- Sin escritura directa para authenticated (b2 ya tiene fila, vehículo y documentos) (6)
+select pg_temp.login(pg_temp.id('b2'));
+select throws_ok($$insert into public.drivers (profile_id) values (pg_temp.id('b2'))$$, '42501', null, 'insert directo drivers: 42501');
+select throws_ok($$update public.drivers set license_number = 'X' where profile_id = pg_temp.id('b2')$$, '42501', null, 'update directo drivers: 42501');
+select throws_ok($$insert into public.vehicles (driver_id, plate) values (pg_temp.id('b2'), 'ZZ1234')$$, '42501', null, 'insert directo vehicles: 42501');
+select throws_ok($$update public.vehicles set color = 'x' where driver_id = pg_temp.id('b2')$$, '42501', null, 'update directo vehicles: 42501');
+select throws_ok($$insert into public.driver_documents (driver_id, type, storage_path) values (pg_temp.id('b2'), 'selfie', pg_temp.id('b2')::text || '/x.jpg')$$, '42501', null, 'insert directo driver_documents: 42501');
+select throws_ok($$update public.driver_documents set status = 'approved' where driver_id = pg_temp.id('b2')$$, '42501', null, 'update directo driver_documents: 42501');
+reset role;
+
+-- Storage: subir antes de enviar la solicitud (b1 no tiene fila en drivers) (6)
+select pg_temp.login(pg_temp.id('b1'));
+select lives_ok($$insert into storage.objects (bucket_id, name, owner_id) values ('driver-docs', pg_temp.id('b1')::text || '/selfie.jpg', pg_temp.id('b1'))$$, 'solicitante nuevo sin fila sube a su carpeta');
+select throws_ok($$insert into storage.objects (bucket_id, name) values ('driver-docs', pg_temp.id('a2')::text || '/otro.jpg')$$, '42501', null, 'no sube a la carpeta de otro');
+reset role;
+select pg_temp.login(pg_temp.id('a4'));
+select throws_ok($$insert into storage.objects (bucket_id, name) values ('driver-docs', pg_temp.id('a4')::text || '/nuevo.jpg')$$, '42501', null, 'conductor aprobado no sube');
+reset role;
+select pg_temp.login(pg_temp.id('a9'));
+select throws_ok($$insert into storage.objects (bucket_id, name) values ('driver-docs', pg_temp.id('a9')::text || '/nuevo.jpg')$$, '42501', null, 'conductor suspendido no sube');
+reset role;
+select pg_temp.login(pg_temp.id('a5'), null, true);
+select throws_ok($$insert into storage.objects (bucket_id, name) values ('driver-docs', pg_temp.id('a5')::text || '/nuevo.jpg')$$, '42501', null, 'anónimo no sube');
+reset role;
+select pg_temp.login(pg_temp.id('a9'));
+select throws_ok($$select public.submit_driver_application(pg_temp.payload('a9'))$$, 'P0001', 'invalid_state', 'suspendido => invalid_state');
+reset role;
+
+-- Storage: borrar (storage.protect_delete exige el flag que activa la Storage API) (6)
+select set_config('storage.allow_delete_query', 'true', true);
+select pg_temp.login(pg_temp.id('a2'));
+with d as (delete from storage.objects where bucket_id = 'driver-docs' and name = pg_temp.id('a2')::text || '/license.jpg' returning 1)
+  select is((select count(*) from d), 0::bigint, 'no borra el objeto de un documento pendiente');
+with d as (delete from storage.objects where bucket_id = 'driver-docs' and name = pg_temp.id('a2')::text || '/selfie.jpg' returning 1)
+  select is((select count(*) from d), 1::bigint, 'borra un objeto huérfano (documento reemplazado)');
+with d as (delete from storage.objects where bucket_id = 'driver-docs' and name like pg_temp.id('a3')::text || '/%' returning 1)
+  select is((select count(*) from d), 0::bigint, 'no borra objetos de otro');
+reset role;
+select pg_temp.login(pg_temp.id('a4'));
+with d as (delete from storage.objects where bucket_id = 'driver-docs' and name like pg_temp.id('a4')::text || '/%' returning 1)
+  select is((select count(*) from d), 0::bigint, 'conductor aprobado no borra');
+reset role;
+select pg_temp.login(pg_temp.id('a5'), null, true);
+with d as (delete from storage.objects where bucket_id = 'driver-docs' and name like pg_temp.id('a5')::text || '/%' returning 1)
+  select is((select count(*) from d), 0::bigint, 'anónimo no borra');
+reset role;
+select pg_temp.login(pg_temp.id('b1'));
+with d as (delete from storage.objects where bucket_id = 'driver-docs' and name = pg_temp.id('b1')::text || '/selfie.jpg' returning 1)
+  select is((select count(*) from d), 1::bigint, 'sin fila de conductor borra su propio objeto');
+reset role;
+
+-- Historial rechazado, stale_review y reenvío (a8) (9)
+select pg_temp.login(pg_temp.id('a8'));
+select lives_ok($$select public.submit_driver_application(pg_temp.payload('a8'))$$, 'a8: primer envío');
+reset role;
+create temp table seen as select pg_temp.dids(pg_temp.id('a8')) as ids, (pg_temp.drv(pg_temp.id('a8'))).updated_at as upd;
+grant select on seen to public;
+select pg_temp.reject(pg_temp.id('a8'), 'Fotos borrosas, vuelve a subirlas');
+select is(pg_temp.cnt(pg_temp.id('a8'), 'rejected'), 8::bigint, 'a8: el admin rechazó los 8 documentos');
+select pg_temp.login(pg_temp.id('a8'));
+select lives_ok($$select public.submit_driver_application(pg_temp.payload('a8', '_2'))$$, 'a8: vuelve a postular con archivos nuevos');
+select is((select jsonb_array_length(documents) from public.get_my_driver_application()), 16, 'a8: get_my conserva el historial rechazado (8) + 8 pendientes');
+reset role;
+select is(pg_temp.cnt(pg_temp.id('a8'), 'pending') || '/' || pg_temp.cnt(pg_temp.id('a8'), 'rejected'), '8/8', 'a8: 8 pendientes y 8 rechazados (historial)');
+select throws_ok($$select pg_temp.admin_approve(pg_temp.id('a8'), (select ids from seen), (select upd from seen))$$, 'P0001', 'stale_review', 'aprobar con la lista vista antes del reenvío: stale_review');
+select throws_ok($$select pg_temp.admin_reject_seen(pg_temp.id('a8'), 'Motivo largo suficiente', (select upd - interval '1 second' from seen))$$, 'P0001', 'stale_review', 'rechazar con updated_at distinto: stale_review');
+select lives_ok($$select pg_temp.admin_reject_seen(pg_temp.id('a8'), 'Motivo largo suficiente', (select updated_at from public.drivers where profile_id = pg_temp.id('a8')))$$, 'rechazar con el updated_at vigente: OK');
+select is((pg_temp.drv(pg_temp.id('a8'))).status::text, 'rejected', 'a8: quedó rechazado');
+
+-- Número de socio: dos pendientes pueden declarar el mismo; al aprobar el segundo con el primero ya aprobado: union_number_taken.
+select pg_temp.login(pg_temp.id('c1'));
+select lives_ok($$select public.submit_driver_application(pg_temp.payload('c1') || '{"union_member_number": "777"}')$$, 'c1: envía con el n.º de socio 777');
+reset role;
+select pg_temp.login(pg_temp.id('c2'));
+select lives_ok($$select public.submit_driver_application(pg_temp.payload('c2') || '{"union_member_number": "777"}')$$, 'c2: otro pendiente declara el mismo n.º (no hay squatting)');
+reset role;
+select lives_ok($$select pg_temp.admin_flow(pg_temp.id('c1'))$$, 'c1: aprobado con el n.º 777');
+select throws_ok($$select pg_temp.admin_flow(pg_temp.id('c2'))$$, 'P0001', 'union_number_taken', 'c2: aprobar con el n.º de un aprobado: union_number_taken');
 
 select * from finish();
 rollback;

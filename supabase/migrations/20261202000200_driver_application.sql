@@ -6,9 +6,13 @@
 --    Claves: full_name?, ci_number, union_member_number, license_number?, vehicle{kind,plate,brand,model,color,year,ruat,ownership,owner_name?},
 --    documents{<document_type>: '<uid>/<archivo>.<ext>'} con TODOS los tipos de document_type (la misma lista que exige admin_review_driver).
 --  * Permitido sin fila (alta), pending (editar/reenviar) o rejected (volver a postular => pending, sin motivo). approved/suspended => invalid_state.
---  * Un documento reemplazado queda 'rejected' con reason 'replaced' (así el conjunto pending/approved que compara admin_review_driver es
---    coherente y el índice único una-vigente-por-tipo no choca). Los rechazados antiguos quedan como auditoría; get_my_driver_application
---    oculta los 'replaced'.
+--  * Un documento pendiente (nunca revisado) que se reemplaza se BORRA; los rechazados por el admin quedan como historial.
+--  * Las tablas drivers/vehicles/driver_documents ya no admiten INSERT/UPDATE directo desde la app: todo entra por este RPC.
+--  * El número de socio es único solo entre aprobados (índice parcial de rls_policies; la unicidad global ya se eliminó allí): varios
+--    pendientes pueden declarar el mismo número y la revisión admin lanza union_number_taken. Cualquier unique_violation residual
+--    sobre drivers se mapea al mismo código estable.
+--  * Subida a storage: se permite sin fila de conductor (el solicitante sube antes de enviar) salvo aprobados/suspendidos; el dueño puede
+--    borrar sus objetos no referenciados por un documento pendiente/aprobado (el tope de 20 no lo deja bloqueado tras rechazos).
 --  * Las fechas de SOAT/inspección NO las fija el conductor (solo admin_set_vehicle_docs): el vehículo nace/queda con fechas NULL si cambian
 --    tipo, placa, RUAT o propiedad (trigger vehicles_reset_docs).
 --  * Un RPC que lanza revierte todo: es atómico sin más trabajo.
@@ -41,7 +45,10 @@ begin
 
   -- Validación (antes de tocar nada) -----------------------------------------------------------------------------------
   if v_name is not null and char_length(v_name) not between 3 and 120 then raise exception 'invalid_name' using errcode = 'P0001'; end if;
-  if v_ci !~ '^\d{5,10}(-[0-9][A-Z])?$' then raise exception 'invalid_ci' using errcode = 'P0001'; end if;
+  if v_name is null and not exists (select 1 from public.profiles pr where pr.id = v_uid and nullif(btrim(coalesce(pr.full_name, '')), '') is not null) then
+    raise exception 'invalid_name' using errcode = 'P0001';
+  end if;
+  if v_ci !~ '^[0-9]{5,10}(-[0-9][A-Z])?$' then raise exception 'invalid_ci' using errcode = 'P0001'; end if;
   if v_union !~ '^[A-Za-z0-9-]{1,20}$' then raise exception 'invalid_union_number' using errcode = 'P0001'; end if;
   if v_license is not null and char_length(v_license) > 30 then raise exception 'invalid_license' using errcode = 'P0001'; end if;
 
@@ -55,7 +62,7 @@ begin
      or char_length(v_ruat) not between 1 and 30 then
     raise exception 'invalid_vehicle' using errcode = 'P0001';
   end if;
-  if coalesce(v_veh ->> 'year', '') !~ '^\d{4}$' then raise exception 'invalid_year' using errcode = 'P0001'; end if;
+  if coalesce(v_veh ->> 'year', '') !~ '^[0-9]{4}$' then raise exception 'invalid_year' using errcode = 'P0001'; end if;
   v_year := (v_veh ->> 'year')::int;
   if v_year < 1980 or v_year > extract(year from private.today_bo())::int + 1 then raise exception 'invalid_year' using errcode = 'P0001'; end if;
   if coalesce(v_veh ->> 'ownership', '') not in ('owner', 'hired') then raise exception 'invalid_ownership' using errcode = 'P0001'; end if;
@@ -78,14 +85,21 @@ begin
       raise exception 'document_not_found' using errcode = 'P0001';
     end if;
   end loop;
+  if (select count(distinct value) from jsonb_each_text(v_docs)) <> (select count(*) from jsonb_each_text(v_docs)) then
+    raise exception 'duplicate_document' using errcode = 'P0001';
+  end if;
 
   -- Conductor --------------------------------------------------------------------------------------------------------
   insert into public.drivers (profile_id) values (v_uid) on conflict (profile_id) do nothing;
   select d.status into v_status from public.drivers d where d.profile_id = v_uid for update;
   if v_status not in ('pending', 'rejected') then raise exception 'invalid_state' using errcode = 'P0001'; end if;
-  update public.drivers set status = 'pending', rejected_reason = null, approved_at = null,
-    union_member_number = v_union, license_number = v_license, ci_number = v_ci
-    where profile_id = v_uid;
+  begin
+    update public.drivers set status = 'pending', rejected_reason = null, approved_at = null,
+      union_member_number = v_union, license_number = v_license, ci_number = v_ci
+      where profile_id = v_uid;
+  exception when unique_violation then
+    raise exception 'union_number_taken' using errcode = 'P0001';
+  end;
   if v_name is not null then update public.profiles set full_name = v_name where id = v_uid; end if;
 
   -- Vehículo activo (el más reciente): se actualiza en sitio; si no hay, se crea.
@@ -102,18 +116,49 @@ begin
     raise exception 'plate_taken' using errcode = 'P0001';
   end;
 
-  -- Documentos: el vigente con otra ruta se marca reemplazado; el de la misma ruta se conserva.
+  -- Documentos: el pendiente con otra ruta se borra; el de la misma ruta se conserva.
   foreach v_type in array enum_range(null::public.document_type) loop
     v_path := v_docs ->> v_type::text;
     if exists (select 1 from public.driver_documents dd where dd.driver_id = v_uid and dd.type = v_type
                and dd.status in ('pending', 'approved') and dd.storage_path = v_path) then continue; end if;
-    update public.driver_documents set status = 'rejected', reason = 'replaced', reviewed_by = null, reviewed_at = null
-      where driver_id = v_uid and type = v_type and status in ('pending', 'approved');
+    delete from public.driver_documents where driver_id = v_uid and type = v_type and status = 'pending';
     insert into public.driver_documents (driver_id, type, storage_path) values (v_uid, v_type, v_path);
   end loop;
 end $$;
 revoke all on function public.submit_driver_application(jsonb) from public, anon;
 grant execute on function public.submit_driver_application(jsonb) to authenticated;
+
+-- Storage / permisos ---------------------------------------------------------------------------------------------------
+-- El solicitante nuevo no tiene fila en drivers hasta enviar la solicitud: puede subir salvo aprobados/suspendidos (anónimos, nunca).
+create or replace function private.can_upload_driver_doc() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select (select auth.uid()) is not null and not private.is_anon()
+    and not exists (select 1 from public.drivers d where d.profile_id = (select auth.uid()) and d.status in ('approved', 'suspended'))
+$$;
+
+-- Borrar: solo mi carpeta, mientras no esté aprobado/suspendido, y nunca un objeto referenciado por un documento pendiente/aprobado.
+create function private.can_delete_driver_doc(p_name text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select (select private.can_upload_driver_doc())
+    and (storage.foldername(p_name))[1] = (select auth.uid())::text
+    and not exists (select 1 from public.driver_documents dd where dd.driver_id = (select auth.uid()) and dd.storage_path = p_name
+                    and dd.status in ('pending', 'approved'))
+$$;
+revoke all on function private.can_delete_driver_doc(text) from public, anon;
+grant execute on function private.can_delete_driver_doc(text) to authenticated;
+create policy driver_docs_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'driver-docs' and (select private.can_delete_driver_doc(name)));
+
+-- Sin escritura directa: drivers, vehicles y driver_documents solo se escriben por RPC (SECURITY DEFINER).
+revoke insert, update on public.drivers, public.vehicles, public.driver_documents from authenticated;
+-- Las políticas de escritura y sus helpers quedan muertos (sin privilegio de tabla no se evalúan): se eliminan.
+drop policy drivers_insert on public.drivers;
+drop policy drivers_update on public.drivers;
+drop policy vehicles_insert on public.vehicles;
+drop policy vehicles_update on public.vehicles;
+drop policy driver_documents_insert on public.driver_documents;
+drop function private.my_vehicle_count();
+drop function private.vehicle_in_use(uuid);
 
 -- Mi solicitud: se amplía (misma función, columnas previas al inicio) con datos de edición, vehículo y documentos.
 -- Solo datos propios: el conductor ve su ruat/owner_name/fechas aquí (no por la API directa).
@@ -130,7 +175,7 @@ language sql stable security definer set search_path = '' as $$
     coalesce((select jsonb_agg(jsonb_build_object('id', dd.id, 'type', dd.type, 'storage_path', dd.storage_path, 'status', dd.status,
                 'reason', dd.reason, 'created_at', dd.created_at) order by dd.created_at desc, dd.id)
               from public.driver_documents dd
-              where dd.driver_id = d.profile_id and dd.reason is distinct from 'replaced'), '[]'::jsonb)
+              where dd.driver_id = d.profile_id), '[]'::jsonb)
   from public.drivers d where d.profile_id = (select auth.uid())
 $$;
 revoke all on function public.get_my_driver_application() from public, anon;
