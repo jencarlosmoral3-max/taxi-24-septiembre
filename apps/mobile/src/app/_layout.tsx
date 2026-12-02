@@ -56,9 +56,14 @@ export default function RootLayout() {
 // Sin sesion -> /login; con sesion y sin telefono -> /phone; si no, el resto de la app.
 function Gate() {
   const insets = useSafeAreaInsets();
-  const session = useSession();
-  const anon = !!session?.user.is_anonymous; // cuenta de prueba: sin telefono, no pasa por /phone
-  const phone = useMyPhone(anon ? undefined : session?.user.id);
+  const stored = useSession();
+  // La app ya no crea sesiones anonimas: una vieja se cierra y se trata como sin sesion (-> /login).
+  const legacyAnon = !!stored?.user.is_anonymous;
+  useEffect(() => {
+    if (legacyAnon) signOut().catch(() => {});
+  }, [legacyAnon]);
+  const session = legacyAnon ? null : stored;
+  const phone = useMyPhone(session?.user.id);
   const sessionLoaded = session !== undefined;
   const mode = useAppMode((s) => s.mode);
   const seenOnboarding = useOnboarding((s) => s.seen);
@@ -82,14 +87,14 @@ function Gate() {
   }, [ready]);
 
   if (!ready) return null;
-  if (session && !anon && phone.isPending && !phone.isError) {
+  if (session && phone.isPending && !phone.isError) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.bg }}>
         <ActivityIndicator color={theme.colors.primary} />
       </View>
     );
   }
-  if (session && !anon && phone.isError && phone.data === undefined) {
+  if (session && phone.isError && phone.data === undefined) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', gap: theme.spacing.md, padding: theme.size.screenPadding, paddingTop: insets.top + theme.size.screenPadding, paddingBottom: insets.bottom + theme.size.screenPadding, backgroundColor: theme.colors.bg }}>
         <Text variant="title20">No pudimos cargar tu cuenta</Text>
@@ -100,7 +105,7 @@ function Gate() {
     );
   }
   const hasSession = !!session;
-  const hasPhone = anon || !!phone.data;
+  const hasPhone = !!phone.data;
   const inApp = hasSession && hasPhone && profileDone;
   return (
     <>

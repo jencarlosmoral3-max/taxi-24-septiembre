@@ -3,8 +3,8 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Camera, GeoJSONSource, Layer, Marker, type LngLat } from '@maplibre/maplibre-react-native';
 import * as Location from 'expo-location';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
-import { useMutation } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useMutation, useMutationState } from '@tanstack/react-query';
+import { useCallback, useEffect, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AccessibilityInfo, Alert, Animated, BackHandler, Linking, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 
@@ -97,31 +97,48 @@ export async function sosWhatsApp(phone: string, driver: TripDriver) {
   Linking.openURL(`https://wa.me/591${phone}?text=${encodeURIComponent(text)}`).catch(() => Alert.alert('No se pudo abrir WhatsApp', 'Llama directamente a tu contacto.'));
 }
 
-// Envio del SOS: un id por pulsacion; reintentar con el mismo id no duplica la alerta. `data` = si la alerta llevo ubicacion.
+// Envio del SOS. El resultado vive en la cache de mutaciones (key ['sos']), no en la pantalla: si el viaje pasa de en-camino a en-curso
+// la nueva pantalla lo sigue mostrando y permite reintentar. El id del evento es de modulo: reintentar con el mismo id no duplica la alerta.
+let sosEventId: string | null = null;
+export type SosView = { isPending: boolean; isError: boolean; isSuccess: boolean; data: boolean | undefined; error: unknown; mutate: () => void };
+
 export function useSosSend(rideId: string | undefined) {
-  const eventId = useRef<string | null>(null);
-  const send = useMutation({
-    mutationFn: async () => {
-      eventId.current ??= uuidv4();
+  const m = useMutation({
+    mutationKey: ['sos'],
+    mutationFn: async (rid: string | undefined) => {
+      sosEventId ??= uuidv4();
       const position = await sosPosition();
-      await triggerSos({ clientEventId: eventId.current, rideId, position });
-      return position !== null;
+      await triggerSos({ clientEventId: sosEventId, rideId: rid, position });
+      return position !== null; // si la alerta llevo ubicacion
     },
   });
+  const all = useMutationState({
+    filters: { mutationKey: ['sos'] },
+    select: (x) => ({ status: x.state.status, data: x.state.data as boolean | undefined, error: x.state.error as unknown, rid: x.state.variables as string | undefined }),
+  });
+  const last = all[all.length - 1];
+  const mine = last && last.rid === rideId ? last : undefined;
+  const send: SosView = {
+    isPending: mine?.status === 'pending',
+    isError: mine?.status === 'error',
+    isSuccess: mine?.status === 'success',
+    data: mine?.data,
+    error: mine?.error,
+    mutate: () => m.mutate(rideId),
+  };
   const start = () => {
-    eventId.current = null;
-    send.reset();
-    send.mutate();
+    sosEventId = null;
+    m.mutate(rideId);
   };
   return { send, start };
 }
 
-type Sos = ReturnType<typeof useSosSend>['send'];
 const call110 = () => Linking.openURL('tel:110').catch(() => {});
 
 // Contenido del dialogo de SOS una vez enviado: sin ubicacion se dice y se ofrece llamar primero.
-export function SosSent({ send, contact, driver, onClose }: { send: Sos; contact: { name: string; phone: string } | null; driver: TripDriver; onClose: () => void }) {
+export function SosSent({ send, contact, driver, onClose }: { send: SosView; contact: { name: string; phone: string } | null; driver: TripDriver; onClose: () => void }) {
   const noPosition = send.isSuccess && send.data === false;
+  const callButton = <Button label="Llamar al 110" variant="danger" onPress={call110} />;
   return (
     <>
       <Text variant="title20" accessibilityRole="header" accessibilityLiveRegion="polite">
@@ -136,9 +153,9 @@ export function SosSent({ send, contact, driver, onClose }: { send: Sos; contact
       ) : (
         <Text muted>Avisamos al sindicato con tu ubicación. Si es una emergencia, llama al 110.</Text>
       )}
-      {noPosition && <Button label="Llamar al 110" variant="danger" onPress={call110} />}
+      {noPosition && callButton}
       {send.isError && <Button label="Reintentar" onPress={() => send.mutate()} />}
-      {!noPosition && <Button label="Llamar al 110" variant="danger" onPress={call110} />}
+      {!noPosition && callButton}
       {contact && <Button label={`Avisar a ${contact.name} por WhatsApp`} onPress={() => sosWhatsApp(contact.phone, driver)} />}
       <Button label="Cerrar" variant="secondary" onPress={onClose} />
     </>

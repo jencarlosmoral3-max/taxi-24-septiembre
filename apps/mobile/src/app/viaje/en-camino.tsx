@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Modal, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Modal, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, RatingStars, Text } from '@/components';
@@ -17,6 +17,7 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export default function EnCamino() {
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const { origin, destination } = useTripPoints();
   const { ride } = useActiveRide();
   const ok = useRideGuard(['assigned', 'driver_arrived']);
@@ -57,7 +58,7 @@ export default function EnCamino() {
   return (
     <View style={styles.root}>
       <RideMap origin={origin} driver={pos} kind={kind} />
-      <View style={[styles.panel, { paddingBottom: insets.bottom + theme.spacing.md }]}>
+      <View style={[styles.panel, { maxHeight: height * 0.75, paddingBottom: insets.bottom + theme.spacing.md }]}>
         {arrived ? (
           <View style={styles.banner} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${cap(VEHICLE_NOUN[kind].tu)} llegó. Placa ${driver.plate}`}>
             <MaterialCommunityIcons name="check-circle" size={theme.size.starInput} color={theme.colors.text} />
@@ -74,6 +75,8 @@ export default function EnCamino() {
           </Text>
         )}
 
+        {/* El encabezado (llego / distancia) queda fijo; el resto se desplaza en pantallas bajas (360x640). */}
+        <ScrollView style={styles.flexShrink} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.plateBox} accessible accessibilityLabel={`Placa ${driver.plate}. ${car}`}>
           <Text variant="body14" muted>
             Placa
@@ -150,6 +153,7 @@ export default function EnCamino() {
             style={styles.flex}
           />
         </View>
+        </ScrollView>
       </View>
 
       <Modal visible={sos !== 'closed'} transparent animationType="fade" onRequestClose={() => setSos('closed')} statusBarTranslucent>
@@ -170,6 +174,8 @@ export default function EnCamino() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.colors.bg },
   flex: { flex: 1 },
+  flexShrink: { flexShrink: 1 },
+  scroll: { gap: theme.spacing.sm },
   panel: {
     position: 'absolute',
     left: 0,

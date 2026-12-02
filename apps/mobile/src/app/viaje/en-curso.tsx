@@ -1,6 +1,6 @@
-import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useState } from 'react';
-import { Modal, StyleSheet, Vibration, View } from 'react-native';
+import { Linking, Modal, StyleSheet, Vibration, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text } from '@/components';
@@ -22,17 +22,13 @@ export default function EnCurso() {
   const driver = driverQ.data ?? DRIVER_PLACEHOLDER;
   const ok = useRideGuard(['in_progress']);
   // Un solo Modal para toda la secuencia (alerta de parada, confirmacion y enviada).
-  const [sos, setSos] = useState<'closed' | 'stop' | 'confirm' | 'sent'>('closed');
+  const { send, start: startSos } = useSosSend(ride?.id);
+  // Un SOS enviado desde en-camino que sigue en curso o fallo: se muestra su resultado y se puede reintentar.
+  const [sos, setSos] = useState<'closed' | 'stop' | 'confirm' | 'sent'>(send.isPending || send.isError ? 'sent' : 'closed');
   const [left, setLeft] = useState(LONG_STOP_COUNTDOWN_S);
   const longStop = useLongStop(ok);
   const { contact } = useTrustedContact();
-  const { send, start: startSos } = useSosSend(ride?.id);
-  // Pantalla encendida mientras dura el viaje (no se pierde la alerta de parada ni el mapa).
-  useEffect(() => {
-    if (!ok) return;
-    activateKeepAwakeAsync('ride').catch(() => {});
-    return () => void deactivateKeepAwake('ride').catch(() => {});
-  }, [ok]);
+  useKeepAwake('ride'); // pantalla encendida mientras dura el viaje (esta pantalla solo vive en in_progress)
   useHardwareBack(sos === 'closed' || sos === 'stop' ? noop : () => setSos('closed'));
 
   // Parada larga detectada y sin otro dialogo abierto.
@@ -40,7 +36,10 @@ export default function EnCurso() {
     if (!longStop.stopped || sos !== 'closed') return;
     longStop.dismiss();
     Vibration.vibrate([0, 500, 300, 500]);
-    setSos('stop'); // eslint-disable-line react-hooks/set-state-in-effect -- reaccion a la deteccion de parada + dialogo libre
+    /* eslint-disable react-hooks/set-state-in-effect -- reaccion a la deteccion de parada + dialogo libre */
+    setLeft(LONG_STOP_COUNTDOWN_S); // cada aviso empieza en 60 s, tambien tras "Estoy bien"
+    setSos('stop');
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, [longStop, sos]);
 
   useEffect(() => {
@@ -83,9 +82,12 @@ export default function EnCurso() {
           </Text>
         </View>
         {longStop.noPermission && (
-          <Text variant="body14" muted>
-            Activa la ubicación para recibir alertas de parada
-          </Text>
+          <>
+            <Text variant="body14" muted>
+              Activa la ubicación para recibir alertas de parada
+            </Text>
+            <Button label="Abrir ajustes" variant="secondary" onPress={() => Linking.openSettings().catch(() => {})} />
+          </>
         )}
         <Button label="SOS" variant="danger" accessibilityLabel="SOS, pedir ayuda" onPress={() => setSos('confirm')} />
         <Button label="Compartir viaje" variant="secondary" disabled={!driverQ.data} onPress={() => shareTrip(driver, destName)} />

@@ -45,7 +45,7 @@ async function register() {
 let asked = false;
 
 // Pide el permiso de avisos (Android 13+: POST_NOTIFICATIONS) tras una linea que explica el motivo, una sola vez por sesion de la app.
-// No se llama al abrir la app: choca con el aviso previo de ubicacion. Si ya esta concedido solo registra el token.
+// El pasajero lo pide al hacer su primer viaje (choca con el aviso previo de ubicacion si se pide al abrir); el conductor lo necesita desde el inicio. Si ya esta concedido solo registra el token.
 export async function askPushPermission(why: string) {
   if (!supported()) return;
   try {

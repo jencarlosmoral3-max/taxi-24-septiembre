@@ -37,7 +37,9 @@ function Row({ icon, label, onPress, danger, busy }: { icon: React.ComponentProp
 export default function Perfil() {
   const session = useSession();
   const phone = useMyPhone(session?.user.id).data;
-  const isDriver = !!useDriverApplication().data; // con solicitud de conductor hay documentos y vehiculo que borrar
+  const app = useDriverApplication();
+  const isDriver = !!app.data; // con solicitud de conductor hay documentos y vehiculo que borrar
+  const mayBeDriver = isDriver || app.isPending || app.isError; // sin saberlo, el aviso incluye los documentos
   const { mode, setMode } = useAppMode();
   const setupName = useProfileSetup((s) => s.name);
   const name = setupName || (session?.user.user_metadata?.full_name as string | undefined) || 'Pasajero';
@@ -49,8 +51,8 @@ export default function Perfil() {
       setMode(m);
       router.replace('/');
     };
-    if (m !== 'driver') return apply();
-    Alert.alert('Cambiar a modo conductor', 'Cambiar a modo conductor: tendrás que registrar tu vehículo si aún no lo hiciste.', [
+    if (m !== 'driver' || isDriver) return apply(); // quien ya es conductor no necesita el aviso
+    Alert.alert('Cambiar a modo conductor', 'Tendrás que registrar tu vehículo si aún no lo hiciste.', [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Cambiar', onPress: apply },
     ]);
@@ -67,15 +69,17 @@ export default function Perfil() {
   const deleteAccount = async () => {
     setDeleting(true);
     setDeleteError(null);
-    // El cliente corta a los 30 s (lib/supabase.ts): el error llega aqui como fallo de red.
-    const { error } = await supabase.functions.invoke('delete-account').catch((e: unknown) => ({ error: e as Error }));
+    // invoke no rechaza: devuelve { error }. El cliente corta a los 90 s (lib/supabase.ts); sin respuesta HTTP no se sabe si el servidor borro la cuenta.
+    const { error } = await supabase.functions.invoke('delete-account');
     if (error) {
       setDeleting(false);
       const body = await (error as { context?: Response }).context?.json?.().catch(() => null);
       setDeleteError(
         body?.error === 'active_ride'
           ? 'Tienes un viaje en curso o pendiente. Termínalo o cancélalo antes de eliminar tu cuenta.'
-          : 'No se pudo eliminar la cuenta. Revisa tu conexión e inténtalo de nuevo.',
+          : error.name === 'FunctionsFetchError'
+            ? 'No pudimos confirmar la eliminación. Revisa tu conexión y vuelve a intentarlo.'
+            : 'No se pudo eliminar la cuenta. Inténtalo de nuevo.',
       );
       return;
     }
@@ -87,7 +91,7 @@ export default function Perfil() {
   const confirmDelete = () =>
     Alert.alert(
       'Eliminar cuenta',
-      `Esta acción es permanente y no se puede deshacer. Se borrarán tus datos personales (nombre, teléfono, foto, contacto de confianza)${isDriver ? ', tus documentos de conductor' : ''} y los comentarios que escribiste.${isDriver ? ' Dejarás de ser conductor del sindicato.' : ''}\n\nSe conservan los viajes (origen, destino y recorrido), las calificaciones y las alertas SOS, sin tu nombre, como registro de seguridad del sindicato.`,
+      `Esta acción es permanente y no se puede deshacer. Se borrarán tus datos personales (nombre, teléfono, foto, contacto de confianza) y los comentarios que escribiste.${isDriver ? ' También se borran tus documentos de conductor y dejarás de ser conductor del sindicato.' : mayBeDriver ? ' Si te registraste como conductor, también se borran tus documentos.' : ''}\n\nSe conservan los viajes (origen, destino y recorrido), las calificaciones y las alertas SOS, sin tu nombre, como registro de seguridad del sindicato.`,
       [
         { text: 'Cancelar', style: 'cancel' },
         { text: 'Eliminar mi cuenta', style: 'destructive', onPress: deleteAccount },
