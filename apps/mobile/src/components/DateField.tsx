@@ -1,10 +1,11 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 
 import { theme } from '@/theme/theme';
 
+import { Button } from './Button';
 import { Text } from './Text';
 import { fieldStyles } from './TextField';
 
@@ -25,9 +26,10 @@ type Props = {
 // Fecha elegida con el selector nativo; se ve como un TextField. Con valor, la X lo vacía.
 export function DateField({ label, value, onChange, minimumDate, maximumDate, error, placeholder = 'Elegir fecha' }: Props) {
   const [open, setOpen] = useState(false);
-  // Android-only (por ahora): el diálogo nativo se cierra al elegir; en iOS el selector sería en línea y esto lo cerraría al primer cambio.
+  const ios = Platform.OS === 'ios';
+  // Android: el diálogo nativo se cierra al elegir. iOS: el selector (spinner) sigue abierto hasta tocar "Listo".
   const onPick = (e: DateTimePickerEvent, d?: Date) => {
-    setOpen(false);
+    if (!ios) setOpen(false);
     if (e.type === 'set' && d) onChange(d);
   };
   return (
@@ -57,7 +59,8 @@ export function DateField({ label, value, onChange, minimumDate, maximumDate, er
           {error}
         </Text>
       )}
-      {open && <DateTimePicker value={value ?? minimumDate} mode="date" minimumDate={minimumDate} maximumDate={maximumDate} onChange={onPick} />}
+      {open && <DateTimePicker value={value ?? minimumDate} mode="date" display={ios ? 'spinner' : undefined} minimumDate={minimumDate} maximumDate={maximumDate} onChange={onPick} />}
+      {open && ios && <Button label="Listo" variant="secondary" onPress={() => { if (!value) onChange(minimumDate); setOpen(false); }} />}
     </View>
   );
 }

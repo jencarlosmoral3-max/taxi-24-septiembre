@@ -2,7 +2,21 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/Text';
+import type { PhotoKey } from '@/lib/driverCore';
 import { theme } from '@/theme/theme';
+
+export const PHOTO_LABELS: Record<PhotoKey, string> = {
+  license: 'Licencia de conducir',
+  ciFront: 'Carnet de identidad (anverso)',
+  ciBack: 'Carnet de identidad (reverso)',
+  car: 'Foto del vehículo',
+  selfie: 'Selfie',
+  ruat: 'RUAT (registro del vehículo)',
+  soat: 'SOAT',
+  roseta: 'Roseta de inspección técnica vehicular',
+};
+// Paso del registro donde se toma cada foto.
+export const photoStep = (k: PhotoKey) => (k === 'car' || k === 'selfie' ? 3 : 1);
 
 // Tocar abre camara / galeria (lo decide el padre en onPress). `note` reemplaza el texto de estado (p. ej. motivo de rechazo).
 export function PhotoSlot({ label, ready, onPress, note, disabled }: { label: string; ready: boolean; onPress: () => void; note?: string; disabled?: boolean }) {
