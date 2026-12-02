@@ -6,8 +6,8 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { asset } from "@/lib/format";
 import { Icon, type IconName } from "./icons";
+import { useAdmin } from "./auth-gate";
 import { useSos } from "./sos-context";
-import { adminActual } from "@/mock/data";
 
 const links: { href: string; label: string; icon: IconName }[] = [
   { href: "/solicitudes", label: "Solicitudes", icon: "solicitudes" },
@@ -58,6 +58,7 @@ const wordmark = (cls: string) => (
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const [abierto, setAbierto] = useState(false);
+  const { email, cerrarSesion } = useAdmin();
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
@@ -88,12 +89,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex min-h-16 items-center justify-end gap-4 border-b border-border px-4 py-2 md:px-6 lg:px-8">
           <div className="text-right leading-tight">
-            <p className="text-sm font-medium">{adminActual.nombre}</p>
-            <p className="text-xs text-text-muted">{adminActual.rol}</p>
+            <p className="text-sm font-medium">{email}</p>
+            <p className="text-xs text-text-muted">Administrador</p>
           </div>
-          <Link href="/login" className="btn-secondary">
+          <button type="button" onClick={cerrarSesion} className="btn-secondary">
             Cerrar sesión
-          </Link>
+          </button>
         </header>
         <main className="flex-1 p-4 md:p-6 lg:p-8">{children}</main>
       </div>

@@ -37,6 +37,8 @@ jobs:
       - run: pnpm --filter @taxi24/admin build
         env:
           NEXT_PUBLIC_BASE_PATH: /taxi-24-septiembre
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -44,7 +46,7 @@ jobs:
 
   deploy:
     needs: build
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && vars.NEXT_PUBLIC_SUPABASE_URL != '' # sin configurar, Pages conserva el panel demo anterior
     runs-on: ubuntu-latest
     permissions:
       pages: write

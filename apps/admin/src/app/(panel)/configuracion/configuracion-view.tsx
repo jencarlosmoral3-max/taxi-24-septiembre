@@ -1,12 +1,16 @@
 "use client";
 
-import { useState } from "react";
-import { TIPO_LABEL, ZONA_LABEL, configuracionInicial, type TipoVehiculo, type Zona } from "@/mock/data";
+import { useCallback, useEffect, useState } from "react";
+import { TIPO_LABEL, ZONA_LABEL, type Enums } from "@/lib/labels";
+import { mensajeError, supabase } from "@/lib/supabase";
+
+type TipoVehiculo = Enums["vehicle_kind"];
+type Zona = Enums["fare_zone"];
 
 type Spec = { key: string; label: string; unidad: string; min: number; max: number; step: number };
 
 const TIPOS: TipoVehiculo[] = ["taxi", "moto"];
-const ZONAS: Zona[] = ["urbano", "intermunicipal", "expreso"];
+const ZONAS: Zona[] = ["urban", "intermunicipal", "express"];
 const COLS = [
   { campo: "base", titulo: "Base", unidad: "Bs", min: 1, max: 100, step: 0.5 },
   { campo: "km", titulo: "Por km", unidad: "Bs", min: 0.5, max: 20, step: 0.1 },
@@ -14,7 +18,7 @@ const COLS = [
   { campo: "minima", titulo: "Mínima", unidad: "Bs", min: 1, max: 200, step: 0.5 },
 ] as const;
 // Únicos valores confirmados en la reunión con el sindicato (el resto es provisional).
-const CONFIRMADOS = new Set(["tarifa.taxi.urbano.km", "tarifa.moto.urbano.km"]);
+const CONFIRMADOS = new Set(["tarifa.taxi.urban.km", "tarifa.moto.urban.km"]);
 
 const nombreCelda = (t: TipoVehiculo, z: Zona, titulo: string) => `${TIPO_LABEL[t]} ${ZONA_LABEL[z].toLowerCase()}, ${titulo.toLowerCase()}`;
 
@@ -37,19 +41,30 @@ const ayudaGeneral: Record<string, string> = {
   paradaLargaMin: "Minutos detenido en pleno viaje antes de avisar al pasajero y a la central.",
 };
 
-function inicial(): Record<string, string> {
-  const c = configuracionInicial;
+const COL_DB = { base: "base_cents", km: "per_km_cents", min: "per_min_cents", minima: "min_fare_cents" } as const;
+const aBs = (cents: number) => String(cents / 100);
+const num = (v: string) => Number(v.trim().replace(",", "."));
+
+async function leer(): Promise<{ vals?: Record<string, string>; error?: string }> {
+  const sb = supabase();
+  const [tarifas, tipos, cfg] = await Promise.all([
+    sb.from("fare_rates").select("*"),
+    sb.from("service_kinds").select("*"),
+    sb.from("app_config").select("offer_ttl_s, ride_ttl_s, long_stop_s").single(),
+  ]);
+  const err = tarifas.error ?? tipos.error ?? cfg.error;
+  if (err) return { error: mensajeError(err) };
   const v: Record<string, string> = {
-    expiracionOfertaS: String(c.expiracionOfertaS),
-    expiracionPedidoMin: String(c.expiracionPedidoMin),
-    paradaLargaMin: String(c.paradaLargaMin),
+    expiracionOfertaS: String(cfg.data!.offer_ttl_s),
+    expiracionPedidoMin: String(cfg.data!.ride_ttl_s / 60),
+    paradaLargaMin: String(cfg.data!.long_stop_s / 60),
   };
-  for (const t of TIPOS) {
-    v[`radio.${t}`] = String(c.radioKm[t]);
-    v[`libres.${t}`] = String(c.kmLibres[t]);
-    for (const z of ZONAS) for (const col of COLS) v[`tarifa.${t}.${z}.${col.campo}`] = String(c.tarifas[t][z][col.campo]);
+  for (const r of tarifas.data!) for (const c of COLS) v[`tarifa.${r.kind}.${r.zone}.${c.campo}`] = aBs(r[COL_DB[c.campo]]);
+  for (const k of tipos.data!) {
+    v[`radio.${k.kind}`] = String(k.search_radius_m / 1000);
+    v[`libres.${k.kind}`] = String(k.pickup_free_m / 1000);
   }
-  return v;
+  return { vals: v };
 }
 
 const coma = (n: number) => String(n).replace(".", ",");
@@ -65,19 +80,81 @@ function validar(s: Spec, valor: string): string | undefined {
 }
 
 export function ConfiguracionView() {
-  const [vals, setVals] = useState<Record<string, string>>(inicial);
+  const [vals, setVals] = useState<Record<string, string>>();
+  const [base, setBase] = useState<Record<string, string>>({});
+  const [errorCarga, setErrorCarga] = useState<string>();
   const [errores, setErrores] = useState<Record<string, string | undefined>>({});
   const [guardado, setGuardado] = useState(false);
+  const [errorGuardar, setErrorGuardar] = useState<string>();
+  const [ocupado, setOcupado] = useState(false);
 
-  function guardar(e: React.FormEvent) {
+  const cargar = useCallback(async (conservar: string[] = []) => {
+    const r = await leer();
+    if (r.error) return setErrorCarga(r.error);
+    setErrorCarga(undefined);
+    setVals((prev) => ({ ...r.vals!, ...Object.fromEntries(conservar.filter((k) => prev?.[k] !== undefined).map((k) => [k, prev![k]])) }));
+    setBase(r.vals!);
+  }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial: el setState ocurre tras el await
+  useEffect(() => void cargar(), [cargar]);
+
+  async function guardar(e: React.FormEvent) {
     e.preventDefault();
+    if (!vals) return;
+    setGuardado(false);
+    setErrorGuardar(undefined);
     const nuevos: Record<string, string | undefined> = {};
     for (const s of specs) nuevos[s.key] = validar(s, vals[s.key]);
     setErrores(nuevos);
     const primero = specs.find((s) => nuevos[s.key]);
-    if (primero) document.getElementById(primero.key)?.focus();
-    setGuardado(!primero); // mock: la fase 2 persiste en Supabase
+    if (primero) return document.getElementById(primero.key)?.focus();
+
+    // Solo se escriben las filas que cambiaron (cada UPDATE queda en config_audit).
+    const cambio = (keys: string[]) => keys.some((k) => vals[k] !== base[k]);
+    const sb = supabase();
+    const fallos: string[] = [];
+    const fallidas: string[] = []; // celdas que no se guardaron: conservan lo que el usuario escribió
+    // El UPDATE sin permiso (RLS) no falla: afecta 0 filas; por eso se pide la fila de vuelta.
+    const run = async (nombre: string, keys: string[], q: PromiseLike<{ data: unknown[] | null; error: { message?: string } | null }>) => {
+      const { data, error } = await q;
+      if (error) fallos.push(`${nombre}: ${mensajeError(error)}`);
+      else if (!data?.length) fallos.push(`${nombre}: no se guardó (¿tu cuenta es administradora?)`);
+      else return;
+      fallidas.push(...keys);
+    };
+    setOcupado(true);
+    for (const t of TIPOS) {
+      for (const z of ZONAS) {
+        const keys = COLS.map((c) => `tarifa.${t}.${z}.${c.campo}`);
+        if (!cambio(keys)) continue;
+        const patch = {
+          base_cents: Math.round(num(vals[keys[0]]) * 100),
+          per_km_cents: Math.round(num(vals[keys[1]]) * 100),
+          per_min_cents: Math.round(num(vals[keys[2]]) * 100),
+          min_fare_cents: Math.round(num(vals[keys[3]]) * 100),
+        };
+        await run(`Tarifa ${TIPO_LABEL[t]} ${ZONA_LABEL[z]}`, keys, sb.from("fare_rates").update(patch).eq("kind", t).eq("zone", z).select());
+      }
+      if (cambio([`radio.${t}`, `libres.${t}`])) {
+        await run(`Búsqueda de ${TIPO_LABEL[t]}`, [`radio.${t}`, `libres.${t}`], sb.from("service_kinds").update({
+          search_radius_m: Math.round(num(vals[`radio.${t}`]) * 1000), pickup_free_m: Math.round(num(vals[`libres.${t}`]) * 1000),
+        }).eq("kind", t).select());
+      }
+    }
+    if (cambio(["expiracionOfertaS", "expiracionPedidoMin", "paradaLargaMin"])) {
+      await run("Tiempos y alertas", ["expiracionOfertaS", "expiracionPedidoMin", "paradaLargaMin"], sb.from("app_config").update({
+        offer_ttl_s: Math.round(num(vals.expiracionOfertaS)), ride_ttl_s: Math.round(num(vals.expiracionPedidoMin) * 60),
+        long_stop_s: Math.round(num(vals.paradaLargaMin) * 60),
+      }).eq("id", true).select());
+    }
+    setOcupado(false);
+    await cargar(fallidas); // vuelve a leer lo que quedó guardado realmente
+    if (fallos.length) setErrorGuardar(fallos.join(" · "));
+    else setGuardado(true);
   }
+
+  if (errorCarga) return <p role="alert" className="msg-error">No se pudo cargar la configuración: {errorCarga}</p>;
+  if (!vals) return <p role="status">Cargando configuración…</p>;
 
   // Campo numérico reutilizado en las tablas y en la lista de parámetros generales.
   const entrada = (key: string, extra?: { sufijo?: string }) => {
@@ -203,10 +280,9 @@ export function ConfiguracionView() {
         </section>
 
         <div className="flex flex-wrap items-center gap-4">
-          <button type="submit" className="btn-primary">Guardar cambios</button>
-          <p role="status" className="text-sm font-medium text-success">
-            {guardado ? "Cambios guardados (demo, no se guardan)." : ""}
-          </p>
+          <button type="submit" className="btn-primary" disabled={ocupado}>Guardar cambios</button>
+          <p role="status" className="text-sm font-medium text-success">{guardado ? "Cambios guardados." : ""}</p>
+          {errorGuardar && <p role="alert" className="msg-error text-sm">{errorGuardar}</p>}
         </div>
       </form>
     </>

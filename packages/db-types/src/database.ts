@@ -366,6 +366,33 @@ isOneToOne: false
               "inspection_expires_at": string,"kind": Database["public"]['Enums']["vehicle_kind"],"owner_name": string,"ownership": Database["public"]['Enums']["vehicle_ownership"],"ruat": string,"soat_expires_at": string
             }[]
                            },
+"admin_list_driver_applications":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"admin_list_drivers":
+{ Args: { "p_kind"?: Database["public"]['Enums']["vehicle_kind"] }; Returns: {
+              "brand": string,"color": string,"completed_rides": number,"driver_id": string,"full_name": string,"inspection_expires_at": string,"kind": Database["public"]['Enums']["vehicle_kind"],"model": string,"owner_name": string,"ownership": Database["public"]['Enums']["vehicle_ownership"],"phone": string,"plate": string,"rating_avg": number,"soat_expires_at": string,"status": Database["public"]['Enums']["driver_status"],"union_member_number": string,"vehicle_id": string,"year": number
+            }[]
+                           },
+"admin_list_rides":
+{ Args: { "p_before"?: string,"p_before_id"?: string,"p_limit"?: number,"p_status"?: (Database["public"]['Enums']["ride_status"])[] }; Returns: {
+              "created_at": string,"destination_text": string,"driver_name": string,"driver_union_number": string,"fare_zone": Database["public"]['Enums']["fare_zone"],"final_fare_cents": number,"id": string,"offered_fare_cents": number,"origin_text": string,"passenger_name": string,"service_kind": Database["public"]['Enums']["vehicle_kind"],"status": Database["public"]['Enums']["ride_status"]
+            }[]
+                           },
+"admin_list_sos":
+{ Args: { "p_only_open"?: boolean }; Returns: {
+              "created_at": string,"destination_text": string,"driver_name": string,"handled_at": string,"id": string,"lat": number,"lng": number,"origin_text": string,"passenger_name": string,"reporter_name": string,"ride_id": string,"service_kind": Database["public"]['Enums']["vehicle_kind"]
+            }[]
+                           },
+"admin_resolve_sos":
+{ Args: { "p_sos_id": string }; Returns: undefined
+                           },
+"admin_review_driver":
+{ Args: { "p_approve": boolean,"p_document_ids"?: (string)[],"p_driver_id": string,"p_reason"?: string,"p_seen_updated_at"?: string }; Returns: undefined
+                           },
+"admin_set_driver_status":
+{ Args: { "p_driver_id": string,"p_status": Database["public"]['Enums']["driver_status"] }; Returns: undefined
+                           },
 "admin_set_vehicle_docs":
 { Args: { "p_inspection_expires_at": string,"p_soat_expires_at": string,"p_vehicle_id": string }; Returns: undefined
                            },

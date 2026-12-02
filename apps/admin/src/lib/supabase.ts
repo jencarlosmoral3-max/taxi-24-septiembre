@@ -1,0 +1,54 @@
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@vyro/db-types";
+
+export const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+
+let client: SupabaseClient<Database> | undefined;
+
+// Perezoso: el export estático prerenderiza las páginas sin variables de entorno ni localStorage.
+export function supabase(): SupabaseClient<Database> {
+  if (client) return client;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) throw new Error("Falta configurar NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY.");
+  client = createClient<Database>(url, key, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce", storage: window.localStorage },
+  });
+  return client;
+}
+
+// Rol del JWT que ve la base (app_metadata.role); solo decide qué mostrar: la autoridad es RLS/RPC.
+export function esAdmin(accessToken: string | undefined): boolean {
+  if (!accessToken) return false;
+  try {
+    const b64 = accessToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const claims = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)))) as {
+      app_metadata?: { role?: string };
+    };
+    return claims.app_metadata?.role === "admin";
+  } catch {
+    return false;
+  }
+}
+
+const ERRORES: Record<string, string> = {
+  documents_expired: "El SOAT o la inspección están vencidos o sin fecha. Fíjalas en «Vigencias» antes de aprobar.",
+  missing_documents: "Faltan documentos por subir. No se puede aprobar.",
+  no_vehicle: "El conductor no tiene un vehículo registrado.",
+  reason_required: "Escribe un motivo de al menos 10 caracteres.",
+  invalid_state: "El estado ya cambió. Recarga la página.",
+  driver_not_found: "No se encontró al conductor.",
+  vehicle_not_found: "No se encontró el vehículo.",
+  sos_not_found: "No se encontró la alerta.",
+  invalid_input: "Datos inválidos. Revisa las fechas.",
+  stale_review: "La solicitud cambió mientras la revisabas. Recarga y vuelve a revisarla.",
+  union_number_taken: "Ese número de socio ya lo usa otro conductor aprobado.",
+  driver_busy: "El conductor tiene un viaje en curso. Espera a que termine para suspenderlo.",
+  not_allowed: "Tu cuenta no tiene permiso para esta acción.",
+};
+
+// Los RPC lanzan códigos (message); PostgREST agrega el detalle de las restricciones. Se traducen o se muestran tal cual.
+export function mensajeError(e: { message?: string } | null | undefined): string {
+  const m = e?.message ?? "Error desconocido";
+  return ERRORES[m] ?? m;
+}
