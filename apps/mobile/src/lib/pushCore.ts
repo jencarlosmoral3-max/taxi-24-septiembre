@@ -1,8 +1,8 @@
 // Lógica pura de las notificaciones push (sin React Native): a dónde lleva cada tipo y cuándo no mostrar el aviso.
-export type PushKind = 'ride_requested' | 'offer_received' | 'offer_accepted' | 'ride_assigned' | 'driver_arrived' | 'ride_cancelled';
+export type PushKind = 'ride_requested' | 'offer_received' | 'offer_accepted' | 'ride_assigned' | 'driver_arrived' | 'ride_cancelled' | 'driver_approved' | 'driver_rejected';
 export type PushMode = 'passenger' | 'driver';
 
-const KINDS: PushKind[] = ['ride_requested', 'offer_received', 'offer_accepted', 'ride_assigned', 'driver_arrived', 'ride_cancelled'];
+const KINDS: PushKind[] = ['ride_requested', 'offer_received', 'offer_accepted', 'ride_assigned', 'driver_arrived', 'ride_cancelled', 'driver_approved', 'driver_rejected'];
 
 export function parseKind(data: unknown): PushKind | null {
   const k = (data as { kind?: unknown } | null)?.kind;
@@ -24,6 +24,10 @@ export function routeFor(kind: PushKind, mode: PushMode): string | null {
       return mode === 'passenger' ? '/viaje/en-camino' : null;
     case 'ride_cancelled':
       return mode === 'driver' ? '/conductor' : '/';
+    case 'driver_approved':
+      return '/conductor';
+    case 'driver_rejected':
+      return '/conductor/pendiente';
   }
 }
 
@@ -35,5 +39,7 @@ const SCREENS: Record<PushKind, string[]> = {
   ride_assigned: ['/viaje/esperando', '/viaje/en-camino'],
   driver_arrived: ['/viaje/en-camino'],
   ride_cancelled: ['/viaje/esperando', '/viaje/en-camino', '/conductor/esperando', '/conductor/recoger', '/conductor/solicitud'],
+  driver_approved: ['/conductor'],
+  driver_rejected: ['/conductor/pendiente'],
 };
 export const suppressInForeground = (kind: PushKind | null, pathname: string) => !!kind && SCREENS[kind].includes(pathname);
