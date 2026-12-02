@@ -1,5 +1,5 @@
 begin;
-select plan(126);
+select plan(131);
 
 -- Usuarios (ids de 2 hex): pasajeros a1..d1; conductores e1 (taxi válido), e2 (moto válido), e3 (taxi SOAT vencido),
 -- e4 (taxi sin inspección), e5 (pendiente, para vehículos); ad (admin); f1 (anónimo).
@@ -246,8 +246,10 @@ select is((select count(*)::int from public.config_audit where new->>'kind' = 't
   and (old->>'per_km_cents')::int = 300), 1, 'el cambio quedó en config_audit');
 -- Vehículos: e5 (pendiente) registra una moto como chofer.
 select pg_temp.login(pg_temp.id('e5'));
-select lives_ok($$insert into public.vehicles (driver_id, plate, kind, ownership, owner_name, inspection_expires_at)
-  values (pg_temp.id('e5'), '5555EEE', 'moto', 'hired', 'Don Pedro', current_date + 100)$$, 'el conductor registra tipo, chofer, dueño e inspección');
+select lives_ok($$insert into public.vehicles (driver_id, plate, kind, ownership, owner_name)
+  values (pg_temp.id('e5'), '5555EEE', 'moto', 'hired', 'Don Pedro')$$, 'el conductor registra tipo, chofer y dueño');
+select throws_ok($$insert into public.vehicles (driver_id, plate, soat_expires_at) values (pg_temp.id('e5'), '7777GGG', current_date + 100)$$, '42501', null, 'insertar soat_expires_at desde la app: permission denied');
+select throws_ok($$insert into public.vehicles (driver_id, plate, inspection_expires_at) values (pg_temp.id('e5'), '7777GGG', current_date + 100)$$, '42501', null, 'insertar inspection_expires_at desde la app: permission denied');
 select throws_ok($$insert into public.vehicles (driver_id, plate, ownership) values (pg_temp.id('e5'), '6666FFF', 'hired')$$, '23514', null, 'chofer sin nombre del dueño rechazado');
 select is((select kind::text || '/' || ownership::text from public.vehicles where plate = '5555EEE'), 'moto/hired', 'kind y ownership legibles por el conductor');
 
@@ -276,6 +278,20 @@ select pg_temp.login(pg_temp.id('e2'));
 select lives_ok($$select public.upsert_driver_location(-63.18, -17.78)$$, 'e2 en línea con SOAT recién vencido: el latido no falla');
 reset role;
 select is((select count(*)::int from private.nearby_driver_ids(pg_temp.g('rb'))), 0, 'y ya no es emparejado');
+
+-- Vehículo sin fechas (alta desde la app): no se empareja hasta que el admin las fija.
+update public.drivers set status = 'approved', union_member_number = 'S-5' where profile_id = pg_temp.id('e5');
+insert into public.driver_locations (driver_id, location, is_online, updated_at) values (pg_temp.id('e5'), 'SRID=4326;POINT(-63.180 -17.780)', true, now());
+select is((select count(*)::int from private.nearby_driver_ids(pg_temp.g('rb')) where driver_id = pg_temp.id('e5')), 0, 'vehículo sin fechas: no emparejado');
+select pg_temp.login(pg_temp.id('ad'), 'admin');
+select public.admin_set_vehicle_docs((select id from public.vehicles where plate = '5555EEE'), current_date + 60, current_date + 60);
+reset role;
+select is((select count(*)::int from private.nearby_driver_ids(pg_temp.g('rb')) where driver_id = pg_temp.id('e5')), 1, 'tras admin_set_vehicle_docs: emparejado');
+-- Sin fila en service_kinds: config_missing (no un NULL silencioso).
+delete from public.service_kinds where kind = 'moto';
+select pg_temp.login(pg_temp.id('a1'));
+select throws_ok($$select public.create_ride(-63.2038, -17.78, -63.18, -17.79, 'Casa', 'Centro', 500, 1::smallint, null, 'moto')$$, 'P0001', 'config_missing', 'sin service_kinds: config_missing');
+reset role;
 
 select * from finish();
 rollback;

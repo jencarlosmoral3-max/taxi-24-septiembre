@@ -30,11 +30,13 @@ comment on column public.vehicles.inspection_expires_at is 'Vencimiento de la in
 
 -- kind/ownership son públicos (los ve la contraparte como el resto de columnas); owner_name e inspection_expires_at no, como ruat/soat.
 grant select (kind, ownership) on public.vehicles to authenticated;
-grant insert (kind, ownership, owner_name, inspection_expires_at) on public.vehicles to authenticated;
+grant insert (kind, ownership, owner_name) on public.vehicles to authenticated;
 grant update (kind, ownership, owner_name) on public.vehicles to authenticated;
--- Las fechas de vigencia son AUTODECLARADAS por el conductor: puede declararlas al registrar el vehículo (INSERT, pendiente) pero
--- no cambiarlas después. Solo el admin las fija (admin_set_vehicle_docs) tras revisar los documentos subidos, y en cada renovación.
-revoke update (soat_expires_at) on public.vehicles from authenticated;
+-- Las fechas de vigencia NO se insertan ni se editan desde la app: solo el admin las fija (admin_set_vehicle_docs) tras revisar los
+-- documentos subidos, y en cada renovación. Un vehículo nuevo nace con fechas NULL (inválido) y no se empareja hasta entonces.
+-- OJO: los vehículos existentes también tienen NULL en inspection_expires_at y soat_expires_at pudo ser autodeclarado; quedan fuera
+-- del emparejamiento hasta que el sindicato fije las fechas (el remoto tenía 0 conductores el 2026-12-01).
+revoke insert (soat_expires_at), update (soat_expires_at) on public.vehicles from authenticated;
 
 -- Tipos de servicio y tarifas -------------------------------------------------------------------------------------------
 create table public.service_kinds (
@@ -289,6 +291,9 @@ begin
     raise exception 'invalid_input' using errcode = 'P0001';
   end if;
   select sk.max_passengers into v_max_pax from public.service_kinds sk where sk.kind = p_service_kind;
+  if v_max_pax is null then
+    raise exception 'config_missing' using errcode = 'P0001';
+  end if;
   if p_passenger_count is null or p_passenger_count not between 1 and 8 or p_passenger_count > v_max_pax then
     raise exception 'invalid_passenger_count' using errcode = 'P0001';
   end if;
@@ -629,6 +634,7 @@ begin
     join public.drivers d on d.profile_id = o.driver_id and d.status = 'approved'
     cross join lateral private.active_vehicle(o.driver_id) v
     where o.ride_id = p_ride_id and o.status = 'active' and o.expires_at > now()
+      and v.kind = (select r.service_kind from public.rides r where r.id = p_ride_id)
       and private.vehicle_docs_valid(v.soat_expires_at, v.inspection_expires_at)
     order by o.price_cents, o.created_at;
 end $$;
