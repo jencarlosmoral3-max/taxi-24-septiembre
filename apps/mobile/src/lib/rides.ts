@@ -155,8 +155,9 @@ export async function clearTrustedContact(): Promise<void> {
   await unwrap(supabase.rpc('clear_my_trusted_contact'));
 }
 
-// Config: long_stop_s es legible por authenticated; si falla, 300 s.
+// Config: long_stop_s es legible por authenticated. Si falla lanza (la consulta reintenta); el consumidor usa 300 s mientras tanto.
 export async function getLongStopS(): Promise<number> {
-  const { data } = await supabase.from('app_config').select('long_stop_s').limit(1).maybeSingle();
+  const { data, error } = await supabase.from('app_config').select('long_stop_s').limit(1).maybeSingle();
+  if (error) throw new RideError(error);
   return data?.long_stop_s ?? 300;
 }

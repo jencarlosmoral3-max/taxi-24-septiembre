@@ -6,7 +6,7 @@ import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSh
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Chip, MoneyField, Text, TextField } from '@/components';
-import { KIND_LABEL, MAX_PASSENGERS, ZONE_LABEL } from '@/demo/fare';
+import { KIND_LABEL, MAX_PASSENGERS, ZONE_LABEL } from '@/lib/labels';
 import { useRoute } from '@/lib/geo';
 import { formatMoney } from '@/lib/money';
 import { distanceM, rideErrorMessage } from '@/lib/rideCore';

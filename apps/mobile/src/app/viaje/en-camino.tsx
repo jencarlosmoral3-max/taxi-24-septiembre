@@ -4,7 +4,7 @@ import { Alert, Linking, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, RatingStars, Text } from '@/components';
-import { VEHICLE_NOUN } from '@/demo/fare';
+import { VEHICLE_NOUN } from '@/lib/labels';
 import { distanceM, rideErrorMessage } from '@/lib/rideCore';
 import { goToCancel, RideMap, shareTrip, useHardwareBack, useRideGuard, useTripPoints } from '@/lib/rideUi';
 import { getRideContact } from '@/lib/rides';

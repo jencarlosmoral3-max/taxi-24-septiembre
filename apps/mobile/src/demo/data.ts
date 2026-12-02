@@ -3,7 +3,6 @@ import type { Tables } from '@vyro/db-types';
 
 import type { Place } from '@/store/tripDraft';
 
-
 export * from './fare';
 
 export type Ownership = 'owner' | 'hired'; // propietario o chofer

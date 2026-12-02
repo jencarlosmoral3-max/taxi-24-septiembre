@@ -2,7 +2,7 @@
 // Los eventos solo avisan "algo cambio": la verdad se relee de la base (un evento perdido no deja el estado viejo).
 import type { Enums } from '@vyro/db-types';
 import { focusManager, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { Alert, AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
@@ -60,17 +60,22 @@ export const useRideSession = create<Session>()(
   ),
 );
 
+// Un `requested` vencido lo cierra el servidor (status expired); no se oculta por el reloj del telefono.
 const isCurrent = (r: ActiveRide, dismissed: string[], now = Date.now()) =>
-  r.status === 'requested'
-    ? r.expiresAt > now
-    : OPEN.includes(r.status) || (r.status === 'completed' && !dismissed.includes(r.id) && now - (r.completedAt ?? 0) < RATE_WINDOW_MS);
+  OPEN.includes(r.status) || (r.status === 'completed' && !dismissed.includes(r.id) && now - (r.completedAt ?? 0) < RATE_WINDOW_MS);
 
 const COLS = 'id,status,service_kind,offered_fare_cents,final_fare_cents,origin_text,destination_text,origin,destination,passenger_count,comment,driver_id,vehicle_id,created_at,expires_at,completed_at';
 
 export const rideKey = (uid: string | undefined) => ['ride', uid] as const;
 
+// `dismissed` viene de AsyncStorage: hasta hidratar no se decide si un viaje terminado sigue pendiente de calificar.
+function useRideSessionHydrated(): boolean {
+  return useSyncExternalStore((cb) => useRideSession.persist.onFinishHydration(cb), () => useRideSession.persist.hasHydrated());
+}
+
 export function useActiveRide() {
   const uid = useSession()?.user.id;
+  const hydrated = useRideSessionHydrated();
   const dismissed = useRideSession((s) => s.dismissed);
   const q = useQuery({
     queryKey: rideKey(uid),
@@ -101,9 +106,9 @@ export function useActiveRide() {
       };
     },
   });
-  const ride = q.data && isCurrent(q.data, dismissed) ? q.data : null;
+  const ride = hydrated && q.data && isCurrent(q.data, dismissed) ? q.data : null;
   // rawStatus: estado del ultimo viaje aunque ya no sea "actual" (para avisar cancelaciones/vencimientos).
-  return { ride, status: (ride?.status ?? 'idle') as RideStatus, rawStatus: q.data?.status ?? null, rawId: q.data?.id ?? null, loading: q.isPending && !!uid, error: q.error };
+  return { ride, status: (ride?.status ?? 'idle') as RideStatus, rawStatus: q.data?.status ?? null, rawId: q.data?.id ?? null, loading: (q.isPending || !hydrated) && !!uid, error: q.error };
 }
 
 // Relee el viaje y espera: las pantallas navegan por el estado, asi que hay que esperar el dato nuevo.

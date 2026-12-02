@@ -7,8 +7,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { AccessibilityInfo, Alert, Animated, BackHandler, Linking, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { VyroMap } from '@/components';
-import { KIND_LABEL, VEHICLE_NOUN, type VehicleKind } from '@/demo/fare';
 import { useRoute } from '@/lib/geo';
+import { KIND_LABEL, VEHICLE_NOUN, type VehicleKind } from '@/lib/labels';
 import { placeOf, useActiveRide, type RideStatus, type TripDriver } from '@/lib/useRide';
 import { useTripDraft, type Place } from '@/store/tripDraft';
 import { theme } from '@/theme/theme';
@@ -24,13 +24,6 @@ export function useTripPoints(): { origin: Place; destination: Place | undefined
     origin: placeOf(ride?.origin ?? null, ride?.originText ?? null) ?? draftOrigin ?? FALLBACK_ORIGIN,
     destination: placeOf(ride?.destination ?? null, ride?.destinationText ?? null) ?? draftDestination ?? undefined,
   };
-}
-
-// Distancia en linea recta (haversine), km.
-export function distanceKm(a: Place, b: Place): number {
-  const rad = (d: number) => (d * Math.PI) / 180;
-  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
-  return 12742 * Math.asin(Math.sqrt(h));
 }
 
 export function useNow(ms = 1000): number {
@@ -125,15 +118,6 @@ export function useRideGuard(allowed: RideStatus[]): boolean {
     }, [ok, loading, status]),
   );
   return ok;
-}
-
-export function initials(name: string) {
-  return name
-    .split(' ')
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join('')
-    .toUpperCase();
 }
 
 const lngLat = (p: { lat: number; lng: number }): LngLat => [p.lng, p.lat];

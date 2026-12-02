@@ -31,7 +31,8 @@ export function useMyStars(rideId: string | undefined) {
     queryKey: ['my-stars', rideId, uid],
     enabled: !!rideId && !!uid,
     queryFn: async () => {
-      const { data } = await supabase.from('ratings').select('stars').eq('ride_id', rideId!).eq('rater_id', uid!).maybeSingle();
+      const { data, error } = await supabase.from('ratings').select('stars').eq('ride_id', rideId!).eq('rater_id', uid!).maybeSingle();
+      if (error) throw new RideError(error);
       return data?.stars ?? null;
     },
   });

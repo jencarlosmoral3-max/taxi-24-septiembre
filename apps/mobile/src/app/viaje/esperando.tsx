@@ -4,7 +4,7 @@ import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, OfferCard, Text } from '@/components';
-import { KIND_LABEL } from '@/demo/fare';
+import { KIND_LABEL } from '@/lib/labels';
 import { formatMoney } from '@/lib/money';
 import { rideErrorMessage } from '@/lib/rideCore';
 import { goToCancel, Pulse, RideMap, useHardwareBack, useNow, useRideGuard, useTripPoints } from '@/lib/rideUi';
@@ -21,6 +21,7 @@ export default function Esperando() {
   const offersQ = useOffers(ride?.id, ok);
   const now = useNow();
   const [rejected, setRejected] = useState<string[]>([]);
+  const [lastRaiseAt, setLastRaiseAt] = useState(0);
   useHardwareBack(goToCancel);
 
   const accept = useMutation({
@@ -35,23 +36,26 @@ export default function Esperando() {
   // Atómico en el servidor: sube la tarifa, vence las ofertas y renueva el pedido sin cancelarlo.
   const raise = useMutation({
     mutationFn: () => raiseRideFare(ride!.id, ride!.fareCents + 100),
+    onSuccess: () => setLastRaiseAt(Date.now()),
     onError: (e) => Alert.alert('No se pudo subir la tarifa', rideErrorMessage(e)),
-    onSettled: () => {
+    // Se espera la recarga: isPending la cubre y un doble toque no manda una tarifa vieja.
+    onSettled: async () => {
       setRejected([]);
-      offersQ.refetch();
-      refreshRide();
+      await Promise.all([offersQ.refetch(), refreshRide()]);
     },
   });
 
   if (!ok || !ride) return null;
   const kind = ride.kind;
-  const offers = (offersQ.data ?? []).filter((o) => !rejected.includes(o.id) && o.expiresAt > now);
-  const empty = offers.length === 0 && now - ride.createdAt > 15_000;
-  const status = offers.length
-    ? `${offers.length} ${offers.length === 1 ? 'oferta' : 'ofertas'} para tu ${KIND_LABEL[kind].toLowerCase()}`
-    : empty
-      ? 'Sin ofertas por ahora. Sube la tarifa o cancela.'
-      : `Buscando ${kind === 'moto' ? 'motos' : 'taxis'} cercanos…`;
+  const offers = (offersQ.data ?? []).filter((o) => !rejected.includes(o.id));
+  const empty = offers.length === 0 && now - Math.max(ride.createdAt, lastRaiseAt) > 15_000;
+  const status = offersQ.isError
+    ? rideErrorMessage(offersQ.error)
+    : offers.length
+      ? `${offers.length} ${offers.length === 1 ? 'oferta' : 'ofertas'} para tu ${KIND_LABEL[kind].toLowerCase()}`
+      : empty
+        ? 'Sin ofertas por ahora. Sube la tarifa o cancela.'
+        : `Buscando ${kind === 'moto' ? 'motos' : 'taxis'} cercanos…`;
 
   return (
     <View style={styles.root}>
@@ -63,6 +67,7 @@ export default function Esperando() {
             <Text variant="title18" accessibilityRole="header" accessibilityLiveRegion="polite">
               {status}
             </Text>
+            {offersQ.isError ? <Button label="Reintentar" variant="secondary" onPress={() => offersQ.refetch()} /> : null}
             <Text variant="body14" muted>
               Tu tarifa: {formatMoney(ride.fareCents)}
             </Text>
