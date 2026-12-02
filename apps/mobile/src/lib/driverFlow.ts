@@ -2,8 +2,7 @@ import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
 import { Alert, BackHandler, Linking } from 'react-native';
 
-import { rideErrorCode, rideErrorMessage } from './rideCore';
-import { useDriverLocal, useDriverPhase, type DriverPhase } from './useDriver';
+import { useDriverLocal, useDriverPhase, type DriverPhase, type PhaseInfo } from './useDriver';
 
 // Ruta que corresponde a cada fase del viaje del conductor.
 const ROUTE: Record<DriverPhase, Href> = {
@@ -17,8 +16,12 @@ const ROUTE: Record<DriverPhase, Href> = {
 };
 
 // La fase manda: si la pantalla no corresponde a la fase actual, va a la que si. Devuelve true si esta bien.
-export function useDriverPhaseGuard(accepted: DriverPhase[]): boolean {
-  const { phase, loading } = useDriverPhase();
+export const useDriverPhaseGuard = (accepted: DriverPhase[]): boolean => useDriverPhaseGuardInfo(accepted).ok;
+
+// Igual que useDriverPhaseGuard, pero devuelve tambien la fase (el home la necesita y no debe calcularla dos veces).
+export function useDriverPhaseGuardInfo(accepted: DriverPhase[]): PhaseInfo & { ok: boolean } {
+  const info = useDriverPhase();
+  const { phase, loading } = info;
   const ok = accepted.includes(phase);
   // Solo con la pantalla enfocada: las de abajo en la pila no redirigen (evita pantallas duplicadas).
   // Mientras el viaje carga por primera vez la fase "idle" es provisional: no se redirige.
@@ -29,7 +32,7 @@ export function useDriverPhaseGuard(accepted: DriverPhase[]): boolean {
       router.replace(ROUTE[phase]);
     }, [ok, loading, phase]),
   );
-  return ok;
+  return { ...info, ok };
 }
 
 export function confirmAction(title: string, message: string, confirmLabel: string, onConfirm: () => void) {
@@ -99,13 +102,4 @@ export function openUrl(url: string) {
   );
 }
 
-// WhatsApp del sindicato: aun no esta en la base. Sin la variable no se muestra el boton (no se manda a un numero inventado).
-export const UNION_WHATSAPP = process.env.EXPO_PUBLIC_UNION_WHATSAPP || null;
-
-// Alerta de error del conductor. Documentos vencidos: no hay otra oferta que elegir, se manda al sindicato.
-export function alertDriverError(title: string, e: unknown) {
-  if (rideErrorCode(e) !== 'documents_expired') return Alert.alert(title, rideErrorMessage(e));
-  const text = encodeURIComponent('Hola, mi SOAT o mi inspección vehicular venció y necesito actualizar mis documentos en Vyro.');
-  const message = 'Tu SOAT o tu inspección vehicular venció. Escribe al sindicato para actualizar tus documentos.';
-  Alert.alert(title, message, UNION_WHATSAPP ? [{ text: 'OK', style: 'cancel' }, { text: 'Escribir al sindicato', onPress: () => openUrl(`https://wa.me/${UNION_WHATSAPP}?text=${text}`) }] : [{ text: 'OK' }]);
-}
+export { UNION_WHATSAPP } from './unionContact';

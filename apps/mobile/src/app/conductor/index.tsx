@@ -5,19 +5,20 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { Button, OnlineToggle, Text } from '@/components';
 import { CancelNotice } from '@/components/driver/CancelNotice';
+import { LocationBannerInline } from '@/components/driver/LocationBanner';
 import { MapScreen } from '@/components/driver/MapScreen';
 import { driverTag } from '@/lib/driverCore';
-import { alertDriverError, useDriverPhaseGuard } from '@/lib/driverFlow';
+import { useDriverPhaseGuardInfo } from '@/lib/driverFlow';
 import { formatMoney } from '@/lib/money';
 import { rideErrorMessage } from '@/lib/rideCore';
-import { goOnline, useApplicationState, useDriverLocal, useDriverPhase, useEarnings } from '@/lib/useDriver';
+import { goOnline, showBatteryTipOnce, useApplicationState, useDriverLocal, useEarnings } from '@/lib/useDriver';
+import { alertDriverError } from '@/lib/unionContact';
 import { theme } from '@/theme/theme';
 
 const SANTA_CRUZ: [number, number] = [-63.1821, -17.7833];
 
 export default function ConductorHome() {
-  const idle = useDriverPhaseGuard(['idle']);
-  const { loading, rideFailed, rideError, refetchRide, rideFetching, connectionLost } = useDriverPhase();
+  const { ok: idle, loading, rideFailed, rideError, refetchRide, rideFetching, connectionLost } = useDriverPhaseGuardInfo(['idle']);
   const q = useApplicationState();
   const application = q.state;
   const profile = q.data ?? null;
@@ -34,7 +35,7 @@ export default function ConductorHome() {
           <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Cargando tu viaje" />
         ) : (
           <>
-            <Text variant="title18">No pudimos cargar tu viaje</Text>
+            <Text variant="title18">No pudimos cargar tus datos de conductor</Text>
             <Text muted>{rideErrorMessage(rideError)}</Text>
             <Button label="Reintentar" onPress={refetchRide} loading={rideFetching} />
           </>
@@ -44,7 +45,11 @@ export default function ConductorHome() {
   }
 
   const toggle = async (on: boolean) => {
-    if (!on) return useDriverLocal.getState().setOnline(false);
+    if (!on) {
+      useDriverLocal.getState().setOnline(false);
+      void showBatteryTipOnce();
+      return;
+    }
     setGoing(true);
     try {
       await goOnline();
@@ -118,6 +123,7 @@ export default function ConductorHome() {
             </Text>
             <MaterialCommunityIcons name="chevron-right" size={theme.size.icon} color={theme.colors.textMuted} />
           </Pressable>
+          <LocationBannerInline />
           <CancelNotice />
           <OnlineToggle online={online} onToggle={toggle} disabled={going} />
           <Text muted accessibilityLiveRegion="polite" style={styles.hint}>

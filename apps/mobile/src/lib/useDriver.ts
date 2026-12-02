@@ -12,35 +12,41 @@ import { create } from 'zustand';
 import { useSession } from './auth';
 import { getMyDriverApplication, getNearbyRequests, setDriverLocation } from './driver';
 import { applicationState, heartbeatFailure, locationIntervalMs, offerRemainingMs, summarizeEarnings, type EarnedRide, type NearbyRequest } from './driverCore';
-import { alertDriverError } from './driverFlow';
 import { useBroadcast } from './realtime';
 import { RideError, rideErrorCode, rideErrorMessage, parsePoint, type LatLng } from './rideCore';
 import { supabase } from './supabase';
+import { alertDriverError } from './unionContact';
 import { useRideSession, useRideSessionHydrated } from './useRide';
 
 export type DriverPhase = 'idle' | 'incoming' | 'waiting' | 'assigned' | 'driver_arrived' | 'in_progress' | 'completed';
 type RideStatus = Enums<'ride_status'>;
 
 // En linea = intencion local (no persiste: al reabrir la app el conductor vuelve a "fuera de linea"). `ignored` = pedidos descartados.
+// 'off' = servicios de ubicacion apagados; 'nosignal' = encendidos pero sin posiciones.
+export type GpsLost = 'off' | 'nosignal' | null;
+let watchFailed = false; // el watch en primer plano fallo: el aviso se mantiene hasta que llegue una posicion
 export type DriverPos = LatLng & { heading: number | null };
-type Local = { background: boolean; setBackground: (v: boolean) => void; gpsFailing: boolean; setGpsFailing: (v: boolean) => void; gpsLost: boolean; setGpsLost: (v: boolean) => void; posAt: number; cancelNotice: boolean; setCancelNotice: (v: boolean) => void; online: boolean; setOnline: (on: boolean) => void; ignored: string[]; ignore: (id: string) => void; pos: DriverPos | null; setPos: (p: DriverPos) => void; wipe: () => void };
+type Local = { background: boolean; setBackground: (v: boolean) => void; gpsFailing: boolean; setGpsFailing: (v: boolean) => void; gpsLost: GpsLost; setGpsLost: (v: GpsLost) => void; posAt: number; cancelNoticeAt: number | null; setCancelNotice: (show: boolean) => void; online: boolean; setOnline: (on: boolean) => void; ignored: string[]; ignore: (id: string) => void; pos: DriverPos | null; setPos: (p: DriverPos) => void; wipe: () => void };
 export const useDriverLocal = create<Local>((set) => ({
   background: false, // servicio en primer plano de Android activo: la ubicacion sigue con la app en segundo plano
   setBackground: (background) => set({ background }),
   gpsFailing: false, // 3 latidos seguidos sin llegar al servidor
   setGpsFailing: (gpsFailing) => set({ gpsFailing }),
-  gpsLost: false, // sin posiciones del GPS por mas de 60 s (apagado o sin senal)
+  gpsLost: null, // sin posiciones del GPS por mas de 60 s
   setGpsLost: (gpsLost) => set({ gpsLost }),
-  cancelNotice: false, // el pasajero cancelo: aviso en el home hasta que se cierre
-  setCancelNotice: (cancelNotice) => set({ cancelNotice }),
+  cancelNoticeAt: null, // el pasajero cancelo: hora del aviso en el home (se oculta a los 10 s)
+  setCancelNotice: (show) => set({ cancelNoticeAt: show ? Date.now() : null }),
   pos: null, // ultima posicion del telefono (la usa el mapa del viaje)
   posAt: 0,
-  setPos: (pos) => set({ pos, posAt: Date.now() }),
+  setPos: (pos) => {
+    watchFailed = false;
+    set({ pos, posAt: Date.now(), gpsLost: null });
+  },
   online: false,
   setOnline: (online) => set(online ? { online } : { online, ignored: [] }),
   ignored: [],
   ignore: (id) => set((s) => ({ ignored: [...s.ignored, id].slice(-50) })),
-  wipe: () => set({ background: false, online: false, ignored: [], pos: null, posAt: 0, gpsFailing: false, gpsLost: false, cancelNotice: false }),
+  wipe: () => set({ background: false, online: false, ignored: [], pos: null, posAt: 0, gpsFailing: false, gpsLost: null, cancelNoticeAt: null }),
 }));
 
 export const driverAppKey = (uid: string | undefined) => ['driver-app', uid] as const;
@@ -81,7 +87,14 @@ export const driverRideKey = (uid: string | undefined) => ['driver-ride', uid] a
 
 export function useDriverRide() {
   const uid = useSession()?.user.id;
-  const hydrated = useRideSessionHydrated();
+  const storeHydrated = useRideSessionHydrated();
+  const [hydrationTimedOut, setHydrationTimedOut] = useState(false);
+  useEffect(() => {
+    if (storeHydrated) return;
+    const t = setTimeout(() => setHydrationTimedOut(true), 3000); // un almacenamiento que no responde no deja el home en un spinner infinito
+    return () => clearTimeout(t);
+  }, [storeHydrated]);
+  const hydrated = storeHydrated || hydrationTimedOut;
   const dismissed = useRideSession((s) => s.dismissed);
   const q = useQuery({
     queryKey: driverRideKey(uid),
@@ -172,11 +185,13 @@ export function useNearbyRequests(enabled: boolean) {
 
 export type PhaseInfo = { phase: DriverPhase; request: NearbyRequest | null; requestAt: number; ride: DriverRide | null; offer: MyOffer | null; loading: boolean; rideFailed: boolean; rideError: unknown; refetchRide: () => void; rideFetching: boolean; connectionLost: boolean };
 let vibratedFor: string | null = null; // un pedido nuevo vibra una sola vez, aunque varias pantallas usen la fase
+const CONNECTION_LOST_MS = 10_000;
 
 // La fase manda: viaje (o cobro pendiente) > oferta esperando > pedido entrante > inactivo.
 export function useDriverPhase(): PhaseInfo {
   const { ride, loading: rideLoading, failed: rideFailed, error: rideError, refetch, fetching } = useDriverRide();
   const { offer: liveOffer, loading: offerLoading } = useMyOffer();
+  const appLoading = useDriverApplication().isLoading;
   const online = useDriverLocal((s) => s.online);
   const ignored = useDriverLocal((s) => s.ignored);
   // "Cancelar oferta" solo deja de esperar: no hay RPC para retirarla y sigue vigente hasta vencer (si la aceptan, el viaje se asigna igual).
@@ -191,12 +206,16 @@ export function useDriverPhase(): PhaseInfo {
   useEffect(() => {
     if (!requestId || requestId === vibratedFor) return;
     vibratedFor = requestId;
-    Vibration.vibrate([0, 400, 200, 400]);
+    useDriverLocal.getState().setCancelNotice(false);
+    if (AppState.currentState === 'active') Vibration.vibrate([0, 400, 200, 400]);
   }, [requestId]);
   const gpsFailing = useDriverLocal((s) => s.gpsFailing);
-  const connectionLost = online && (nearby.isError || gpsFailing);
+  const gpsLost = useDriverLocal((s) => s.gpsLost);
+  // Un solo fallo de consulta no cuenta: hacen falta 2 seguidos y 10 s sin una respuesta buena.
+  const pollsFailing = nearby.isError && nearby.errorUpdateCount >= 2 && nearby.errorUpdatedAt - nearby.dataUpdatedAt >= CONNECTION_LOST_MS;
+  const connectionLost = online && (pollsFailing || gpsFailing || gpsLost !== null);
   const phase: DriverPhase = ride ? ride.status === 'completed' ? 'completed' : (ride.status as DriverPhase) : offer ? 'waiting' : request ? 'incoming' : 'idle';
-  return { phase, request, requestAt: nearby.dataUpdatedAt, ride, offer, loading: rideLoading || offerLoading, rideFailed, rideError, refetchRide: () => void refetch(), rideFetching: fetching, connectionLost };
+  return { phase, request, requestAt: nearby.dataUpdatedAt, ride, offer, loading: rideLoading || offerLoading || appLoading, rideFailed, rideError, refetchRide: () => void refetch(), rideFetching: fetching, connectionLost };
 }
 
 export const earningsKey = (uid: string | undefined) => ['driver-earnings', uid] as const;
@@ -224,16 +243,18 @@ const confirmDialog = (title: string, message: string, ok: string, cancel: strin
     Alert.alert(title, message, [{ text: cancel, style: 'cancel', onPress: () => res(false) }, { text: ok, onPress: () => res(true) }], { onDismiss: () => res(false) }),
   );
 
-// Enciende el GPS del telefono: Android pide activarlo con un dialogo del sistema; si no se puede, abre los ajustes.
+// Enciende el GPS del telefono. Android: dialogo del sistema (no abre ajustes); si no hay dialogo o se rechaza y sigue apagado, abre los ajustes.
+// iOS: abre los ajustes. true = quedo encendido.
 export async function enableLocationServices(): Promise<boolean> {
   if (Platform.OS === 'android') {
     try {
       await Location.enableNetworkProviderAsync();
-      return true;
     } catch {
-      /* el conductor rechazo el dialogo */
+      /* sin dialogo o rechazado: se revisa abajo */
     }
-  } else void Linking.openSettings();
+    if (await Location.hasServicesEnabledAsync()) return true;
+  }
+  void Linking.openSettings();
   return false;
 }
 
@@ -252,7 +273,7 @@ async function ensureLocationPermission(): Promise<boolean> {
 }
 
 const BATTERY_TIP_KEY = 'driver-battery-tip-seen';
-async function showBatteryTipOnce(): Promise<void> {
+export async function showBatteryTipOnce(): Promise<void> {
   try {
     if (await AsyncStorage.getItem(BATTERY_TIP_KEY)) return;
     await AsyncStorage.setItem(BATTERY_TIP_KEY, '1');
@@ -270,7 +291,8 @@ export async function goOnline(): Promise<boolean> {
   try {
     if (!(await ensureLocationPermission())) return false;
     if (!(await Location.hasServicesEnabledAsync())) {
-      if (!(await confirmDialog('Activa la ubicación del teléfono', 'Para recibir pedidos, el GPS del teléfono debe estar encendido.', 'Activar', 'Ahora no'))) return false;
+      // Android ya muestra su propio dialogo del sistema; iOS necesita la explicacion antes de abrir los ajustes.
+      if (Platform.OS !== 'android' && !(await confirmDialog('Activa la ubicación del teléfono', 'Para recibir pedidos, el GPS del teléfono debe estar encendido.', 'Activar', 'Ahora no'))) return false;
       if (!(await enableLocationServices()) || !(await Location.hasServicesEnabledAsync())) return false;
     }
     await ensureNotificationPermission();
@@ -285,7 +307,6 @@ export async function goOnline(): Promise<boolean> {
   await setDriverLocation({ pos, online: true });
   lastPos = pos;
   useDriverLocal.getState().setOnline(true);
-  void showBatteryTipOnce();
   return true;
 }
 
@@ -404,6 +425,12 @@ async function ensureNotificationPermission(): Promise<void> {
   }
 }
 
+async function markWatchFailed() {
+  watchFailed = true;
+  const on = await Location.hasServicesEnabledAsync().catch(() => true);
+  if (watchFailed) useDriverLocal.getState().setGpsLost(on ? 'nosignal' : 'off');
+}
+
 // Se monta una sola vez (en el layout, modo conductor): canal driver:{uid}, ubicacion en primer plano y refresco de consultas.
 export function DriverSync(): null {
   const uid = useSession()?.user.id;
@@ -420,6 +447,7 @@ export function DriverSync(): null {
   useEffect(() => {
     const p = prev.current;
     if (p.id === rawId && p.status && OPEN.includes(p.status) && rawStatus === 'cancelled_passenger') useDriverLocal.getState().setCancelNotice(true);
+    else if (rawId && rawId !== p.id && rawStatus && OPEN.includes(rawStatus)) useDriverLocal.getState().setCancelNotice(false); // otro viaje asignado
     prev.current = { id: rawId, status: rawStatus };
   }, [rawId, rawStatus]);
 
@@ -468,23 +496,28 @@ export function DriverSync(): null {
     };
   }, [inRide]);
 
-  // Sin posiciones del GPS por mas de 60 s (apagado o sin senal): aviso persistente. En iOS un telefono quieto no emite, asi que ahi solo cuenta el GPS apagado.
+  // Sin posiciones del GPS por mas de 60 s: aviso persistente. En iOS un telefono quieto no emite, asi que ahi solo cuenta el GPS apagado.
   useEffect(() => {
     if (!tracking) {
-      useDriverLocal.getState().setGpsLost(false);
+      watchFailed = false;
+      useDriverLocal.getState().setGpsLost(null);
       return;
     }
+    let alive = true;
     let since = Date.now(); // desde cuando se espera una posicion (arranque o vuelta a primer plano)
     const check = async () => {
       const { posAt, setGpsLost } = useDriverLocal.getState();
-      if (AppState.currentState !== 'active') return;
-      if (Date.now() - Math.max(posAt, since) < 60_000) return setGpsLost(false);
+      if (AppState.currentState !== 'active' || watchFailed) return;
+      if (Date.now() - Math.max(posAt, since) < 60_000) return setGpsLost(null);
       const on = await Location.hasServicesEnabledAsync().catch(() => true);
-      setGpsLost(!on || Platform.OS === 'android');
+      if (!alive || watchFailed) return;
+      setGpsLost(!on ? 'off' : Platform.OS === 'android' ? 'nosignal' : null);
     };
     const timer = setInterval(() => void check(), 10_000);
     const app = AppState.addEventListener('change', (st) => st === 'active' && (since = Date.now()));
     return () => {
+      alive = false;
+      watchFailed = false;
       clearInterval(timer);
       app.remove();
     };
@@ -512,7 +545,7 @@ export function DriverSync(): null {
     const start = async () => {
       const my = ++gen;
       try {
-        if (!(await Location.getForegroundPermissionsAsync()).granted) return void useDriverLocal.getState().setGpsLost(true);
+        if (!(await Location.getForegroundPermissionsAsync()).granted) return void markWatchFailed();
         const s = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, timeInterval: every, distanceInterval: 0 }, ({ coords }) => {
           lastPos = { lat: coords.latitude, lng: coords.longitude };
           heading = coords.heading;
@@ -523,7 +556,7 @@ export function DriverSync(): null {
         if (gone || my !== gen) s.remove();
         else sub = s;
       } catch {
-        useDriverLocal.getState().setGpsLost(true); // sin GPS no hay latido
+        void markWatchFailed(); // sin GPS no hay latido
       }
     };
     const stop = () => {
