@@ -3,14 +3,16 @@ import { Alert, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, RatingStars, Text } from '@/components';
-import { goToCancel, RideMap, useHardwareBack, useRideGuard, useRideOrigin } from '@/demo/passengerExtras';
+import { goToCancel, RideMap, shareTrip, useHardwareBack, useRideGuard, useRideOrigin } from '@/demo/passengerExtras';
 import { useDemoRide } from '@/demo/useDemoRide';
+import { useTripDraft } from '@/store/tripDraft';
 import { theme } from '@/theme/theme';
 
 export default function EnCamino() {
   const insets = useSafeAreaInsets();
   const origin = useRideOrigin();
-  const { status, driver, etaMin, startRide } = useDemoRide();
+  const { status, driver, etaMin, startRide, pin } = useDemoRide();
+  const destination = useTripDraft((s) => s.destination);
   const ok = useRideGuard(['assigned', 'driver_arrived']);
   useHardwareBack(goToCancel);
 
@@ -49,6 +51,20 @@ export default function EnCamino() {
           </Text>
         </View>
 
+        {pin && (
+          <View style={styles.pinBox} accessible accessibilityLabel={`Tu PIN de abordaje: ${pin.split('').join(', ')}. Díctaselo al conductor; sin PIN no puede iniciar el viaje.`}>
+            <Text variant="body14" muted>
+              Tu PIN de abordaje
+            </Text>
+            <Text variant="amount32" maxFontSizeMultiplier={1.3}>
+              {pin.split('').join(' ')}
+            </Text>
+            <Text variant="body14" muted style={styles.center}>
+              Díctaselo al conductor; sin PIN no puede iniciar el viaje.
+            </Text>
+          </View>
+        )}
+
         <View style={styles.driver}>
           <View style={styles.flex}>
             <Text variant="body16Medium">{name}</Text>
@@ -60,6 +76,7 @@ export default function EnCamino() {
         </View>
 
         {arrived && <Button label="Ya estoy en el taxi" onPress={startRide} />}
+        <Button label="Compartir viaje" variant="secondary" onPress={() => shareTrip(driver, destination?.name ?? 'Sin destino')} />
         <View style={styles.actions}>
           <Button label="Cancelar" variant="secondary" onPress={goToCancel} style={styles.flex} />
           <Button
@@ -92,6 +109,8 @@ const styles = StyleSheet.create({
   banner: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, padding: theme.spacing.md, borderRadius: theme.radii.input, backgroundColor: theme.colors.successStrong },
   plateBox: { alignItems: 'center', padding: theme.spacing.md, borderRadius: theme.radii.card, backgroundColor: theme.colors.surface2, borderWidth: 1, borderColor: theme.colors.border },
   plate: { color: theme.colors.primary },
+  pinBox: { alignItems: 'center', padding: theme.spacing.md, borderRadius: theme.radii.card, borderWidth: 2, borderColor: theme.colors.primary },
+  center: { textAlign: 'center' },
   driver: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
   actions: { flexDirection: 'row', gap: theme.spacing.sm },
 });

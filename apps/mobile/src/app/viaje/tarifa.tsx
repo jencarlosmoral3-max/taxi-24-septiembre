@@ -5,13 +5,17 @@ import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Chip, MoneyField, Text, TextField } from '@/components';
-import { MIN_FARE_CENTS, suggestedFareCents, useRideGuard } from '@/demo/passengerExtras';
+import { fareZone, KIND_LABEL, MAX_PASSENGERS, minFareCents, ZONE_LABEL, type VehicleKind } from '@/demo/fare';
+import { suggestedFareCents, useRideGuard } from '@/demo/passengerExtras';
 import { useDemoRide } from '@/demo/useDemoRide';
 import { formatMoney } from '@/lib/money';
 import { useTripDraft } from '@/store/tripDraft';
 import { theme } from '@/theme/theme';
 
-const MAX_PASSENGERS = 4;
+const KINDS: { kind: VehicleKind; icon: 'car' | 'motorbike' }[] = [
+  { kind: 'taxi', icon: 'car' },
+  { kind: 'moto', icon: 'motorbike' },
+];
 
 export default function Tarifa() {
   const insets = useSafeAreaInsets();
@@ -20,15 +24,25 @@ export default function Tarifa() {
   const requestRide = useDemoRide((s) => s.requestRide);
   const ok = useRideGuard(['idle']);
   const [fare, setFare] = useState<number | null | undefined>(undefined); // undefined = aun la sugerida
+  const [kind, setKind] = useState<VehicleKind>('taxi');
   const [passengers, setPassengers] = useState(1);
   const [comment, setComment] = useState('');
 
   if (!destination) return <Redirect href="/" />;
   if (!ok) return null;
 
-  const suggested = suggestedFareCents(origin, destination);
+  const zone = fareZone(origin ?? destination, destination);
+  const minCents = minFareCents(kind, zone);
+  const maxPassengers = MAX_PASSENGERS[kind];
+  const suggested = suggestedFareCents(origin, destination, kind);
   const cents = fare === undefined ? suggested : fare;
-  const error = cents === null ? 'Ingresa tu tarifa.' : cents < MIN_FARE_CENTS ? `El mínimo del sindicato es ${formatMoney(MIN_FARE_CENTS)}.` : undefined;
+  const error = cents === null ? 'Ingresa tu tarifa.' : cents < minCents ? `El mínimo del sindicato es ${formatMoney(minCents)}.` : undefined;
+  const pickKind = (k: VehicleKind) => {
+    if (k === kind) return;
+    setKind(k);
+    setFare(undefined); // vuelve a la sugerida del nuevo tipo
+    setPassengers((p) => Math.min(p, MAX_PASSENGERS[k]));
+  };
   const bump = (bs: number) => setFare(Math.max(0, (cents ?? suggested) + bs * 100));
 
   return (
@@ -42,13 +56,33 @@ export default function Tarifa() {
           Ofrece tu tarifa
         </Text>
 
+        <View style={styles.segment} accessibilityRole="radiogroup" accessibilityLabel="Tipo de vehículo">
+          {KINDS.map((k) => {
+            const on = k.kind === kind;
+            const color = on ? theme.colors.onPrimary : theme.colors.text;
+            return (
+              <Pressable key={k.kind} accessibilityRole="radio" accessibilityLabel={KIND_LABEL[k.kind]} accessibilityState={{ checked: on }} onPress={() => pickKind(k.kind)} style={[styles.seg, on && styles.segOn]}>
+                <MaterialCommunityIcons name={k.icon} size={theme.size.icon} color={color} />
+                <Text variant="body16Medium" color={color}>
+                  {KIND_LABEL[k.kind]}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
         <View style={styles.card}>
           <Row icon="circle-slice-8" color={theme.colors.primary} label="Origen" value={origin?.name ?? 'Mi ubicación'} />
           <Row icon="map-marker" color={theme.colors.text} label="Destino" value={destination.name} />
         </View>
 
         <View style={styles.suggested}>
-          <Text muted>Sugerida</Text>
+          <View>
+            <Text muted>Sugerida</Text>
+            <Text variant="body14" muted>
+              Zona: {ZONE_LABEL[zone]}
+            </Text>
+          </View>
           <Text variant="amount20">{formatMoney(suggested)}</Text>
         </View>
         <MoneyField valueCents={cents} onChangeCents={setFare} error={error} />
@@ -60,13 +94,17 @@ export default function Tarifa() {
 
         <View style={styles.stepRow}>
           <Text variant="body16Medium">Pasajeros</Text>
+          {maxPassengers === 1 ? (
+            <Text variant="body16Medium">Moto: 1 pasajero</Text>
+          ) : (
           <View style={styles.stepper}>
             <Chip label="−" accessibilityLabel="Un pasajero menos" disabled={passengers <= 1} onPress={() => setPassengers((p) => p - 1)} />
             <Text variant="amount20" accessibilityLiveRegion="polite" accessibilityLabel={`${passengers} ${passengers === 1 ? 'pasajero' : 'pasajeros'}`} style={styles.count}>
               {passengers}
             </Text>
-            <Chip label="+" accessibilityLabel="Un pasajero más" disabled={passengers >= MAX_PASSENGERS} onPress={() => setPassengers((p) => p + 1)} />
+            <Chip label="+" accessibilityLabel="Un pasajero más" disabled={passengers >= maxPassengers} onPress={() => setPassengers((p) => p + 1)} />
           </View>
+          )}
         </View>
 
         <TextField label="Comentario para el conductor (opcional)" value={comment} onChangeText={setComment} maxLength={120} placeholder="Ej.: estoy en la puerta azul" />
@@ -85,7 +123,7 @@ export default function Tarifa() {
           label="Buscar conductor"
           disabled={!!error || !origin}
           onPress={() => {
-            if (origin && cents !== null && !error) requestRide(cents);
+            if (origin && cents !== null && !error) requestRide(cents, { kind, passengers, comment: comment.trim() });
           }}
         />
       </View>
@@ -118,6 +156,9 @@ const styles = StyleSheet.create({
   card: { gap: theme.spacing.sm, padding: theme.spacing.md, borderRadius: theme.radii.card, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border },
   row: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
   suggested: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  segment: { flexDirection: 'row', backgroundColor: theme.colors.surface, borderRadius: theme.radii.pill, padding: theme.spacing['2xs'] },
+  seg: { flex: 1, minHeight: theme.size.touchMin, flexDirection: 'row', gap: theme.spacing.xs, alignItems: 'center', justifyContent: 'center', borderRadius: theme.radii.pill },
+  segOn: { backgroundColor: theme.colors.primary },
   chips: { flexDirection: 'row', gap: theme.spacing.xs },
   stepRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs },
