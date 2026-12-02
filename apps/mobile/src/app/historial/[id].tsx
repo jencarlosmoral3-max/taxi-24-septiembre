@@ -2,8 +2,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { Button, RatingStars, Text } from '@/components';
-import { CommonScreen, rowStyles } from '@/demo/CommonScreen';
-import { formatDateTime, tripDate, tripStatus } from '@/demo/commonExtras';
+import { CommonScreen, rowStyles } from '@/components/CommonScreen';
+import { formatDateTime, tripDate, tripStatus } from '@/lib/commonExtras';
 import { formatMoney } from '@/lib/money';
 import { useTripDriver } from '@/lib/useRide';
 import { useMyStars, useTrips } from '@/lib/useTrips';

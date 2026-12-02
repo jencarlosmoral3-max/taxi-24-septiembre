@@ -3,8 +3,8 @@ import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import { Button, Text } from '@/components';
-import { CommonScreen, rowStyles } from '@/demo/CommonScreen';
-import { FAQ } from '@/demo/commonExtras';
+import { CommonScreen, rowStyles } from '@/components/CommonScreen';
+import { FAQ } from '@/lib/commonExtras';
 import { theme } from '@/theme/theme';
 
 // shortcut: demo sin número real; el del sindicato + Linking (wa.me / tel:) llegan en fase 2.
