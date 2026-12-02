@@ -19,8 +19,9 @@ insert into public.drivers (profile_id, status) values
   (pg_temp.id('d1'), 'approved'), (pg_temp.id('d2'), 'approved'), (pg_temp.id('d3'), 'approved'),
   (pg_temp.id('d4'), 'suspended'), (pg_temp.id('d5'), 'approved'), (pg_temp.id('d6'), 'approved'),
   (pg_temp.id('d7'), 'approved'), (pg_temp.id('d8'), 'pending');
-insert into public.vehicles (driver_id, plate) values
-  (pg_temp.id('d1'), '1111AAA'), (pg_temp.id('d2'), '2222BBB'), (pg_temp.id('d7'), '7777GGG');
+insert into public.vehicles (driver_id, plate, soat_expires_at, inspection_expires_at) values
+  (pg_temp.id('d1'), '1111AAA', current_date + 365, current_date + 365), (pg_temp.id('d2'), '2222BBB', current_date + 365, current_date + 365),
+  (pg_temp.id('d7'), '7777GGG', current_date + 365, current_date + 365);
 -- Centro -63.18,-17.78; ~1 km = 0.0095 grados de longitud a esta latitud. Radio de config: 3000 m.
 insert into public.driver_locations (driver_id, location, is_online, updated_at) values
   (pg_temp.id('d1'), 'SRID=4326;POINT(-63.180 -17.780)', true, now()),
@@ -47,10 +48,12 @@ end $$;
 -- Guarda/lee ids entre sentencias (GUC de transacción).
 create function pg_temp.put(k text, v uuid) returns uuid language sql as $$ select set_config('t.' || k, v::text, true)::uuid $$;
 create function pg_temp.g(k text) returns uuid language sql as $$ select current_setting('t.' || k)::uuid $$;
-grant execute on function pg_temp.id(text), pg_temp.login(uuid), pg_temp.put(text, uuid), pg_temp.g(text) to public;
+-- PIN de abordaje (private.ride_pins no es legible por authenticated): helper definer solo para las pruebas.
+create function pg_temp.pin(r uuid) returns text language sql security definer as $$ select pin from private.ride_pins where ride_id = r $$;
+grant execute on function pg_temp.id(text), pg_temp.login(uuid), pg_temp.put(text, uuid), pg_temp.g(text), pg_temp.pin(uuid) to public;
 
 -- Privilegios
-select ok(has_function_privilege('authenticated', 'public.create_ride(double precision,double precision,double precision,double precision,text,text,integer,smallint,text)', 'execute'), 'authenticated ejecuta create_ride');
+select ok(has_function_privilege('authenticated', 'public.create_ride(double precision,double precision,double precision,double precision,text,text,integer,smallint,text,public.vehicle_kind)', 'execute'), 'authenticated ejecuta create_ride');
 select ok(not has_function_privilege('anon', 'public.accept_offer(uuid)', 'execute'), 'anon no ejecuta accept_offer');
 select ok(not has_function_privilege('authenticated', 'public.expire_stale()', 'execute'), 'authenticated no ejecuta expire_stale');
 select ok(not has_function_privilege('authenticated', 'private.nearby_driver_ids(uuid)', 'execute')
@@ -143,9 +146,9 @@ select pg_temp.login(pg_temp.id('a1'));
 select throws_ok(format($$select public.driver_arrived(%L)$$, pg_temp.g('ra')), '42501', 'not_allowed', 'el pasajero no marca llegada');
 select pg_temp.login(pg_temp.id('d1'));
 select throws_ok(format($$select public.complete_ride(%L)$$, pg_temp.g('ra')), 'P0001', 'invalid_transition', 'complete antes de start rechazado');
-select throws_ok(format($$select public.start_ride(%L)$$, pg_temp.g('ra')), 'P0001', 'invalid_transition', 'start antes de driver_arrived rechazado');
+select throws_ok(format($$select public.start_ride(%L, '0000')$$, pg_temp.g('ra')), 'P0001', 'invalid_transition', 'start antes de driver_arrived rechazado');
 select lives_ok(format($$select public.driver_arrived(%L)$$, pg_temp.g('ra')), 'D1 llegó');
-select lives_ok(format($$select public.start_ride(%L)$$, pg_temp.g('ra')), 'D1 inicia');
+select ok((select (public.start_ride(pg_temp.g('ra'), pg_temp.pin(pg_temp.g('ra')))->>'ok')::boolean), 'D1 inicia con el PIN');
 select pg_temp.login(pg_temp.id('a1'));
 select throws_ok(format($$select public.cancel_ride(%L, 'x')$$, pg_temp.g('ra')), 'P0001', 'invalid_transition', 'no se cancela un viaje en curso');
 select pg_temp.login(pg_temp.id('d1'));
@@ -178,10 +181,10 @@ select pg_temp.login(pg_temp.id('a1'));
 select lives_ok(format($$select public.accept_offer(%L)$$, pg_temp.g('o3')), 'A acepta');
 select pg_temp.login(pg_temp.id('d2'));
 select throws_ok(format($$select public.cancel_ride(%L)$$, pg_temp.g('ra2')), '42501', 'not_allowed', 'conductor no asignado no cancela');
-select throws_ok(format($$select public.start_ride(%L)$$, pg_temp.g('ra2')), '42501', 'not_allowed', 'start_ride por otro conductor rechazado');
+select throws_ok(format($$select public.start_ride(%L, '0000')$$, pg_temp.g('ra2')), '42501', 'not_allowed', 'start_ride por otro conductor rechazado');
 select throws_ok(format($$select public.complete_ride(%L)$$, pg_temp.g('ra2')), '42501', 'not_allowed', 'complete_ride por otro conductor rechazado');
 select pg_temp.login(pg_temp.id('a1'));
-select throws_ok(format($$select public.start_ride(%L)$$, pg_temp.g('ra2')), '42501', 'not_allowed', 'start_ride por el pasajero rechazado');
+select throws_ok(format($$select public.start_ride(%L, '0000')$$, pg_temp.g('ra2')), '42501', 'not_allowed', 'start_ride por el pasajero rechazado');
 select throws_ok(format($$select public.complete_ride(%L)$$, pg_temp.g('ra2')), '42501', 'not_allowed', 'complete_ride por el pasajero rechazado');
 select pg_temp.login(pg_temp.id('d1'));
 select lives_ok(format($$select public.cancel_ride(%L, 'avería')$$, pg_temp.g('ra2')), 'el conductor cancela antes de iniciar');

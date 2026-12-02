@@ -72,3 +72,19 @@ Aprobado por: CTO (en sesión con Claude: "no usaremos nada de pago en supabase,
 - **Costo:** plan gratis, 3000 créditos/día, sin tarjeta.
 - **No verificado:** términos de uso comercial del plan gratis de Geoapify; la hora exacta del reinicio diario de Geoapify; el 403 de OSRM no se observó (se movió igual por ser probable); `limit` en autocomplete no aparece en la tabla de parámetros de la doc consultada, aunque es de uso común.
 - **Cómo revertir:** `git revert` del commit `fix(geo): cambia el proveedor a Geoapify…` y volver a desplegar la función.
+
+## 2026-12-01 · Reunión con el Sindicato 24 (motos, tarifas, seguridad)
+Fuente: llamada del dirigente del área de taxis (notas del CTO, imagen "REUNION JUAN CARLOS SINDICATO 24 SCZ - MOTOS"). Plan: [`plan-reunion-sindicato.md`](plan-reunion-sindicato.md). Aprobado por: CTO, en sesión, 2026-12-01.
+
+| Decisión | Quién / por qué | Riesgo / evidencia | Cómo revertir |
+|---|---|---|---|
+| Entrega en dos fases: A (requisitos + APK demo para el sindicato) y B (cablear al backend real) | CTO | El sindicato pidió "la versión con motos y correcciones" | — |
+| Tipos de vehículo taxi y moto; el pasajero elige; el conductor declara el suyo; solo se emparejan iguales | Reunión (puntos 4 y 9) | — | Migración que quite `vehicle_kind` |
+| Tarifa por tipo × zona (urbano, intermunicipal, expreso aeropuerto), zona **automática** en servidor (geocerca Viru Viru, polígono urbano); taxi urbano 3 Bs/km y moto urbano 1 Bs/km de la reunión, el resto placeholders | CTO eligió "automática" | Polígono urbano y geocerca de Viru Viru **aproximados, sin verificar**. El pasajero puede fijar el destino justo fuera de la geocerca para pagar menos; en la puja el conductor ve el destino y contraoferta | Editar `fare_rates` / `fare_zones` |
+| Costo de recogida: el conductor ve la distancia y un chip "con recogida +Bs X" (km sobre 1 km libre × tarifa/km); la tarifa del pasajero no cambia; radio por tipo | CTO | — | Quitar `pickup_surcharge_cents` |
+| SOAT e inspección vigentes obligatorios para ponerse en línea, ofertar y ser aceptado; las fechas las fija el admin (`admin_set_vehicle_docs`) tras ver los documentos; el pasajero solo ve insignias sí/no | Chairman tras review Opus (SHIP WITH FIXES, aplicados) y /security-review (sin hallazgos) | Los conductores aprobados que no carguen inspección quedan fuera de línea; el remoto tiene 0 conductores (consultado 2026-12-01) | Migración que relaje `vehicle_docs_valid` |
+| Propietario o chofer (y nombre del dueño, solo admin) | Reunión (punto 3) | — | — |
+| Seguridad extra: compartir viaje, PIN de abordaje (5 intentos y bloqueo), contacto de confianza, alerta de parada larga | CTO eligió las 4 | Compartir y avisar al contacto abren WhatsApp con el mensaje armado: **no hay envío automático gratis** (SMS cuesta). El SOS del panel muestra el teléfono del contacto | Quitar cada pieza |
+| El panel admin real puede quedarse en GitHub Pages (export estático + Supabase Auth en el navegador + RPC con `is_admin`); no hace falta servidor | Chairman (corrige la premisa del handoff) | La seguridad la dan las RPC y RLS, no el host | Mover a Vercel si hiciera falta SSR |
+
+No verificado: geometrías de zonas, tarifas que no salieron de la reunión, términos del sindicato para intermunicipal y expreso. Codex: no verificado (sin cuota hasta 2026-12-03).
