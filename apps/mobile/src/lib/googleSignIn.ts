@@ -1,7 +1,7 @@
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 
-import { goOfflineNow, useDriverLocal } from '@/lib/useDriver';
+import { goOfflineNow, stopBackgroundLocation, useDriverLocal } from '@/lib/useDriver';
 import { useRideSession } from '@/lib/useRide';
 import { queryClient } from '@/lib/queryClient';
 import { useAppMode } from '@/store/appMode';
@@ -46,19 +46,9 @@ export async function signInWithGoogle(): Promise<SignInResult> {
   }
 }
 
-export async function signInAnonymously(): Promise<Exclude<SignInResult, 'cancelled'> | 'disabled'> {
-  try {
-    const { error } = await supabase.auth.signInAnonymously();
-    if (!error) return 'ok';
-    if (error.code === 'anonymous_provider_disabled') return 'disabled';
-    return NETWORK.test(error.message) ? 'network' : 'error';
-  } catch (e) {
-    return NETWORK.test(String((e as Error)?.message)) ? 'network' : 'error';
-  }
-}
-
 export async function signOut() {
   if (useDriverLocal.getState().online) await goOfflineNow(); // antes de cerrar la sesion: despues el servidor ya no acepta el aviso
+  await stopBackgroundLocation(); // sin sesion la tarea no podria enviar y el servicio seguiria con su aviso
   await supabase.auth.signOut({ scope: 'local' });
   // Privacidad: otra cuenta en el mismo telefono no debe ver recientes ni viaje anterior.
   useTripDraft.getState().reset();

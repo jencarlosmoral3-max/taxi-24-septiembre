@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/driverCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { applicationState, buildApplication, DOC_TYPE, docPath, driverTag, MAX_PHOTO_BYTES, offerRemainingMs, parseApplication, parseRequest, parseStartResult, photoMeta, PHOTO_KEYS, remainingM, summarizeEarnings, uploadErrorCode } from '../driverCore.ts';
+import { applicationState, heartbeatFailure, locationIntervalMs, buildApplication, DOC_TYPE, docPath, driverTag, MAX_PHOTO_BYTES, offerRemainingMs, parseApplication, parseRequest, parseStartResult, photoMeta, PHOTO_KEYS, remainingM, summarizeEarnings, uploadErrorCode } from '../driverCore.ts';
 import { rideErrorCode, rideErrorMessage, staleMinutes, GENERIC_ERROR } from '../rideCore.ts';
 
 const UID = '11111111-2222-3333-4444-555555555555';
@@ -109,4 +109,13 @@ assert.equal(parseRequest({ ride_id: 'r', expires_in_s: 42 }).expiresInS, 42);
 assert.equal(staleMinutes(100_000, 150_000), null);
 assert.equal(staleMinutes(100_000, 170_000), 1);
 assert.equal(staleMinutes(100_000, 100_000 + 5 * 60_000 + 1), 5);
+
+// Latidos: intervalo por fase y clasificacion de rechazos.
+assert.equal(locationIntervalMs(false), 15000);
+assert.equal(locationIntervalMs(true), 6000);
+assert.equal(heartbeatFailure('not_allowed', false), 'offline');
+assert.equal(heartbeatFailure('documents_expired', true), 'ignore'); // en viaje no se saca de linea
+assert.equal(heartbeatFailure('implausible_location', false), 'ignore');
+assert.equal(heartbeatFailure(undefined, false), 'count');
+assert.equal(heartbeatFailure('network', true), 'count');
 console.log('driverCore.check OK');

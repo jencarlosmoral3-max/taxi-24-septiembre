@@ -177,6 +177,11 @@ export function parseStartResult(v: unknown): StartResult {
 // Latido de ubicacion: el servidor ignora los de menos de 5 s. En viaje rapido (la ruta del pasajero lo sigue); en espera, lento.
 export const locationIntervalMs = (inRide: boolean) => (inRide ? 6000 : 15000);
 
+// Que hacer con un latido rechazado: 'offline' = rechazo definitivo (saca de linea), 'ignore' = el servidor respondio (no es la red), 'count' = suma al contador de fallos.
+const FATAL = ['not_allowed', 'documents_expired', 'driver_has_no_vehicle'];
+export const heartbeatFailure = (code: string | undefined, inRide: boolean): 'offline' | 'ignore' | 'count' =>
+  code && FATAL.includes(code) ? (inRide ? 'ignore' : 'offline') : code === 'implausible_location' ? 'ignore' : 'count';
+
 // Ganancias: viajes completados del conductor -> hoy y ultimos 7 dias (dia local).
 export type EarnedRide = { id: string; from: string; to: string; cents: number; at: number };
 export type DayTotal = { label: string; trips: number; cents: number };

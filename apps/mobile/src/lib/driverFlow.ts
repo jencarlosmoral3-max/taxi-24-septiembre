@@ -2,7 +2,7 @@ import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
 import { Alert, BackHandler, Linking } from 'react-native';
 
-import { useDriverPhase, type DriverPhase } from './useDriver';
+import { useDriverLocal, useDriverPhase, type DriverPhase } from './useDriver';
 
 // Ruta que corresponde a cada fase del viaje del conductor.
 const ROUTE: Record<DriverPhase, Href> = {
@@ -55,10 +55,10 @@ export function useBackConfirm(title: string, message: string, confirmLabel?: st
   );
 }
 
-// Sin ubicacion en segundo plano (decision pendiente): al abrir otra app el pasajero deja de ver al conductor. Aviso una vez por sesion.
+// Solo si el servicio de ubicacion no arranco (iOS o fallo): al abrir otra app el pasajero deja de ver al conductor. Aviso una vez por sesion.
 let navWarned = false;
 export function openNavigation(lat: number, lng: number) {
-  if (navWarned) return launchNavigation(lat, lng);
+  if (navWarned || useDriverLocal.getState().background) return launchNavigation(lat, lng);
   Alert.alert('Abrir Google Maps', 'Mientras uses otra app, el pasajero no verá tu ubicación en vivo. Vuelve a Vyro cuando puedas.', [
     { text: 'Cancelar', style: 'cancel' },
     {

@@ -129,7 +129,7 @@ Aprobado por: chairman, dentro del plan aprobado por el CTO el 2026-12-01.
 
 | Decisión | Quién / por qué | Riesgo / evidencia | Cómo revertir |
 |---|---|---|---|
-| Ubicación del conductor solo en primer plano hasta que el CTO decida (plan-fase2, decisión abierta b) | Plan | Al abrir Google Maps el pasajero deja de ver al taxi en vivo; se avisa al conductor y el pasajero ve la antigüedad de la posición | Activar la tarea de fondo del spike (`src/spike/gps-task.ts`) con servicio en primer plano |
+| ~~Ubicación del conductor solo en primer plano hasta que el CTO decida~~ (reemplazada el 2026-12-02: servicio en primer plano, ver abajo) | Plan | Al abrir Google Maps el pasajero deja de ver al taxi en vivo; se avisa al conductor y el pasajero ve la antigüedad de la posición | Activar la tarea de fondo del spike (`src/spike/gps-task.ts`) con servicio en primer plano |
 | Tiempos de pedidos y ofertas calculados con datos del servidor (`expires_in_s`, `created_at`/`expires_at`), no con el reloj del teléfono | Review Opus | Un reloj adelantado escondía pedidos | — |
 | Número de socio con letras, números y guion (`^[A-Za-z0-9-]{1,20}$`) | Igual que el servidor | Formato real **a confirmar con el sindicato** | Ajustar regex en app y RPC |
 
@@ -139,6 +139,6 @@ Aprobado por: CTO, en sesión, 2026-12-02.
 | Decisión | Detalle | Riesgo | Cómo revertir |
 |---|---|---|---|
 | Aplicar al remoto las migraciones `20261201000000` a `20261202000300` | Remoto con 0 conductores y 0 viajes | — | Migraciones inversas (no hay datos) |
-| Ubicación del conductor en segundo plano con servicio en primer plano (notificación fija "Vyro en línea") | Reemplaza al spike GPS; sin permiso "todo el tiempo" queda en modo solo primer plano con aviso | Google Play exige declaración de ubicación en segundo plano (texto + video); fabricantes que matan servicios | Volver a `watchPositionAsync` solo en primer plano |
+| Ubicación del conductor en segundo plano con servicio en primer plano (notificación fija "Vyro en línea") | Reemplaza al spike GPS. **Ajuste del chairman tras review Opus:** el servicio arranca con la app visible y solo con permiso "mientras se usa" (Android lo trata como uso activo), así sigue enviando al abrir Google Maps o apagar la pantalla **sin** pedir "Permitir todo el tiempo" ni la declaración de Play. Deslizar la app fuera de recientes = fuera de línea. Solo Android; iOS queda en primer plano | Fabricantes que matan servicios; no probado en dispositivo | Volver a `watchPositionAsync` solo en primer plano |
 | Push FCM (B4) ahora: el CTO crea el proyecto Firebase | Archivos fuera del repo en `~/Documents/taxi-24-septiembre-secrets/` | La clave de servicio es secreta: solo como secreto de Edge Function | — |
 | Quitar el botón "Probar sin cuenta (demo)" | Solo login con Google | — | Revertir el commit |
