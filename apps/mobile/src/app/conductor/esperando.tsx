@@ -1,10 +1,11 @@
-import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Alert, BackHandler, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text } from '@/components';
 import { Countdown, useCountdown } from '@/components/driver/Countdown';
-import { confirmAction, useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
+import { useDriverPhaseGuard } from '@/lib/driverFlow';
 import { formatMoney } from '@/lib/money';
 import { useDriverLocal, useDriverPhase } from '@/lib/useDriver';
 import { theme } from '@/theme/theme';
@@ -21,10 +22,25 @@ export default function Esperando() {
 function EsperandoView({ rideId, offered, expiresAt }: { rideId: string; offered: number; expiresAt: number }) {
   const insets = useSafeAreaInsets();
   const ignore = useDriverLocal((s) => s.ignore);
-  const cancel = () => ignore(rideId);
+  const cancel = useCallback(() => ignore(rideId), [ignore, rideId]);
   const left = useCountdown(useState(() => Math.max(0, expiresAt - Date.now()))[0], () => {}); // al vencer, useMyOffer la oculta y la fase vuelve sola
-  const ask = () => confirmAction('¿Volver al inicio?', CANCEL_MSG, 'Volver al inicio', cancel);
-  useBackConfirm('¿Volver al inicio?', CANCEL_MSG, 'Volver al inicio', cancel);
+  const ask = useCallback(
+    () =>
+      Alert.alert('¿Volver al inicio?', CANCEL_MSG, [
+        { text: 'Seguir esperando', style: 'cancel' },
+        { text: 'Volver al inicio', onPress: cancel },
+      ]),
+    [cancel],
+  );
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        ask();
+        return true;
+      });
+      return () => sub.remove();
+    }, [ask]),
+  );
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + theme.spacing['3xl'], paddingBottom: insets.bottom + theme.spacing.md }]}>

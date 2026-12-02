@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/Text';
@@ -10,7 +10,7 @@ export function NoMapPanel({ origin, destination, children }: { origin: string; 
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.root, { paddingTop: insets.top + theme.spacing.xl, paddingBottom: insets.bottom + theme.spacing.md }]}>
-      <View style={styles.info}>
+      <ScrollView style={styles.info} contentContainerStyle={styles.infoContent}>
         <Text muted>No pudimos ubicar este viaje en el mapa.</Text>
         <Text variant="body14Medium" muted>
           Recogida
@@ -24,7 +24,7 @@ export function NoMapPanel({ origin, destination, children }: { origin: string; 
             <Text variant="title18">{destination}</Text>
           </>
         )}
-      </View>
+      </ScrollView>
       <View style={styles.actions}>{children}</View>
     </View>
   );
@@ -32,6 +32,7 @@ export function NoMapPanel({ origin, destination, children }: { origin: string; 
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.colors.bg, paddingHorizontal: theme.size.screenPadding },
-  info: { flex: 1, gap: theme.spacing.xs },
+  info: { flex: 1 },
+  infoContent: { gap: theme.spacing.xs, paddingBottom: theme.spacing.md },
   actions: { gap: theme.spacing.sm },
 });

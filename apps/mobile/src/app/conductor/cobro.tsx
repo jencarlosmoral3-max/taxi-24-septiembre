@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, RatingStars, Text, TextField } from '@/components';
@@ -43,12 +43,7 @@ function CobroView({ rideId, passengerId, offered }: { rideId: string; passenger
       setSending(false);
     }
   };
-  useBackConfirm(paid ? 'Falta un paso' : 'Falta cobrar', paid ? 'Tienes una calificación pendiente. Termínala desde esta pantalla.' : 'Tienes un cobro pendiente. Termínalo desde esta pantalla.');
-  const confirmPaid = () =>
-    Alert.alert(`¿Recibiste ${formatMoney(offered)} en efectivo?`, undefined, [
-      { text: 'No', style: 'cancel' },
-      { text: 'Sí', onPress: () => setPaid(true) },
-    ]);
+  useBackConfirm(paid ? 'Falta un paso' : 'Falta cobrar', paid ? 'Califica al pasajero u omite la calificación para terminar.' : 'Tienes un cobro pendiente. Termínalo desde esta pantalla.');
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + theme.spacing['3xl'], paddingBottom: insets.bottom + theme.spacing.md }]}>
@@ -64,7 +59,7 @@ function CobroView({ rideId, passengerId, offered }: { rideId: string; passenger
               El pasajero te paga directo, en mano.
             </Text>
           </View>
-          <Button label={`Recibí ${formatMoney(offered)}`} variant="success" onPress={confirmPaid} />
+          <Button label={`Recibí ${formatMoney(offered)}`} variant="success" onPress={() => setPaid(true)} />
         </>
       ) : (
         <>

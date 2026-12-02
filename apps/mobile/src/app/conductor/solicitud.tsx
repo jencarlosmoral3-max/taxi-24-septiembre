@@ -14,7 +14,7 @@ import { formatMoney } from '@/lib/money';
 import { rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
 import { RideMap } from '@/lib/rideUi';
 import { useSession } from '@/lib/auth';
-import { heartbeatNow, useDriverLocal, useDriverPhase } from '@/lib/useDriver';
+import { heartbeatNow, nearbyKey, useDriverLocal, useDriverPhase } from '@/lib/useDriver';
 import { placeOf } from '@/lib/useRide';
 import { theme } from '@/theme/theme';
 
@@ -44,7 +44,7 @@ function SolicitudCard({ request, receivedAt }: { request: NearbyRequest; receiv
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
   const sendGuard = useRef(false); // ref: un doble toque no crea dos ofertas (el estado llega tarde)
-  // Segundos del servidor (expires_in_s), sin depender del reloj del telefono. Al llegar a 0 se muestra "Pedido vencido" y se ignora solo tras un momento.
+  // Segundos del servidor (expires_in_s), sin depender del reloj del telefono. Al llegar a 0 se muestra "Pedido vencido" y se relee la lista: el servidor excluye los vencidos y respeta las tarifas subidas.
   // Los segundos son de cuando llego la lectura (dataUpdatedAt): se descuenta la edad de la cache y se reajusta con cada lectura nueva.
   // eslint-disable-next-line react-hooks/purity -- edad de la lectura respecto a ahora
   const left = useCountdown(Math.max(0, request.expiresInS * 1000 - (Date.now() - receivedAt)), noop, receivedAt);
@@ -66,12 +66,13 @@ function SolicitudCard({ request, receivedAt }: { request: NearbyRequest; receiv
         await makeOffer(request.rideId, cents);
       }
       // La fase se decide por la base: se relee y la guarda lleva a "esperando".
-      await Promise.all([qc.refetchQueries({ queryKey: ['driver-offer', uid] }), qc.invalidateQueries({ queryKey: ['driver-nearby', uid] })]);
+      await Promise.all([qc.refetchQueries({ queryKey: ['driver-offer', uid] }), qc.invalidateQueries({ queryKey: nearbyKey(uid) })]);
       setSheet(false);
     } catch (e) {
-      if (fromSheet) setCustomError(rideErrorMessage(e)); // el sheet sigue abierto con el error
-      else setError(rideErrorMessage(e));
       const code = rideErrorCode(e);
+      const msg = code === 'documents_expired' ? 'Tu SOAT o tu inspección vehicular venció. Escribe al sindicato para actualizarlos.' : rideErrorMessage(e);
+      if (fromSheet) setCustomError(msg); // el sheet sigue abierto con el error
+      else setError(msg);
       if (code === 'ride_not_open' || code === 'vehicle_kind_mismatch') ignore(); // ya no se puede ofertar a este pedido
     } finally {
       sendGuard.current = false;
@@ -82,11 +83,11 @@ function SolicitudCard({ request, receivedAt }: { request: NearbyRequest; receiv
   const timeUp = left <= 0;
   const expired = timeUp || sending;
   useEffect(() => {
-    if (!timeUp) return;
-    const t = setTimeout(ignore, 1500); // deja leer "Pedido vencido" antes de soltarlo
-    return () => clearTimeout(t);
-  }, [timeUp]); // eslint-disable-line react-hooks/exhaustive-deps -- ignore cambia en cada render pero hace lo mismo
-  const maxOffer = fare * 2;
+    if (timeUp) qc.invalidateQueries({ queryKey: nearbyKey(uid) });
+  }, [timeUp, qc, uid]);
+  // El servidor permite hasta 5x; el tope cliente (2x tarifa + recargo) evita errores de tipeo.
+  const maxOffer = (fare + surcharge) * 2;
+  const counters = COUNTER_BS.filter((n) => fare + n * 100 <= maxOffer);
   const sendCustom = () => {
     if (!custom || custom < fare) return setCustomError(`La contraoferta debe ser de ${formatMoney(fare)} o más`);
     if (custom > maxOffer) return setCustomError(`Tu oferta no puede pasar de ${formatMoney(maxOffer)}.`);
@@ -159,7 +160,7 @@ function SolicitudCard({ request, receivedAt }: { request: NearbyRequest; receiv
                 onPress={() => setExtraBs(extraBs === 'pickup' ? null : 'pickup')}
               />
             )}
-            {COUNTER_BS.map((n) => (
+            {counters.map((n) => (
               <Chip
                 key={n}
                 neutral
@@ -181,7 +182,6 @@ function SolicitudCard({ request, receivedAt }: { request: NearbyRequest; receiv
               }}
             />
           </View>
-          <Text variant="body16Medium">Tu oferta: {formatMoney(total)}</Text>
         </ScrollView>
 
         <View style={styles.actions}>
@@ -192,11 +192,16 @@ function SolicitudCard({ request, receivedAt }: { request: NearbyRequest; receiv
             disabled={expired}
             onPress={() => offer(total)}
           />
-          <Button label="Ignorar" variant="secondary" onPress={ignore} />
+          <Button label="Ignorar" variant="secondary" disabled={sending} onPress={ignore} />
         </View>
       </View>
 
       <BottomSheet visible={sheet} onClose={() => setSheet(false)} title="Tu oferta">
+        {timeUp && (
+          <Text variant="body16Medium" color={theme.colors.danger} accessibilityLiveRegion="assertive">
+            Pedido vencido
+          </Text>
+        )}
         <MoneyField
           label="Monto en Bs"
           valueCents={custom}
