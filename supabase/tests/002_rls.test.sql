@@ -1,5 +1,5 @@
 begin;
-select plan(65);
+select plan(62);
 
 -- Usuarios: A, B pasajeros; D1, D2 conductores aprobados; D3 conductor pendiente; M admin; X sin rol.
 insert into auth.users (id, instance_id, aud, role, phone) values
@@ -108,7 +108,7 @@ select pg_temp.login('00000000-0000-0000-0000-0000000000d1');
 select is((select count(*)::int from public.rides where id = '00000000-0000-0000-0000-00000000aa01'), 1, 'D1 ve el pedido de A (ofertó)');
 select is((select count(*)::int from public.rides where id = '00000000-0000-0000-0000-00000000bb01'), 0, 'D1 no ve el viaje de B');
 select throws_ok($$update public.drivers set status = 'approved' where profile_id = '00000000-0000-0000-0000-0000000000d1'$$, '42501', null, 'conductor no escribe su status');
-select is(pg_temp.affected($$update public.drivers set union_member_number = 'S-1' where profile_id = '00000000-0000-0000-0000-0000000000d1'$$), 0, 'conductor aprobado no edita su fila (0 filas)');
+select throws_ok($$update public.drivers set union_member_number = 'S-1' where profile_id = '00000000-0000-0000-0000-0000000000d1'$$, '42501', null, 'conductor no edita su fila (sin privilegio de UPDATE)');
 select throws_ok($$insert into public.vehicles (driver_id, plate) values ('00000000-0000-0000-0000-0000000000d1', '9999ZZZ')$$, '42501', null, 'conductor aprobado no agrega vehículo');
 select is((select count(*)::int from public.driver_locations), 1, 'D1 lee su propia ubicación');
 select throws_ok($$select ci_number from public.drivers$$, '42501', null, 'ci_number no legible');
@@ -148,22 +148,21 @@ reset role;
 
 -- Conductor pendiente D3: se registra solo a sí mismo
 select pg_temp.login('00000000-0000-0000-0000-0000000000d3');
-select lives_ok($$insert into public.drivers (profile_id, license_number) values ('00000000-0000-0000-0000-0000000000d3', 'L-3')$$, 'D3 crea su propia fila de conductor');
+select throws_ok($$insert into public.drivers (profile_id, license_number) values ('00000000-0000-0000-0000-0000000000d3', 'L-3')$$, '42501', null, 'D3 no inserta su fila de conductor directo (va por RPC)');
 select throws_ok($$insert into public.drivers (profile_id) values ('00000000-0000-0000-0000-0000000000f2')$$, '42501', null, 'no se crea conductor para otro usuario');
-select lives_ok($$insert into public.driver_documents (driver_id, type, storage_path) values ('00000000-0000-0000-0000-0000000000d3', 'license', '00000000-0000-0000-0000-0000000000d3/license.jpg')$$, 'D3 sube documento a su carpeta');
+select throws_ok($$insert into public.driver_documents (driver_id, type, storage_path) values ('00000000-0000-0000-0000-0000000000d3', 'license', '00000000-0000-0000-0000-0000000000d3/license.jpg')$$, '42501', null, 'D3 no inserta documentos directo');
 select throws_ok($$insert into public.driver_documents (driver_id, type, storage_path) values ('00000000-0000-0000-0000-0000000000d3', 'selfie', '00000000-0000-0000-0000-0000000000d1/selfie.jpg')$$, '42501', null, 'documento fuera de su carpeta rechazado');
 select throws_ok($$insert into public.driver_documents (driver_id, type, storage_path) values ('00000000-0000-0000-0000-0000000000d1', 'selfie', '00000000-0000-0000-0000-0000000000d1/x.jpg')$$, '42501', null, 'documento a nombre de otro conductor rechazado');
 select throws_ok($$select reviewed_by from public.driver_documents$$, '42501', null, 'reviewed_by no legible');
 select throws_ok($$insert into public.vehicles (driver_id, plate) values ('00000000-0000-0000-0000-0000000000d1', 'ZZZ111')$$, '42501', null, 'pendiente no crea vehículo de otro');
-select lives_ok($$insert into public.vehicles (driver_id, plate) values ('00000000-0000-0000-0000-0000000000d3', 'D3AAA1')$$, 'D3 crea su primer vehículo');
-select lives_ok($$insert into public.vehicles (driver_id, plate) values ('00000000-0000-0000-0000-0000000000d3', 'D3AAA2')$$, 'D3 crea su segundo vehículo');
-select throws_ok($$insert into public.vehicles (driver_id, plate) values ('00000000-0000-0000-0000-0000000000d3', 'D3AAA3')$$, '42501', null, 'tercer vehículo rechazado (tope 2)');
-select is(pg_temp.affected($$update public.vehicles set color = 'rojo' where plate = 'D3AAA1'$$), 1, 'D3 edita su vehículo libre');
+select throws_ok($$insert into public.vehicles (driver_id, plate) values ('00000000-0000-0000-0000-0000000000d3', 'D3AAA1')$$, '42501', null, 'D3 no inserta vehículo directo');
+reset role;
+insert into public.drivers (profile_id, license_number) values ('00000000-0000-0000-0000-0000000000d3', 'L-3');
+insert into public.vehicles (driver_id, plate) values ('00000000-0000-0000-0000-0000000000d3', 'D3AAA1');
+select pg_temp.login('00000000-0000-0000-0000-0000000000d3');
+select throws_ok($$update public.vehicles set color = 'rojo' where plate = 'D3AAA1'$$, '42501', null, 'D3 no edita su vehículo directo');
 reset role;
 update public.rides set vehicle_id = (select id from public.vehicles where plate = 'D3AAA1') where id = '00000000-0000-0000-0000-00000000bb01';
-select pg_temp.login('00000000-0000-0000-0000-0000000000d3');
-select is(pg_temp.affected($$update public.vehicles set color = 'azul' where plate = 'D3AAA1'$$), 0, 'vehículo referenciado por un viaje no se edita');
-reset role;
 update public.drivers set status = 'rejected', rejected_reason = 'falta CI' where profile_id = '00000000-0000-0000-0000-0000000000d3';
 select pg_temp.login('00000000-0000-0000-0000-0000000000d3');
 select is((select rejected_reason from public.get_my_driver_application()), 'falta CI', 'D3 lee su motivo de rechazo por RPC');

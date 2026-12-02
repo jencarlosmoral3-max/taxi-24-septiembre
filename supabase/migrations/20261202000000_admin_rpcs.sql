@@ -99,6 +99,9 @@ begin
     if v_reason is null or char_length(v_reason) < 10 or char_length(v_reason) > 500 then
       raise exception 'reason_required' using errcode = 'P0001';
     end if;
+    if p_seen_updated_at is not null and v_updated is distinct from p_seen_updated_at then
+      raise exception 'stale_review' using errcode = 'P0001'; -- el conductor reenvió mientras el admin revisaba
+    end if;
     update public.driver_documents set status = 'rejected', reviewed_by = auth.uid(), reviewed_at = now(), reason = v_reason
       where driver_id = p_driver_id and status = 'pending';
     update public.drivers set status = 'rejected', approved_at = null, rejected_reason = v_reason where profile_id = p_driver_id;
