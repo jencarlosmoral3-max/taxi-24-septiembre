@@ -39,7 +39,7 @@ const startOfToday = () => {
 };
 const maxExpiry = () => {
   const d = startOfToday();
-  d.setFullYear(d.getFullYear() + 10);
+  d.setDate(d.getDate() + 3650); // mismo tope que el servidor
   return d;
 };
 // Opcional; si hay fecha no puede estar vencida (el selector ya lo impide, esto cubre el cambio de día con el formulario abierto).
@@ -188,6 +188,7 @@ function RegistroForm({ initial }: { initial: { form: Form; photos: Photos; date
     } catch (e) {
       // El servidor no ve alguna foto: se descartan las rutas de esta sesion para que el reintento las suba de nuevo.
       if (rideErrorCode(e) === 'document_not_found') setPhotos((p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, uploaded.includes(k as PhotoKey) ? { uri: v?.uri, mime: v?.mime } : v])) as Photos);
+      if (rideErrorCode(e) === 'invalid_vehicle_dates') setStep(2); // las fechas se editan en el paso del vehículo
       setSendError(rideErrorCode(e) === 'photo_quota' && !pruned ? 'No pudimos limpiar tus fotos anteriores y llegaste al máximo. Revisa tu conexión y toca Reintentar.' : rideErrorMessage(e));
     } finally {
       busy.current = false;

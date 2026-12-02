@@ -14,6 +14,7 @@ const MESSAGES: Record<string, string> = {
   invalid_route: 'No podemos calcular este recorrido. Revisa que origen y destino estén a más de 100 m y dentro del área de servicio.',
   invalid_coordinates: 'La ubicación no es válida. Fija de nuevo el origen y el destino.',
   invalid_passenger_count: 'La cantidad de pasajeros no es válida para este tipo de vehículo.',
+  invalid_vehicle_dates: 'Revisa las fechas de vencimiento del SOAT y la inspección.',
   invalid_input: 'Hay un dato que no es válido. Revísalo e inténtalo de nuevo.',
   invalid_phone: 'Ingresa un celular válido: 8 dígitos que empiecen con 6 o 7.',
   config_missing: 'La tarifa para este recorrido aún no está configurada. Inténtalo más tarde.',

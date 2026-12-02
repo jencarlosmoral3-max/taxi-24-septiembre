@@ -48,8 +48,10 @@ export function SolicitudesView() {
   // Los campos de fecha parten de lo guardado y solo se desvían mientras se edita ese mismo vehículo.
   const soat = ed && ed.vid === v?.id ? ed.soat : (v?.soat_expires_at ?? v?.proposed_soat_expires_at ?? "");
   const insp = ed && ed.vid === v?.id ? ed.insp : (v?.inspection_expires_at ?? v?.proposed_inspection_expires_at ?? "");
-  const propSoat = !v?.soat_expires_at && !!v?.proposed_soat_expires_at;
-  const propInsp = !v?.inspection_expires_at && !!v?.proposed_inspection_expires_at;
+  // Propuesta del conductor distinta de la fecha real: se muestra al lado del campo.
+  const dmy = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+  const propSoat = v?.proposed_soat_expires_at && v.proposed_soat_expires_at !== v.soat_expires_at ? dmy(v.proposed_soat_expires_at) : null;
+  const propInsp = v?.proposed_inspection_expires_at && v.proposed_inspection_expires_at !== v.inspection_expires_at ? dmy(v.proposed_inspection_expires_at) : null;
   const faltantes = sel ? DOC_TYPES.filter((t) => !docActual(sel, t) || docActual(sel, t)?.status === "rejected") : [];
   const vigente = !!v?.soat_expires_at && !!v.inspection_expires_at && !vencido(v.soat_expires_at) && !vencido(v.inspection_expires_at);
   const motivos = [
@@ -193,12 +195,12 @@ export function SolicitudesView() {
                   <div className="w-full sm:w-48">
                     <label htmlFor="soat" className="label">SOAT vence</label>
                     <input id="soat" type="date" min={hoyBo()} value={soat} onChange={(e) => v && setEd({ vid: v.id, soat: e.target.value, insp })} className="field" />
-                    {propSoat && !ed && <p className="mt-1 text-xs text-text-muted">Propuesta por el conductor</p>}
+                    {propSoat && <p className="mt-1 text-xs text-text-muted">Propuesto por el conductor: {propSoat}</p>}
                   </div>
                   <div className="w-full sm:w-48">
                     <label htmlFor="insp" className="label">Inspección vence</label>
                     <input id="insp" type="date" min={hoyBo()} value={insp} onChange={(e) => v && setEd({ vid: v.id, soat, insp: e.target.value })} className="field" />
-                    {propInsp && !ed && <p className="mt-1 text-xs text-text-muted">Propuesta por el conductor</p>}
+                    {propInsp && <p className="mt-1 text-xs text-text-muted">Propuesto por el conductor: {propInsp}</p>}
                   </div>
                   <button type="button" className="btn-secondary" disabled={ocupado} onClick={guardarVigencias}>Guardar vigencias</button>
                 </div>
