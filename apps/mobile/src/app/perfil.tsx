@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components';
+import { TrustedContactSection } from '@/components/TrustedContactSection';
 import { CommonScreen, rowStyles } from '@/demo/CommonScreen';
 import { maskPhone } from '@/demo/commonExtras';
 import { resetDemo } from '@/demo/reset';
@@ -79,6 +80,7 @@ export default function Perfil() {
         })}
       </View>
 
+      {mode === 'passenger' && <TrustedContactSection />}
       <Row icon="history" label="Historial" onPress={() => router.push('/historial')} />
       <Row icon="lifebuoy" label="Soporte" onPress={() => router.push('/soporte')} />
       <Row icon="logout" label="Cerrar sesión" onPress={confirmSignOut} />

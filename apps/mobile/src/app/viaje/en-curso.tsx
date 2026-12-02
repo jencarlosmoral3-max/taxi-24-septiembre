@@ -1,14 +1,20 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text } from '@/components';
-import { RideMap, useHardwareBack, useRideGuard, useRideOrigin } from '@/demo/passengerExtras';
+import { RideMap, shareTrip, sosWhatsApp, useHardwareBack, useRideGuard, useRideOrigin } from '@/demo/passengerExtras';
 import { useDemoRide } from '@/demo/useDemoRide';
+import { useTrustedContact } from '@/store/trustedContact';
 import { useTripDraft } from '@/store/tripDraft';
 import { theme } from '@/theme/theme';
 
 const noop = () => {}; // atras desactivado durante el viaje
+
+// Demo: a los 20 s de iniciar el viaje se simula una parada larga. En fase 2 el disparo viene de
+// app_config.long_stop_s y del GPS real del vehiculo.
+const LONG_STOP_AFTER_MS = 20_000;
+const LONG_STOP_COUNTDOWN_S = 60;
 
 export default function EnCurso() {
   const insets = useSafeAreaInsets();
@@ -16,8 +22,31 @@ export default function EnCurso() {
   const destination = useTripDraft((s) => s.destination);
   const { driver, completeRide } = useDemoRide();
   const ok = useRideGuard(['in_progress']);
-  const [sos, setSos] = useState<'closed' | 'confirm' | 'sent'>('closed');
-  useHardwareBack(sos === 'closed' ? noop : () => setSos('closed'));
+  // Un solo Modal para toda la secuencia (alerta de parada, confirmacion y enviada).
+  const [sos, setSos] = useState<'closed' | 'stop' | 'confirm' | 'sent'>('closed');
+  const [left, setLeft] = useState(LONG_STOP_COUNTDOWN_S);
+  const stopShown = useRef(false); // una sola vez por viaje
+  const contact = useTrustedContact((s) => s.contact);
+  useHardwareBack(sos === 'closed' ? noop : sos === 'stop' ? noop : () => setSos('closed'));
+
+  useEffect(() => {
+    if (stopShown.current) return;
+    const id = setTimeout(() => {
+      stopShown.current = true;
+      setLeft(LONG_STOP_COUNTDOWN_S);
+      setSos((s) => (s === 'closed' ? 'stop' : s));
+    }, LONG_STOP_AFTER_MS);
+    return () => clearTimeout(id);
+  }, []);
+
+  useEffect(() => {
+    if (sos !== 'stop') return;
+    const id = setTimeout(() => {
+      if (left <= 1) setSos('sent'); // sin respuesta: mismo flujo que el SOS manual
+      setLeft((l) => l - 1);
+    }, 1000);
+    return () => clearTimeout(id);
+  }, [sos, left]);
 
   if (!ok || !driver) return null;
   const destName = destination?.name ?? 'Tu destino';
@@ -46,18 +75,39 @@ export default function EnCurso() {
           </Text>
         </View>
         <Button label="SOS" variant="danger" accessibilityLabel="SOS, pedir ayuda" onPress={() => setSos('confirm')} />
+        <Button label="Compartir viaje" variant="secondary" onPress={() => shareTrip(driver, destName)} />
         <Button label="Llegamos (demo)" variant="secondary" onPress={completeRide} />
       </View>
 
-      <Modal visible={sos !== 'closed'} transparent animationType="fade" onRequestClose={() => setSos('closed')} statusBarTranslucent>
+      <Modal visible={sos !== 'closed'} transparent animationType="fade" onRequestClose={() => {
+          if (sos !== 'stop') setSos('closed');
+        }} statusBarTranslucent>
         <View style={styles.scrim}>
           <View style={styles.dialog} accessibilityViewIsModal>
-            {sos === 'sent' ? (
+            {sos === 'stop' ? (
+              <>
+                <Text variant="title20" accessibilityRole="header" accessibilityLiveRegion="polite">
+                  ¿Todo bien?
+                </Text>
+                <Text>El vehículo está detenido hace 5 min.</Text>
+                <Text variant="body16Medium" accessibilityLabel={`Pediremos ayuda en ${left} segundos si no respondes`}>
+                  Pediremos ayuda en {left} s si no respondes.
+                </Text>
+                <Button label="Estoy bien" onPress={() => setSos('closed')} />
+                <Button label="Pedir ayuda" variant="danger" onPress={() => setSos('sent')} />
+              </>
+            ) : sos === 'sent' ? (
               <>
                 <Text variant="title20" accessibilityRole="header" accessibilityLiveRegion="polite">
                   Alerta enviada (demo)
                 </Text>
                 <Text muted>En la versión real se llamaría al 110 y se avisaría al sindicato.</Text>
+                {contact && (
+                  <Button
+                    label={`Avisar a ${contact.name} por WhatsApp`}
+                    onPress={() => sosWhatsApp(contact.phone, driver, { lat: (origin.lat + (destination ?? origin).lat) / 2, lng: (origin.lng + (destination ?? origin).lng) / 2 })}
+                  />
+                )}
                 <Button label="Cerrar" variant="secondary" onPress={() => setSos('closed')} />
               </>
             ) : (

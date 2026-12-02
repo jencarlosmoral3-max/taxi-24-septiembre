@@ -3,7 +3,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Camera, GeoJSONSource, Layer, Marker, type LngLat } from '@maplibre/maplibre-react-native';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Alert, Animated, BackHandler, Linking, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { VyroMap } from '@/components';
 import { useRoute } from '@/lib/geo';
@@ -12,7 +12,8 @@ import { theme } from '@/theme/theme';
 
 import { useTripDraft } from '@/store/tripDraft';
 
-import { minFareCents, quoteFareCents, type VehicleKind } from './fare';
+import type { DemoDriver } from './data';
+import { KIND_LABEL, minFareCents, quoteFareCents, type VehicleKind } from './fare';
 import { useDemoRide, type RideStatus } from './useDemoRide';
 
 export const MIN_FARE_CENTS = minFareCents('taxi', 'urban'); // minimo del sindicato (app_config)
@@ -69,6 +70,20 @@ export function useHardwareBack(onBack: () => void) {
       return () => sub.remove();
     }, [onBack]),
   );
+}
+
+const carText = (d: DemoDriver) => `${KIND_LABEL[d.vehicle.kind]} ${[d.vehicle.brand, d.vehicle.model, d.vehicle.color].filter(Boolean).join(' ')}`.trim();
+
+// Comparte los datos del viaje (conductor, vehiculo, placa, nº interno, destino) por cualquier app.
+export function shareTrip(driver: DemoDriver, destination: string) {
+  const message = `Voy en ${carText(driver)}, placa ${driver.vehicle.plate}, Nº interno ${driver.unionNumber}. Conductor: ${driver.profile.full_name ?? 'Conductor'}. Destino: ${destination}.\nViaje por Vyro, Sindicato 24 de Septiembre.`;
+  Share.share({ message }).catch(() => Alert.alert('No se pudo compartir', 'Inténtalo de nuevo.'));
+}
+
+// Abre WhatsApp con el aviso de SOS ya escrito: el pasajero debe tocar enviar (no hay envio automatico gratis).
+export function sosWhatsApp(phone: string, driver: DemoDriver, pos: { lat: number; lng: number }) {
+  const text = `SOS: necesito ayuda. Voy en ${carText(driver)}, placa ${driver.vehicle.plate}, Nº interno ${driver.unionNumber}, conductor ${driver.profile.full_name ?? ''}. Mi ubicación: https://maps.google.com/?q=${pos.lat.toFixed(5)},${pos.lng.toFixed(5)}`;
+  Linking.openURL(`https://wa.me/591${phone}?text=${encodeURIComponent(text)}`).catch(() => Alert.alert('No se pudo abrir WhatsApp', 'Llama directamente a tu contacto.'));
 }
 
 export const goToCancel = () => router.navigate('/viaje/cancelar');
