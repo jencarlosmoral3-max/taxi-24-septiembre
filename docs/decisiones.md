@@ -112,3 +112,14 @@ Aprobado por: chairman, dentro del plan aprobado por el CTO el 2026-12-01. PR #3
 | La cuenta anónima de prueba no pide viajes reales (`not_allowed`) | Guardas de `anon_demo_guard` | El botón de prueba solo sirve para mirar | Relajar la guarda |
 
 No verificado: E2E en dispositivo contra el remoto, `Date.parse` de Hermes con microsegundos, formato `geography` devuelto por PostgREST (el parser cubre GeoJSON y EWKB). Codex: no verificado (sin cuota hasta 2026-12-03).
+
+## 2026-12-02 · Fase B: solicitud de conductor (B2, base de datos)
+Aprobado por: chairman, dentro del plan aprobado por el CTO el 2026-12-01. PR #40.
+
+| Decisión | Quién / por qué | Riesgo / evidencia | Cómo revertir |
+|---|---|---|---|
+| La solicitud del conductor entra solo por `submit_driver_application` (una transacción); se revoca INSERT/UPDATE directo de `authenticated` sobre `drivers`, `vehicles` y `driver_documents` | Review Opus | Con escritura directa el conductor podía cambiar marca, color o dueño del vehículo después de que el admin lo revisara | `grant insert, update` de nuevo |
+| Vigencias de SOAT e inspección: solo el admin las fija (`admin_set_vehicle_docs`); lo que escribe el conductor en el formulario no se guarda | Chairman | El conductor nuevo queda "no vigente" hasta que el sindicato revise | — |
+| Un conductor rechazado puede corregir y reenviar (vuelve a `pending`); el historial de documentos rechazados se conserva | Review Opus de #38 | — | — |
+
+No verificado: subida real por la API de Storage desde el teléfono (los tests insertan en `storage.objects`). Codex: no verificado (sin cuota hasta 2026-12-03).
