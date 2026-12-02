@@ -96,7 +96,7 @@ export function SolicitudesView() {
     e.preventDefault();
     if (!sel) return;
     if (motivo.trim().length < 10) return setErrorMotivo(true);
-    void ejecutar(() => supabase().rpc("admin_review_driver", { p_driver_id: sel.driver_id, p_approve: false, p_reason: motivo.trim() }), "Solicitud rechazada.");
+    void ejecutar(() => supabase().rpc("admin_review_driver", { p_driver_id: sel.driver_id, p_approve: false, p_reason: motivo.trim(), p_seen_updated_at: sel.updated_at }), "Solicitud rechazada.");
   }
 
   if (errorCarga) return <p role="alert" className="msg-error">No se pudieron cargar las solicitudes: {errorCarga}</p>;

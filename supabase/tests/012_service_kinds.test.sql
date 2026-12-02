@@ -265,11 +265,14 @@ select is((select count(*)::int from public.config_audit where new->>'kind' = 't
   and (old->>'per_km_cents')::int = 300), 1, 'el cambio quedó en config_audit');
 -- Vehículos: e5 (pendiente) registra una moto como chofer.
 select pg_temp.login(pg_temp.id('e5'));
-select lives_ok($$insert into public.vehicles (driver_id, plate, kind, ownership, owner_name)
-  values (pg_temp.id('e5'), '5555EEE', 'moto', 'hired', 'Don Pedro')$$, 'el conductor registra tipo, chofer y dueño');
+select throws_ok($$insert into public.vehicles (driver_id, plate, kind, ownership, owner_name)
+  values (pg_temp.id('e5'), '5555EEE', 'moto', 'hired', 'Don Pedro')$$, '42501', null, 'el conductor no inserta vehículos directo (va por submit_driver_application)');
 select throws_ok($$insert into public.vehicles (driver_id, plate, soat_expires_at) values (pg_temp.id('e5'), '7777GGG', current_date + 100)$$, '42501', null, 'insertar soat_expires_at desde la app: permission denied');
 select throws_ok($$insert into public.vehicles (driver_id, plate, inspection_expires_at) values (pg_temp.id('e5'), '7777GGG', current_date + 100)$$, '42501', null, 'insertar inspection_expires_at desde la app: permission denied');
-select throws_ok($$insert into public.vehicles (driver_id, plate, ownership) values (pg_temp.id('e5'), '6666FFF', 'hired')$$, '23514', null, 'chofer sin nombre del dueño rechazado');
+reset role;
+insert into public.vehicles (driver_id, plate, kind, ownership, owner_name) values (pg_temp.id('e5'), '5555EEE', 'moto', 'hired', 'Don Pedro');
+select throws_ok($$insert into public.vehicles (driver_id, plate, ownership) values (pg_temp.id('e5'), '6666FFF', 'hired')$$, '23514', null, 'chofer sin nombre del dueño rechazado (CHECK)');
+select pg_temp.login(pg_temp.id('e5'));
 select is((select kind::text || '/' || ownership::text from public.vehicles where plate = '5555EEE'), 'moto/hired', 'kind y ownership legibles por el conductor');
 
 -- Vigencia de documentos: solo admin (12)
@@ -306,11 +309,12 @@ select pg_temp.login(pg_temp.id('ad'), 'admin');
 select public.admin_set_vehicle_docs((select id from public.vehicles where plate = '5555EEE'), current_date + 60, current_date + 60);
 reset role;
 select is((select count(*)::int from private.nearby_driver_ids(pg_temp.g('rb')) where driver_id = pg_temp.id('e5')), 1, 'tras admin_set_vehicle_docs: emparejado');
--- Cambiar la placa invalida la vigencia (solo un conductor pendiente puede editar su vehículo).
+-- Cambiar la placa invalida la vigencia (el conductor no escribe vehicles directo: solo vía submit_driver_application).
 update public.drivers set status = 'pending' where profile_id = pg_temp.id('e5');
 select pg_temp.login(pg_temp.id('e5'));
-select lives_ok($$update public.vehicles set plate = '5555EEF' where plate = '5555EEE'$$, 'el conductor corrige su placa');
+select throws_ok($$update public.vehicles set plate = '5555EEF' where plate = '5555EEE'$$, '42501', null, 'el conductor no edita la placa directo');
 reset role;
+update public.vehicles set plate = '5555EEF' where plate = '5555EEE';
 select is((select count(*)::int from public.vehicles where plate = '5555EEF' and soat_expires_at is null and inspection_expires_at is null), 1, 'cambiar la placa deja las vigencias en NULL');
 -- Sin fila en service_kinds: config_missing (no un NULL silencioso).
 delete from public.service_kinds where kind = 'moto';

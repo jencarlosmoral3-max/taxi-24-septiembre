@@ -55,7 +55,7 @@ select is((select count(*)::int from storage.objects where bucket_id = 'driver-d
 reset role;
 
 select pg_temp.login('00000000-0000-0000-0000-0000000000a1');
-select throws_ok($$insert into storage.objects (bucket_id, name) values ('driver-docs', '00000000-0000-0000-0000-0000000000a1/ci.jpg')$$, '42501', null, 'pasajero sin drivers no sube');
+select lives_ok($$insert into storage.objects (bucket_id, name) values ('driver-docs', '00000000-0000-0000-0000-0000000000a1/ci.jpg')$$, 'solicitante sin fila en drivers sí sube (antes de enviar la solicitud)');
 reset role;
 
 set local role anon;
