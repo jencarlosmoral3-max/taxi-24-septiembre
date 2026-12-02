@@ -5,9 +5,8 @@ import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components';
 import { TrustedContactSection } from '@/components/TrustedContactSection';
-import { CommonScreen, rowStyles } from '@/demo/CommonScreen';
-import { maskPhone } from '@/demo/commonExtras';
-import { resetDemo } from '@/demo/reset';
+import { CommonScreen, rowStyles } from '@/components/CommonScreen';
+import { maskPhone } from '@/lib/commonExtras';
 import { useMyPhone, useSession } from '@/lib/auth';
 import { signOut } from '@/lib/googleSignIn';
 import { useAppMode, type AppMode } from '@/store/appMode';
@@ -42,7 +41,6 @@ export default function Perfil() {
   const pick = (m: AppMode) => {
     if (m === mode) return;
     // setMode antes de navegar: index.tsx redirige a /conductor si es conductor; ir directo a /conductor corre contra el guard.
-    resetDemo();
     setMode(m);
     router.replace('/');
   };

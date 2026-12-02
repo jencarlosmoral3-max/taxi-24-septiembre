@@ -3,8 +3,8 @@ import { router } from 'expo-router';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { Button, Text } from '@/components';
-import { CommonScreen, rowStyles } from '@/demo/CommonScreen';
-import { formatDateTime, tripDate, tripStatus } from '@/demo/commonExtras';
+import { CommonScreen, rowStyles } from '@/components/CommonScreen';
+import { formatDateTime, tripDate, tripStatus } from '@/lib/commonExtras';
 import { formatMoney } from '@/lib/money';
 import { rideErrorMessage } from '@/lib/rideCore';
 import { useTrips } from '@/lib/useTrips';
