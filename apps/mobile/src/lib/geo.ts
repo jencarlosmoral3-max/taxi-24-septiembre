@@ -28,7 +28,9 @@ export const httpStatus = (e: unknown) => (e instanceof FunctionsHttpError ? (e.
 type LatLng = { lat: number; lng: number };
 const r5 = (n: number) => Math.round(n * 1e5) / 1e5;
 
-// Geometria [lng, lat][] de la ruta por calles (la misma llamada `route` ya cacheada en el backend); undefined si falta o falla.
+// Ruta por calles (la misma llamada `route` ya cacheada en el backend): geometria [lng, lat][] (null si falta), distancia y duracion.
+// Sin dato mientras carga o si falla (el llamador cae a la recta).
+export type RouteInfo = { geometry: [number, number][] | null; distanceM: number | null; durationS: number | null };
 export function useRoute(origin?: LatLng | null, destination?: LatLng | null) {
   const from = origin && { lat: r5(origin.lat), lng: r5(origin.lng) };
   const to = destination && { lat: r5(destination.lat), lng: r5(destination.lng) };
@@ -40,7 +42,8 @@ export function useRoute(origin?: LatLng | null, destination?: LatLng | null) {
     queryFn: async () => {
       const { data, error } = await supabase.functions.invoke('geo', { body: { op: 'route', from, to } });
       if (error) throw error;
-      return (data as { geometry?: [number, number][] }).geometry ?? null;
+      const d = data as { geometry?: [number, number][]; distance_m?: number; duration_s?: number };
+      return { geometry: d.geometry ?? null, distanceM: d.distance_m ?? null, durationS: d.duration_s ?? null } satisfies RouteInfo;
     },
   });
 }

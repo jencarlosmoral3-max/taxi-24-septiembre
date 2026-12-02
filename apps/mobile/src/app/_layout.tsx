@@ -9,6 +9,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { SessionProvider, useMyPhone, useSession } from '@/lib/auth';
+import { RideSync } from '@/lib/useRide';
 import { Button, Text } from '@/components';
 import { useAppMode } from '@/store/appMode';
 import { useOnboarding } from '@/store/onboarding';
@@ -98,6 +99,8 @@ function Gate() {
   const hasPhone = anon || !!phone.data;
   const inApp = hasSession && hasPhone && profileDone;
   return (
+    <>
+    {inApp && mode === 'passenger' && <RideSync />}
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}>
       <Stack.Protected guard={!hasSession && !seenOnboarding}>
         <Stack.Screen name="onboarding" />
@@ -144,5 +147,6 @@ function Gate() {
         <Stack.Screen name="spike-gps" />
       </Stack.Protected>
     </Stack>
+    </>
   );
 }

@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 
 import { DEMO_EARNINGS, DEMO_REQUEST, fareZone, quoteFareCents, type DemoRequest, type FareZone, type Ownership, type VehicleKind } from './data';
-import { distanceKm } from './passengerExtras';
+import { distanceKm } from '@/lib/rideUi';
 
 export type DriverApplicationData = { kind: VehicleKind; ownership: Ownership; ownerName: string | null; inspection: string; member: string };
 export type DriverRequest = DemoRequest & { kind: VehicleKind; zone: FareZone };

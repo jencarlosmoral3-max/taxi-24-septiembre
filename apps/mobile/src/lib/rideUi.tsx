@@ -1,4 +1,4 @@
-// Fase 1 (demo): datos y piezas compartidas de las pantallas del viaje del pasajero. Se borra en fase 2.
+// Piezas compartidas de las pantallas del viaje del pasajero (mapa, guarda de ruta, compartir, SOS). RideMap y useReduceMotion tambien los usa el conductor (demo).
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Camera, GeoJSONSource, Layer, Marker, type LngLat } from '@maplibre/maplibre-react-native';
 import * as Location from 'expo-location';
@@ -7,32 +7,30 @@ import { useCallback, useEffect, useState } from 'react';
 import { AccessibilityInfo, Alert, Animated, BackHandler, Linking, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { VyroMap } from '@/components';
+import { KIND_LABEL, VEHICLE_NOUN, type VehicleKind } from '@/demo/fare';
 import { useRoute } from '@/lib/geo';
-import type { Place } from '@/store/tripDraft';
+import { placeOf, useActiveRide, type RideStatus, type TripDriver } from '@/lib/useRide';
+import { useTripDraft, type Place } from '@/store/tripDraft';
 import { theme } from '@/theme/theme';
-
-import { useTripDraft } from '@/store/tripDraft';
-
-import type { DemoDriver } from './data';
-import { KIND_LABEL, minFareCents, quoteFareCents, VEHICLE_NOUN, type VehicleKind } from './fare';
-import { useDemoRide, type RideStatus } from './useDemoRide';
-
-export const MIN_FARE_CENTS = minFareCents('taxi', 'urban'); // minimo del sindicato (app_config)
 
 // Si no hay origen en el borrador (p. ej. recarga de la app), las pantallas del viaje usan el centro de Santa Cruz de la Sierra en vez de quedar en blanco.
 const FALLBACK_ORIGIN: Place = { name: 'Mi ubicación', address: 'Santa Cruz de la Sierra', lat: -17.7833, lng: -63.1821 };
-export const useRideOrigin = (): Place => useTripDraft((s) => s.origin) ?? FALLBACK_ORIGIN;
+// Origen y destino del viaje: los del pedido (servidor) si existen; si no, el borrador local.
+export function useTripPoints(): { origin: Place; destination: Place | undefined } {
+  const { ride } = useActiveRide();
+  const draftOrigin = useTripDraft((s) => s.origin);
+  const draftDestination = useTripDraft((s) => s.destination);
+  return {
+    origin: placeOf(ride?.origin ?? null, ride?.originText ?? null) ?? draftOrigin ?? FALLBACK_ORIGIN,
+    destination: placeOf(ride?.destination ?? null, ride?.destinationText ?? null) ?? draftDestination ?? undefined,
+  };
+}
 
 // Distancia en linea recta (haversine), km.
 export function distanceKm(a: Place, b: Place): number {
   const rad = (d: number) => (d * Math.PI) / 180;
   const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
   return 12742 * Math.asin(Math.sqrt(h));
-}
-
-// Tarifa del modelo del sindicato (demo/fare.ts) sobre la distancia en linea recta.
-export function suggestedFareCents(origin: Place | null, destination: Place, kind: VehicleKind = 'taxi'): number {
-  return quoteFareCents(kind, origin ?? destination, destination, origin ? distanceKm(origin, destination) : 0);
 }
 
 export function useNow(ms = 1000): number {
@@ -73,16 +71,16 @@ export function useHardwareBack(onBack: () => void) {
   );
 }
 
-const carText = (d: DemoDriver) => `${KIND_LABEL[d.vehicle.kind]} ${[d.vehicle.brand, d.vehicle.model, d.vehicle.color].filter(Boolean).join(' ')}`.trim();
+const carText = (d: TripDriver) => `${KIND_LABEL[d.kind]} ${[d.brand, d.model, d.color].filter(Boolean).join(' ')}`.trim();
 
 // Comparte los datos del viaje (conductor, vehiculo, placa, nº interno, destino) por cualquier app.
-export function shareTrip(driver: DemoDriver, destination: string) {
-  const message = `Voy en ${carText(driver)}, placa ${driver.vehicle.plate}, Nº interno ${driver.unionNumber}. Conductor: ${driver.profile.full_name ?? 'Conductor'}. Destino: ${destination}.\nViaje por Vyro, Sindicato 24 de Septiembre.`;
+export function shareTrip(driver: TripDriver, destination: string) {
+  const message = `Voy en ${carText(driver)}, placa ${driver.plate}, Nº interno ${driver.unionNumber}. Conductor: ${driver.name}. Destino: ${destination}.\nViaje por Vyro, Sindicato 24 de Septiembre.`;
   Share.share({ message }).catch(() => Alert.alert('No se pudo compartir', 'Inténtalo de nuevo.'));
 }
 
 // Ubicacion real del dispositivo para el SOS: sin pedir permiso (no se interrumpe una emergencia) y sin esperar mas de ~3 s.
-async function sosPosition(): Promise<{ lat: number; lng: number } | null> {
+export async function sosPosition(): Promise<{ lat: number; lng: number } | null> {
   try {
     if (!(await Location.getForegroundPermissionsAsync()).granted) return null;
     const p =
@@ -95,16 +93,16 @@ async function sosPosition(): Promise<{ lat: number; lng: number } | null> {
 }
 
 // Abre WhatsApp con el aviso de SOS ya escrito: el pasajero debe tocar enviar (no hay envio automatico gratis).
-export async function sosWhatsApp(phone: string, driver: DemoDriver) {
+export async function sosWhatsApp(phone: string, driver: TripDriver) {
   const pos = await Promise.race([sosPosition(), new Promise<null>((r) => setTimeout(() => r(null), 3000))]);
   const where = pos ? `https://maps.google.com/?q=${pos.lat.toFixed(5)},${pos.lng.toFixed(5)}` : 'Ubicación no disponible';
-  const text = `SOS: necesito ayuda. Voy en ${carText(driver)}, placa ${driver.vehicle.plate}, Nº interno ${driver.unionNumber}, conductor ${driver.profile.full_name ?? ''}. Mi ubicación: ${where}`;
+  const text = `SOS: necesito ayuda. Voy en ${carText(driver)}, placa ${driver.plate}, Nº interno ${driver.unionNumber}, conductor ${driver.name}. Mi ubicación: ${where}`;
   Linking.openURL(`https://wa.me/591${phone}?text=${encodeURIComponent(text)}`).catch(() => Alert.alert('No se pudo abrir WhatsApp', 'Llama directamente a tu contacto.'));
 }
 
 export const goToCancel = () => router.navigate('/viaje/cancelar');
 
-function routeFor(s: RideStatus) {
+export function routeFor(s: RideStatus) {
   if (s === 'requested') return '/viaje/esperando';
   if (s === 'assigned' || s === 'driver_arrived') return '/viaje/en-camino';
   if (s === 'in_progress') return '/viaje/en-curso';
@@ -115,16 +113,16 @@ function routeFor(s: RideStatus) {
 // La pantalla solo vale en ciertos estados; si el viaje esta en otro, navega a su pantalla (o a inicio).
 // Las acciones de las pantallas solo cambian el estado: esta es la unica navegacion entre pasos.
 export function useRideGuard(allowed: RideStatus[]): boolean {
-  const status = useDemoRide((s) => s.status);
+  const { status, loading } = useActiveRide();
   const ok = allowed.includes(status);
   // useFocusEffect: corre al enfocar y al cambiar el estado estando enfocada (sin redirigir si no es la pantalla activa).
   useFocusEffect(
     useCallback(() => {
-      if (ok) return;
+      if (ok || loading) return; // cargando: aun no se sabe si hay viaje
       const to = routeFor(status);
       if (to) router.replace(to);
       else router.dismissTo('/');
-    }, [ok, status]),
+    }, [ok, loading, status]),
   );
   return ok;
 }
@@ -140,13 +138,12 @@ export function initials(name: string) {
 
 const lngLat = (p: { lat: number; lng: number }): LngLat => [p.lng, p.lat];
 
-type MapProps = { origin: Place; destination?: Place; driver?: { lat: number; lng: number }; route?: boolean | LngLat[]; panel?: number };
+type MapProps = { origin: Place; destination?: Place; driver?: { lat: number; lng: number }; route?: boolean | LngLat[]; panel?: number; kind?: VehicleKind };
 
 // Mapa de fondo de las pantallas del viaje: marcadores propio / conductor / destino y ruta recta opcional.
-export function RideMap({ origin, destination, driver, route, panel = 0.5 }: MapProps) {
+export function RideMap({ origin, destination, driver, route, panel = 0.5, kind = 'taxi' }: MapProps) {
   const { height } = useWindowDimensions();
-  const kind = useDemoRide((s) => s.kind);
-  const road = useRoute(route === true ? origin : null, route === true ? destination : null).data; // recta mientras carga o si falla; un array ya trae su geometria
+  const road = useRoute(route === true ? origin : null, route === true ? destination : null).data?.geometry; // recta mientras carga o si falla; un array ya trae su geometria
   const pts = [origin, destination, driver].filter((p): p is { lat: number; lng: number } => !!p);
   const bottom = height * panel; // el panel inferior tapa ~la mitad
   const bounds = pts.length > 1

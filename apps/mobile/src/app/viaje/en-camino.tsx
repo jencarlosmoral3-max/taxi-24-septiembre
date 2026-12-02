@@ -1,53 +1,67 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Alert, StyleSheet, View } from 'react-native';
+import { useMutation } from '@tanstack/react-query';
+import { Alert, Linking, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, RatingStars, Text } from '@/components';
-import { goToCancel, RideMap, shareTrip, useHardwareBack, useRideGuard, useRideOrigin } from '@/demo/passengerExtras';
 import { VEHICLE_NOUN } from '@/demo/fare';
-import { useDemoRide } from '@/demo/useDemoRide';
-import { useTripDraft } from '@/store/tripDraft';
+import { distanceM, rideErrorMessage } from '@/lib/rideCore';
+import { goToCancel, RideMap, shareTrip, useHardwareBack, useRideGuard, useTripPoints } from '@/lib/rideUi';
+import { getRideContact } from '@/lib/rides';
+import { useActiveRide, useRideSession, useRidePin, useTripDriver } from '@/lib/useRide';
 import { theme } from '@/theme/theme';
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export default function EnCamino() {
   const insets = useSafeAreaInsets();
-  const origin = useRideOrigin();
-  const { status, driver, etaMin, startRide, pin, kind } = useDemoRide();
-  const destination = useTripDraft((s) => s.destination);
+  const { origin, destination } = useTripPoints();
+  const { ride } = useActiveRide();
   const ok = useRideGuard(['assigned', 'driver_arrived']);
+  const driver = useTripDriver(ride?.driverId, ride?.vehicleId).data;
+  const pin = useRidePin(ride?.id, ok).data;
+  const driverPos = useRideSession((s) => s.driverPos);
+  const call = useMutation({
+    mutationFn: () => getRideContact(ride!.id),
+    onSuccess: (c) => {
+      const digits = c?.phone?.replace(/\D/g, '');
+      if (!digits) return Alert.alert('Sin teléfono', 'El conductor no tiene un teléfono disponible.');
+      Linking.openURL(`tel:+${digits.length === 8 ? '591' : ''}${digits}`).catch(() => Alert.alert('No se pudo llamar', 'Inténtalo de nuevo.'));
+    },
+    onError: (e) => Alert.alert('No se pudo llamar', rideErrorMessage(e)),
+  });
   useHardwareBack(goToCancel);
 
-  if (!ok || !driver) return null;
-  const arrived = status === 'driver_arrived';
-  // Posicion demo: el vehículo se acerca al origen a medida que baja el ETA.
-  const pos = arrived ? origin : { lat: origin.lat + 0.0012 * etaMin, lng: origin.lng - 0.0008 * etaMin };
-  const { vehicle, profile } = driver;
-  const name = profile.full_name ?? 'Conductor';
-  const car = [vehicle.brand, vehicle.model, vehicle.color].filter(Boolean).join(' ');
+  if (!ok || !ride || !driver) return null;
+  const kind = ride.kind;
+  const arrived = ride.status === 'driver_arrived';
+  const pos = driverPos?.rideId === ride.id ? driverPos : undefined;
+  const away = pos ? distanceM(pos, origin) : null;
+  const awayText = away === null ? 'Tu conductor va en camino' : away < 1000 ? `Tu conductor está a ${Math.max(50, Math.round(away / 50) * 50)} m` : `Tu conductor está a ${(away / 1000).toFixed(1).replace('.', ',')} km`;
+  const name = driver.name;
+  const car = [driver.brand, driver.model, driver.color].filter(Boolean).join(' ');
 
   return (
     <View style={styles.root}>
-      <RideMap origin={origin} driver={pos} />
+      <RideMap origin={origin} driver={pos} kind={kind} />
       <View style={[styles.panel, { paddingBottom: insets.bottom + theme.spacing.md }]}>
         {arrived ? (
-          <View style={styles.banner} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${cap(VEHICLE_NOUN[kind].tu)} llegó. Placa ${vehicle.plate}`}>
+          <View style={styles.banner} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${cap(VEHICLE_NOUN[kind].tu)} llegó. Placa ${driver.plate}`}>
             <MaterialCommunityIcons name="check-circle" size={theme.size.starInput} color={theme.colors.text} />
             <Text variant="title20">{cap(VEHICLE_NOUN[kind].tu)} llegó</Text>
           </View>
         ) : (
           <Text variant="title20" accessibilityRole="header" accessibilityLiveRegion="polite">
-            Tu conductor llega en {etaMin} min
+            {awayText}
           </Text>
         )}
 
-        <View style={styles.plateBox} accessible accessibilityLabel={`Placa ${vehicle.plate}. ${car}`}>
+        <View style={styles.plateBox} accessible accessibilityLabel={`Placa ${driver.plate}. ${car}`}>
           <Text variant="body14" muted>
             Placa
           </Text>
           <Text variant="amount32" maxFontSizeMultiplier={1.3} style={styles.plate}>
-            {vehicle.plate}
+            {driver.plate}
           </Text>
           <Text variant="body16Medium">
             {car}
@@ -75,10 +89,9 @@ export default function EnCamino() {
               Nº interno {driver.unionNumber}
             </Text>
           </View>
-          <RatingStars value={profile.rating_avg ?? 0} />
+          <RatingStars value={driver.rating} />
         </View>
 
-        {arrived && <Button label={`Ya estoy en ${VEHICLE_NOUN[kind].el}`} onPress={startRide} />}
         <Button label="Compartir viaje" variant="secondary" onPress={() => shareTrip(driver, destination?.name ?? 'Sin destino')} />
         <View style={styles.actions}>
           <Button label="Cancelar" variant="secondary" onPress={goToCancel} style={styles.flex} />
@@ -86,7 +99,8 @@ export default function EnCamino() {
             label="Llamar"
             variant={arrived ? 'secondary' : 'primary'}
             accessibilityLabel={`Llamar a ${name}`}
-            onPress={() => Alert.alert('Llamada (demo)', `En la versión real se llamaría a ${name}.`)}
+            loading={call.isPending}
+            onPress={() => call.mutate()}
             style={styles.flex}
           />
         </View>
