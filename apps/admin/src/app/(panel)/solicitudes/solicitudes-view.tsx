@@ -69,7 +69,10 @@ export function SolicitudesView() {
     setMsg(undefined);
     const { error } = await fn();
     setOcupado(false);
-    if (error) return setMsg({ ok: false, texto: mensajeError(error) });
+    if (error) {
+      await cargar(); // la fila pudo cambiar (updated_at, documentos): se vuelve a leer antes de reintentar
+      return setMsg({ ok: false, texto: mensajeError(error) });
+    }
     setMsg({ ok: true, texto: ok });
     setRechazando(false);
     setMotivo("");

@@ -17,8 +17,12 @@ export function PadronView() {
   const [tipo, setTipo] = useState<"todos" | Enums["vehicle_kind"]>("todos");
   const [estado, setEstado] = useState<"todos" | "approved" | "suspended">("todos");
 
+  const peticion = useRef(0);
+  const [ocupado, setOcupado] = useState(false);
   const cargar = useCallback(async () => {
+    const n = ++peticion.current;
     const { data, error } = await supabase().rpc("admin_list_drivers", tipo === "todos" ? {} : { p_kind: tipo });
+    if (n !== peticion.current) return; // respuesta vieja: cambió el filtro
     if (error) return setError(mensajeError(error));
     setError(undefined);
     setLista(data);
@@ -27,9 +31,12 @@ export function PadronView() {
   useEffect(() => void cargar(), [cargar]);
 
   async function alternar(c: Conductor) {
+    if (ocupado) return;
+    setOcupado(true);
     const { error } = await supabase().rpc("admin_set_driver_status", { p_driver_id: c.driver_id, p_status: c.status === "approved" ? "suspended" : "approved" });
     if (error) setError(mensajeError(error));
     else await cargar();
+    setOcupado(false);
     if (estado !== "todos") listaRef.current?.focus();
   }
 
@@ -37,7 +44,7 @@ export function PadronView() {
   const filtrados = (lista ?? []).filter(
     (c) =>
       (estado === "todos" || c.status === estado) &&
-      norm(`${c.full_name} ${c.union_member_number} ${c.plate} ${c.phone}`).includes(norm(q.trim())),
+      norm(`${c.full_name ?? ""} ${c.union_member_number ?? ""} ${c.plate ?? ""} ${c.phone ?? ""}`).includes(norm(q.trim())),
   );
 
   if (!lista) return error ? <p role="alert" className="msg-error">No se pudo cargar el padrón: {error}</p> : <p role="status">Cargando padrón…</p>;
@@ -122,7 +129,7 @@ export function PadronView() {
                   )}
                 </td>
                 <td className="td text-right">
-                  <button type="button" onClick={() => alternar(c)} className="btn-secondary" aria-label={`${c.status === "approved" ? "Suspender" : "Reactivar"} a ${c.full_name}`}>
+                  <button type="button" onClick={() => alternar(c)} disabled={ocupado} className="btn-secondary" aria-label={`${c.status === "approved" ? "Suspender" : "Reactivar"} a ${c.full_name ?? "conductor"}`}>
                     {c.status === "approved" ? "Suspender" : "Reactivar"}
                   </button>
                 </td>

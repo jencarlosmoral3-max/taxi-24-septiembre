@@ -36,7 +36,7 @@ const ERRORES: Record<string, string> = {
   missing_documents: "Faltan documentos por subir. No se puede aprobar.",
   no_vehicle: "El conductor no tiene un vehículo registrado.",
   reason_required: "Escribe un motivo de al menos 10 caracteres.",
-  invalid_state: "La solicitud ya cambió de estado. Recarga la página.",
+  invalid_state: "El estado ya cambió. Recarga la página.",
   driver_not_found: "No se encontró al conductor.",
   vehicle_not_found: "No se encontró el vehículo.",
   sos_not_found: "No se encontró la alerta.",

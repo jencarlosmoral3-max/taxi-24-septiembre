@@ -88,11 +88,11 @@ export function ConfiguracionView() {
   const [errorGuardar, setErrorGuardar] = useState<string>();
   const [ocupado, setOcupado] = useState(false);
 
-  const cargar = useCallback(async () => {
+  const cargar = useCallback(async (conservar: string[] = []) => {
     const r = await leer();
     if (r.error) return setErrorCarga(r.error);
     setErrorCarga(undefined);
-    setVals(r.vals);
+    setVals((prev) => ({ ...r.vals!, ...Object.fromEntries(conservar.filter((k) => prev?.[k] !== undefined).map((k) => [k, prev![k]])) }));
     setBase(r.vals!);
   }, []);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial: el setState ocurre tras el await
@@ -113,11 +113,14 @@ export function ConfiguracionView() {
     const cambio = (keys: string[]) => keys.some((k) => vals[k] !== base[k]);
     const sb = supabase();
     const fallos: string[] = [];
+    const fallidas: string[] = []; // celdas que no se guardaron: conservan lo que el usuario escribió
     // El UPDATE sin permiso (RLS) no falla: afecta 0 filas; por eso se pide la fila de vuelta.
-    const run = async (nombre: string, q: PromiseLike<{ data: unknown[] | null; error: { message?: string } | null }>) => {
+    const run = async (nombre: string, keys: string[], q: PromiseLike<{ data: unknown[] | null; error: { message?: string } | null }>) => {
       const { data, error } = await q;
       if (error) fallos.push(`${nombre}: ${mensajeError(error)}`);
       else if (!data?.length) fallos.push(`${nombre}: no se guardó (¿tu cuenta es administradora?)`);
+      else return;
+      fallidas.push(...keys);
     };
     setOcupado(true);
     for (const t of TIPOS) {
@@ -130,22 +133,22 @@ export function ConfiguracionView() {
           per_min_cents: Math.round(num(vals[keys[2]]) * 100),
           min_fare_cents: Math.round(num(vals[keys[3]]) * 100),
         };
-        await run(`Tarifa ${TIPO_LABEL[t]} ${ZONA_LABEL[z]}`, sb.from("fare_rates").update(patch).eq("kind", t).eq("zone", z).select());
+        await run(`Tarifa ${TIPO_LABEL[t]} ${ZONA_LABEL[z]}`, keys, sb.from("fare_rates").update(patch).eq("kind", t).eq("zone", z).select());
       }
       if (cambio([`radio.${t}`, `libres.${t}`])) {
-        await run(`Búsqueda de ${TIPO_LABEL[t]}`, sb.from("service_kinds").update({
+        await run(`Búsqueda de ${TIPO_LABEL[t]}`, [`radio.${t}`, `libres.${t}`], sb.from("service_kinds").update({
           search_radius_m: Math.round(num(vals[`radio.${t}`]) * 1000), pickup_free_m: Math.round(num(vals[`libres.${t}`]) * 1000),
         }).eq("kind", t).select());
       }
     }
     if (cambio(["expiracionOfertaS", "expiracionPedidoMin", "paradaLargaMin"])) {
-      await run("Tiempos y alertas", sb.from("app_config").update({
+      await run("Tiempos y alertas", ["expiracionOfertaS", "expiracionPedidoMin", "paradaLargaMin"], sb.from("app_config").update({
         offer_ttl_s: Math.round(num(vals.expiracionOfertaS)), ride_ttl_s: Math.round(num(vals.expiracionPedidoMin) * 60),
         long_stop_s: Math.round(num(vals.paradaLargaMin) * 60),
       }).eq("id", true).select());
     }
     setOcupado(false);
-    await cargar(); // vuelve a leer lo que quedó guardado realmente
+    await cargar(fallidas); // vuelve a leer lo que quedó guardado realmente
     if (fallos.length) setErrorGuardar(fallos.join(" · "));
     else setGuardado(true);
   }

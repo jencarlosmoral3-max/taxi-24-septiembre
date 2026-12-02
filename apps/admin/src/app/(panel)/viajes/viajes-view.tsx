@@ -1,7 +1,7 @@
 "use client";
 
 import type { Database } from "@vyro/db-types";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { centavos, fechaHora, fechaIso } from "@/lib/format";
 import { ESTADO_VIAJE_LABEL, TIPO_LABEL, VIAJE_EN_VIVO, ZONA_LABEL, type Enums } from "@/lib/labels";
 import { mensajeError, supabase } from "@/lib/supabase";
@@ -70,12 +70,15 @@ function Historial() {
   const [tipo, setTipo] = useState("");
   const [conductor, setConductor] = useState("");
 
+  const peticion = useRef(0);
   const cargar = useCallback(async (antes?: { at: string; id: string }) => {
+    const n = ++peticion.current;
     const { data, error } = await supabase().rpc("admin_list_rides", {
       p_limit: PAGINA,
       ...(estado ? { p_status: [estado] } : {}),
       ...(antes ? { p_before: antes.at, p_before_id: antes.id } : {}),
     });
+    if (n !== peticion.current) return; // respuesta vieja: cambió el filtro o hubo otra carga
     if (error) return setError(mensajeError(error));
     setError(undefined);
     setViajes((prev) => (antes ? [...prev, ...data] : data));
@@ -154,7 +157,7 @@ function Historial() {
               </tr>
             ))}
             {cargado && filtrados.length === 0 && (
-              <tr><td colSpan={8} className="td py-10 text-center text-text-muted">No hay viajes con esos filtros.</td></tr>
+              <tr><td colSpan={8} className="td py-10 text-center text-text-muted">{hayMas ? "Sin resultados en los viajes cargados. Pulsa «Cargar más»." : "No hay viajes con esos filtros."}</td></tr>
             )}
             {!cargado && !error && (
               <tr><td colSpan={8} className="td py-10 text-center text-text-muted">Cargando…</td></tr>
