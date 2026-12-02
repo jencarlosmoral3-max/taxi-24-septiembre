@@ -15,16 +15,16 @@ export type TextFieldProps = Omit<TextInputProps, 'style'> & {
 export function TextField({ label, error, prefix, inputStyle, onFocus, onBlur, editable = true, ...rest }: TextFieldProps) {
   const [focused, setFocused] = useState(false);
   return (
-    <View style={styles.wrap}>
+    <View style={fieldStyles.wrap}>
       <Text variant="body14Medium" muted>
         {label}
       </Text>
       <View
         style={[
-          styles.box,
+          fieldStyles.box,
           focused && { borderColor: theme.colors.primary },
           !!error && { borderColor: theme.colors.danger },
-          !editable && styles.disabled,
+          !editable && fieldStyles.disabled,
         ]}
       >
         {prefix}
@@ -41,7 +41,7 @@ export function TextField({ label, error, prefix, inputStyle, onFocus, onBlur, e
             setFocused(false);
             onBlur?.(e);
           }}
-          style={[styles.input, inputStyle]}
+          style={[fieldStyles.input, inputStyle]}
           {...rest}
         />
       </View>
@@ -54,7 +54,7 @@ export function TextField({ label, error, prefix, inputStyle, onFocus, onBlur, e
   );
 }
 
-const styles = StyleSheet.create({
+export const fieldStyles = StyleSheet.create({
   wrap: { gap: theme.spacing['2xs'] },
   box: {
     flexDirection: 'row',
