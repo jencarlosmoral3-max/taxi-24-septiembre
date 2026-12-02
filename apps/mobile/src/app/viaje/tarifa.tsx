@@ -68,7 +68,7 @@ export default function Tarifa() {
   const bump = (bs: number) => setFare(Math.max(0, (cents ?? suggested) + bs * 100));
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + theme.spacing.xs, paddingBottom: insets.bottom + theme.spacing.md }]}>
+    <View style={[styles.root, { paddingTop: insets.top + theme.spacing.xs, paddingBottom: insets.bottom + theme.spacing.xl }]}>
     <KeyboardAvoidingView behavior="padding" style={styles.flex}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <Pressable accessibilityRole="button" accessibilityLabel="Volver" onPress={() => router.back()} style={styles.back}>
@@ -190,7 +190,7 @@ function Row({ icon, color, label, value }: { icon: 'circle-slice-8' | 'map-mark
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.colors.bg },
-  scroll: { paddingHorizontal: theme.size.screenPadding, gap: theme.spacing.md, paddingBottom: theme.spacing.md },
+  scroll: { paddingHorizontal: theme.size.screenPadding, gap: theme.spacing.md, paddingBottom: theme.spacing.xl },
   back: { width: theme.size.touchMin, height: theme.size.touchMin, justifyContent: 'center' },
   flex: { flex: 1 },
   card: { gap: theme.spacing.sm, padding: theme.spacing.md, borderRadius: theme.radii.card, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border },
