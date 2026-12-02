@@ -38,7 +38,8 @@ export default function Destino() {
 
   const pick = (p: Place) => {
     setDestination({ name: p.name, address: p.address, lat: p.lat, lng: p.lng });
-    router.back();
+    if (origin) router.replace('/viaje/tarifa'); // con origen listo se salta el "Continuar" del inicio
+    else router.back();
   };
 
   const searching = enabled && text.trim() === q;

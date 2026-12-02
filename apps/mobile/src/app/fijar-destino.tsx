@@ -1,16 +1,15 @@
 import { Camera, type LngLat } from '@maplibre/maplibre-react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text, VyroMap } from '@/components';
-import { geoReverse, SERVICE_BBOX } from '@/lib/geo';
+import { geoReverseTimed, SERVICE_BBOX } from '@/lib/geo';
 import { useTripDraft, type SavedKind, SAVED_LABEL } from '@/store/tripDraft';
 import { theme } from '@/theme/theme';
 
 const SANTA_CRUZ: LngLat = [-63.1821, -17.7833];
-const REVERSE_TIMEOUT_MS = 4000;
 
 export default function FijarDestino() {
   const insets = useSafeAreaInsets();
@@ -22,28 +21,39 @@ export default function FijarDestino() {
   const saveKind = guardar === 'home' || guardar === 'work' ? guardar : null;
   const saveLabel = saveKind ? SAVED_LABEL[saveKind].toLowerCase() : '';
   const [start] = useState<LngLat>(origin ? [origin.lng, origin.lat] : SANTA_CRUZ);
-  const center = useRef<LngLat | null>(null);
-  const [busy, setBusy] = useState(false);
   const [outside, setOutside] = useState(false);
+  const [point, setPoint] = useState<LngLat>(start); // centro cuando el mapa se detiene
+  const [resolved, setResolved] = useState<{ key: string; name: string; address: string } | null>(null);
+  const [slowKey, setSlowKey] = useState(''); // la direccion tardo mas de 4 s: se permite confirmar con coordenadas
+  const key = `${point[0]},${point[1]}`;
+  const resolving = resolved?.key !== key && slowKey !== key;
 
-  const confirm = async () => {
-    const [lng, lat] = center.current ?? start;
+  // Direccion del punto al detenerse el mapa (debounce de 800 ms por la cuota del servicio geo); se muestra en el chip y se reutiliza al confirmar.
+  useEffect(() => {
+    let live = true;
+    const t = setTimeout(() => {
+      geoReverseTimed(point[1], point[0]).then(
+        (r) => live && setResolved({ key, name: r.name, address: r.address }),
+        () => live && setSlowKey(key), // timeout o error: se permite confirmar con coordenadas
+      );
+    }, 800);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [point, key]);
+
+  const confirm = () => {
+    const [lng, lat] = point;
     const b = SERVICE_BBOX;
     if (lng < b.minLng || lng > b.maxLng || lat < b.minLat || lat > b.maxLat) {
       setOutside(true);
       return;
     }
     setOutside(false);
-    setBusy(true);
-    let name = 'Punto en el mapa';
-    let address = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-    try {
-      const r = await Promise.race([geoReverse(lat, lng), new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), REVERSE_TIMEOUT_MS))]);
-      name = r.name || name;
-      address = r.address || address;
-    } catch {
-      // Sin nombre: se usa el punto con coordenadas.
-    }
+    const r = resolved?.key === key ? resolved : null;
+    const name = r?.name || 'Punto en el mapa';
+    const address = r?.address || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
     if (saveKind) {
       savePlace(saveKind, { name: SAVED_LABEL[saveKind], address, lat, lng });
       router.back();
@@ -51,6 +61,7 @@ export default function FijarDestino() {
     }
     setDestination({ name, address, lat, lng });
     router.dismissTo('/');
+    if (origin) router.push('/viaje/tarifa'); // con origen listo se salta el "Continuar" del inicio
   };
 
   return (
@@ -58,14 +69,16 @@ export default function FijarDestino() {
       <VyroMap
         style={styles.map}
         onRegionDidChange={(e) => {
-          center.current = e.nativeEvent.center as LngLat;
+          setPoint(e.nativeEvent.center as LngLat);
         }}
       >
         <Camera initialViewState={{ center: start, zoom: origin ? 16 : 14 }} />
       </VyroMap>
       <View pointerEvents="none" style={[styles.hint, { top: insets.top + theme.spacing.xs }]}>
         <View style={styles.chip}>
-          <Text variant="body14">{saveKind ? `Mueve el mapa hasta tu ${saveLabel}` : 'Mueve el mapa hasta el punto de destino'}</Text>
+          <Text variant="body14" numberOfLines={2}>
+            {resolving ? 'Buscando dirección…' : resolved?.key === key && (resolved.name || resolved.address) ? [resolved.name, resolved.address].filter(Boolean).join(', ') : saveKind ? `Mueve el mapa hasta tu ${saveLabel}` : 'Mueve el mapa hasta el punto de destino'}
+          </Text>
         </View>
       </View>
       <View accessible accessibilityLabel={saveKind ? `Tu ${saveLabel} en el centro del mapa` : 'Destino en el centro del mapa'} pointerEvents="none" style={styles.pin} />
@@ -75,7 +88,7 @@ export default function FijarDestino() {
             {saveKind ? `Tu ${saveLabel} debe estar dentro del área de servicio (Santa Cruz).` : 'Ese punto está fuera del área de servicio (Santa Cruz).'}
           </Text>
         )}
-        <Button label={saveKind ? `Guardar ${saveLabel}` : 'Confirmar destino'} onPress={confirm} loading={busy} />
+        <Button label={saveKind ? `Guardar ${saveLabel}` : 'Confirmar destino'} onPress={confirm} disabled={resolving} />
         <Button label="Volver" variant="secondary" onPress={() => router.back()} />
       </View>
     </View>

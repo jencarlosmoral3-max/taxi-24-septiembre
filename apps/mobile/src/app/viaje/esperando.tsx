@@ -4,6 +4,7 @@ import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, OfferCard, Text } from '@/components';
+import { offerRemainingMs } from '@/lib/driverCore';
 import { KIND_LABEL } from '@/lib/labels';
 import { formatMoney } from '@/lib/money';
 import { rideErrorMessage } from '@/lib/rideCore';
@@ -23,6 +24,10 @@ export default function Esperando() {
   const [rejected, setRejected] = useState<string[]>([]);
   const [lastRaiseAt, setLastRaiseAt] = useState(0);
   useHardwareBack(goToCancel);
+  // Vigencia inmune al reloj del telefono: duracion segun el servidor (expires_at - created_at) menos lo transcurrido localmente.
+  // Al renovarse expires_at (subir tarifa) se reancla con la misma duracion.
+  const [anchor, setAnchor] = useState<{ exp: number; at: number; ttl: number } | null>(null);
+  if (ride && anchor?.exp !== ride.expiresAt) setAnchor({ exp: ride.expiresAt, at: now, ttl: anchor?.ttl ?? ride.expiresAt - ride.createdAt });
 
   const accept = useMutation({
     mutationFn: acceptOffer,
@@ -49,6 +54,7 @@ export default function Esperando() {
   const kind = ride.kind;
   const offers = (offersQ.data ?? []).filter((o) => !rejected.includes(o.id));
   const empty = offers.length === 0 && now - Math.max(ride.createdAt, lastRaiseAt) > 15_000;
+  const left = anchor ? Math.ceil(offerRemainingMs(0, anchor.ttl, anchor.at, now) / 1000) : null;
   const status = offersQ.isError
     ? rideErrorMessage(offersQ.error)
     : offers.length
@@ -59,7 +65,7 @@ export default function Esperando() {
 
   return (
     <View style={styles.root}>
-      <RideMap origin={origin} destination={destination} kind={kind} />
+      <RideMap origin={origin} destination={destination} kind={kind} route />
       <View style={[styles.panel, { paddingBottom: insets.bottom + theme.spacing.md }]}>
         <View style={styles.head}>
           <Pulse />
@@ -71,6 +77,11 @@ export default function Esperando() {
             <Text variant="body14" muted>
               Tu tarifa: {formatMoney(ride.fareCents)}
             </Text>
+            {left !== null && (
+              <Text variant="body14" muted accessibilityLabel={left > 0 ? `La búsqueda termina en ${Math.floor(left / 60)} minutos ${left % 60} segundos` : 'La búsqueda terminó'}>
+                {left > 0 ? `La búsqueda termina en ${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}` : 'La búsqueda terminó'}
+              </Text>
+            )}
           </View>
         </View>
         <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
@@ -90,6 +101,8 @@ export default function Esperando() {
                 kind={o.kind}
                 ownership={o.ownership}
                 badges={o.badges}
+                disabled={accept.isPending}
+                loading={accept.isPending && accept.variables === o.id}
                 onAccept={() => accept.mutate(o.id)}
                 onReject={() => setRejected((r) => [...r, o.id])}
               />
