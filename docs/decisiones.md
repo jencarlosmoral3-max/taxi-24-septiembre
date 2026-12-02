@@ -88,3 +88,15 @@ Fuente: llamada del dirigente del área de taxis (notas del CTO, imagen "REUNION
 | El panel admin real puede quedarse en GitHub Pages (export estático + Supabase Auth en el navegador + RPC con `is_admin`); no hace falta servidor | Chairman (corrige la premisa del handoff) | La seguridad la dan las RPC y RLS, no el host | Mover a Vercel si hiciera falta SSR |
 
 No verificado: geometrías de zonas, tarifas que no salieron de la reunión, términos del sindicato para intermunicipal y expreso. Codex: no verificado (sin cuota hasta 2026-12-03).
+
+## 2026-12-02 · Fase B: panel admin real (B3)
+Aprobado por: chairman, dentro del plan aprobado por el CTO el 2026-12-01. PR #38.
+
+| Decisión | Quién / por qué | Riesgo / evidencia | Cómo revertir |
+|---|---|---|---|
+| Toda escritura admin pasa por RPC `admin_*` SECURITY DEFINER que llaman `private.require_admin()` y auditan en `private.admin_audit` (sin acceso por API) | Chairman | 621 pgTAP; denegación probada para no admin y anónimo con rol | Migración que borre las RPC |
+| Aprobar exige vehículo, SOAT e inspección vigentes y los 8 tipos de documento; además los ids de documentos y el `updated_at` que el admin vio (`stale_review` si cambió algo) | Review Opus (TOCTOU) | Aprobar algo no visto era el hueco de identidad más grave del panel | — |
+| No se suspende a un conductor con viaje activo (`driver_busy`) | Review Opus | Suspender corta `upsert_driver_location` y el pasajero pierde el rastreo | Quitar el chequeo |
+| El mapa en vivo del panel queda como lista | Chairman | Evita cargar MapLibre en el panel; suficiente para el tamaño del sindicato | — |
+
+Pendiente registrado: conductor rechazado sin vía de reenvío (B2), listas de padrón y solicitudes sin paginar, rol admin vigente ~1 h tras quitarlo (A-01). Codex: no verificado (sin cuota hasta 2026-12-03).
