@@ -185,7 +185,7 @@ export function SolicitudesView() {
             {v && (
               <section aria-labelledby="h-vig" className="rounded-input border border-border bg-surface-2 p-4">
                 <h3 id="h-vig" className="text-base font-semibold">Vigencias</h3>
-                <p className="mt-1 text-sm text-text-muted">Fíjalas según los documentos subidos. Sin fechas vigentes no se puede aprobar.</p>
+                <p className="mt-1 text-sm text-text-muted">Si el conductor propuso fechas, ya aparecen aquí: compáralas con los documentos subidos, corrígelas si hace falta y pulsa «Guardar vigencias». Sin fechas vigentes no se puede aprobar.</p>
                 <div className="mt-3 flex flex-wrap items-end gap-4">
                   <div className="w-full sm:w-48">
                     <label htmlFor="soat" className="label">SOAT vence</label>

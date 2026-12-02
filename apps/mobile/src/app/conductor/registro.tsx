@@ -10,7 +10,7 @@ import { Button, DateField, Text, TextField } from '@/components';
 import { PhotoSlot } from '@/components/driver/PhotoSlot';
 import { useSession } from '@/lib/auth';
 import { getMyName, pruneDriverDocs, submitDriverApplication, uploadDriverDoc } from '@/lib/driver';
-import { buildApplication, docPath, MAX_PHOTO_BYTES, photoMeta, type DriverApplication, type Ownership, type PhotoKey } from '@/lib/driverCore';
+import { buildApplication, docPath, fromYmd, MAX_PHOTO_BYTES, photoMeta, type DriverApplication, type Ownership, type PhotoKey } from '@/lib/driverCore';
 import type { VehicleKind } from '@/lib/labels';
 import { rideErrorCode, rideErrorMessage, uuidv4 } from '@/lib/rideCore';
 import { driverAppKey, useDriverApplication } from '@/lib/useDriver';
@@ -24,7 +24,7 @@ type Form = {
   name: string; ci: string; member: string; ownership: Ownership | ''; ownerName: string;
   kind: VehicleKind; plate: string; brand: string; model: string; color: string; year: string; ruat: string;
 };
-// Fechas de SOAT e inspección: informativas, no se envían (la fecha la fija el sindicato al revisar).
+// Fechas de SOAT e inspección: propuestas del conductor; el sindicato las confirma o corrige al revisar.
 type Dates = { soat: Date | null; inspection: Date | null };
 const NO_DATES: Dates = { soat: null, inspection: null };
 const EMPTY: Form = { name: '', ci: '', member: '', ownership: '', ownerName: '', kind: 'taxi', plate: '', brand: '', model: '', color: '', year: '', ruat: '' };
@@ -86,15 +86,18 @@ function validate(step: number, f: Form, dates: Dates, photos: Photos): Errors {
 }
 
 // Datos previos para "Corregir y reenviar": lo que el conductor ya envio. Las fotos rechazadas no se reutilizan.
-function prefill(a: DriverApplication | null | undefined, name: string): { form: Form; photos: Photos } {
+function prefill(a: DriverApplication | null | undefined, name: string): { form: Form; photos: Photos; dates: Dates } {
   const photos: Photos = {};
   for (const [k, d] of Object.entries(a?.documents ?? {}) as [PhotoKey, NonNullable<DriverApplication['documents'][PhotoKey]>][]) {
     photos[k] = d.status === 'rejected' ? { note: `Rechazada${d.reason ? `: ${d.reason}` : ''}. Sube otra.` } : { path: d.path };
   }
   const v = a?.vehicle;
-  if (!a || !v) return { form: { ...EMPTY, name }, photos };
+  if (!a || !v) return { form: { ...EMPTY, name }, photos, dates: NO_DATES };
+  // Una fecha ya vencida no se reutiliza (el selector no la admite).
+  const alive = (s: string | null) => { const d = fromYmd(s); return d && d >= startOfToday() ? d : null; };
   return {
     photos,
+    dates: { soat: alive(v.soatExpiresAt), inspection: alive(v.inspectionExpiresAt) },
     form: { ...EMPTY, name, ci: a.ci, member: a.unionNumber, ownership: v.ownership, ownerName: v.ownerName ?? '', kind: v.kind, plate: v.plate, brand: v.brand, model: v.model, color: v.color, year: String(v.year), ruat: v.ruat },
   };
 }
@@ -124,13 +127,13 @@ export default function Registro() {
   return <RegistroForm initial={prefill(app.data, name.data ?? '')} />;
 }
 
-function RegistroForm({ initial }: { initial: { form: Form; photos: Photos } }) {
+function RegistroForm({ initial }: { initial: { form: Form; photos: Photos; dates: Dates } }) {
   const insets = useSafeAreaInsets();
   const uid = useSession()?.user.id;
   const qc = useQueryClient();
   const [step, setStep] = useState(0);
   const [f, setF] = useState<Form>(initial.form);
-  const [dates, setDates] = useState<Dates>(NO_DATES);
+  const [dates, setDates] = useState<Dates>(initial.dates);
   const [tried, setTried] = useState(false);
   const [photos, setPhotos] = useState<Photos>(initial.photos);
   const [sending, setSending] = useState(false);
@@ -179,7 +182,7 @@ function RegistroForm({ initial }: { initial: { form: Form; photos: Photos } }) 
           }
         }),
       );
-      await submitDriverApplication(buildApplication(f, paths));
+      await submitDriverApplication(buildApplication(f, paths, dates));
       await qc.invalidateQueries({ queryKey: driverAppKey(uid) });
       router.replace('/conductor/pendiente');
     } catch (e) {

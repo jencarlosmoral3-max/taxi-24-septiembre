@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/driverCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { applicationState, heartbeatFailure, locationIntervalMs, buildApplication, DOC_TYPE, docPath, driverTag, MAX_PHOTO_BYTES, offerRemainingMs, parseApplication, parseRequest, parseStartResult, photoMeta, PHOTO_KEYS, remainingM, summarizeEarnings, uploadErrorCode } from '../driverCore.ts';
+import { applicationState, heartbeatFailure, locationIntervalMs, buildApplication, DOC_TYPE, fromYmd, toYmd, docPath, driverTag, MAX_PHOTO_BYTES, offerRemainingMs, parseApplication, parseRequest, parseStartResult, photoMeta, PHOTO_KEYS, remainingM, summarizeEarnings, uploadErrorCode } from '../driverCore.ts';
 import { rideErrorCode, rideErrorMessage, staleMinutes, GENERIC_ERROR } from '../rideCore.ts';
 
 const UID = '11111111-2222-3333-4444-555555555555';
@@ -23,6 +23,14 @@ assert.equal('owner_name' in p.vehicle, false); // propietario: el backend recha
 assert.equal(Object.keys(p.documents).length, 8);
 assert.equal(buildApplication({ ...form, ownership: 'hired', ownerName: ' Ana ' }, paths).vehicle.owner_name, 'Ana');
 assert.throws(() => buildApplication(form, { ...paths, selfie: undefined }), /missing_photo:selfie/);
+
+// Fechas propuestas: partes locales (no toISOString), ausentes = sin clave.
+assert.equal(toYmd(new Date(2027, 0, 5, 23, 59)), '2027-01-05');
+assert.equal(buildApplication(form, paths, { soat: new Date(2027, 7, 31), inspection: null }).soat_expires_at, '2027-08-31');
+assert.equal('inspection_expires_at' in buildApplication(form, paths, { soat: new Date(2027, 7, 31) }), false);
+assert.equal('soat_expires_at' in p, false);
+assert.equal(toYmd(fromYmd('2027-08-31')), '2027-08-31');
+assert.equal(fromYmd('31/08/2027'), null);
 
 // Lectura de la solicitud: el documento mas nuevo (primero) por tipo gana.
 const app = parseApplication({
