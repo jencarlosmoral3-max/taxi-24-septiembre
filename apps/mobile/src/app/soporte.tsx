@@ -1,24 +1,28 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Button, Text } from '@/components';
 import { CommonScreen, rowStyles } from '@/components/CommonScreen';
 import { FAQ } from '@/lib/commonExtras';
+import { openUrl, UNION_WHATSAPP } from '@/lib/driverFlow';
 import { theme } from '@/theme/theme';
-
-// shortcut: demo sin número real; el del sindicato + Linking (wa.me / tel:) llegan en fase 2.
-const contact = (title: string) => Alert.alert(`${title} (demo)`, 'En la demo no se abre la app. En la app real se contacta al sindicato.');
 
 export default function Soporte() {
   const [open, setOpen] = useState<number | null>(null);
   return (
     <CommonScreen title="Soporte">
-      <Text muted>¿Necesitas ayuda? Escríbele o llama al sindicato.</Text>
-      <View style={styles.actions}>
-        <Button label="WhatsApp del sindicato" onPress={() => contact('WhatsApp')} />
-        <Button label="Llamar" variant="secondary" onPress={() => contact('Llamada')} />
-      </View>
+      {UNION_WHATSAPP ? (
+        <>
+          <Text muted>¿Necesitas ayuda? Escríbele o llama al sindicato.</Text>
+          <View style={styles.actions}>
+            <Button label="WhatsApp del sindicato" onPress={() => openUrl(`https://wa.me/${UNION_WHATSAPP}`)} />
+            <Button label="Llamar" variant="secondary" onPress={() => openUrl(`tel:+${UNION_WHATSAPP}`)} />
+          </View>
+        </>
+      ) : (
+        <Text muted>Pronto podrás escribir al sindicato desde aquí.</Text>
+      )}
       <Text variant="title18" accessibilityRole="header" style={styles.faqTitle}>
         Preguntas frecuentes
       </Text>

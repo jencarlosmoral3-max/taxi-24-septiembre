@@ -8,11 +8,11 @@ export type { TrustedContact };
 
 export function useTrustedContact() {
   const session = useSession();
-  const uid = session?.user.is_anonymous ? undefined : session?.user.id; // las cuentas de prueba no usan las RPC
+  const uid = session?.user.id;
   const qc = useQueryClient();
   const key = ['trusted-contact', uid];
   const query = useQuery({ queryKey: key, enabled: !!uid, staleTime: 5 * 60_000, queryFn: getTrustedContact });
   const save = useMutation({ mutationFn: setTrustedContact, onSuccess: (_d, c) => qc.setQueryData(key, c) });
   const clear = useMutation({ mutationFn: clearTrustedContact, onSuccess: () => qc.setQueryData(key, null) });
-  return { contact: query.data ?? null, loading: query.isPending && !!uid, save, clear };
+  return { contact: query.data ?? null, loading: query.isPending && !!uid, error: query.isError && !query.data, refetch: query.refetch, fetching: query.isFetching, save, clear };
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 
 import { rideErrorMessage } from '@/lib/rideCore';
 import { useTrustedContact } from '@/lib/useTrustedContact';
@@ -14,7 +14,7 @@ const INVALID = 'Ingresa un celular válido: 8 dígitos que empiecen con 6 o 7.'
 
 // Seccion de perfil: agregar, editar y quitar el contacto de confianza del pasajero.
 export function TrustedContactSection() {
-  const { contact, loading, save: saveContact, clear: clearContact } = useTrustedContact();
+  const { contact, loading, error, refetch, fetching, save: saveContact, clear: clearContact } = useTrustedContact();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
   const [digits, setDigits] = useState('');
@@ -27,13 +27,21 @@ export function TrustedContactSection() {
     setEditing(true);
   };
   const remove = () =>
-    clearContact.mutate(undefined, {
-      onSuccess: () => {
-        setName('');
-        setDigits('');
-        setEditing(false);
+    Alert.alert('Quitar contacto', `¿Quitar a ${contact?.name} como contacto de confianza?`, [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Quitar',
+        style: 'destructive',
+        onPress: () =>
+          clearContact.mutate(undefined, {
+            onSuccess: () => {
+              setName('');
+              setDigits('');
+              setEditing(false);
+            },
+          }),
       },
-    });
+    ]);
   const save = () => saveContact.mutate({ name: name.trim(), phone: digits }, { onSuccess: () => setEditing(false) });
   const failed = saveContact.error ?? clearContact.error;
 
@@ -45,7 +53,14 @@ export function TrustedContactSection() {
       <Text variant="body14" muted>
         Si usas SOS, te ayudamos a avisarle por WhatsApp.
       </Text>
-      {loading ? null : form ? (
+      {loading ? null : error ? (
+        <>
+          <Text variant="body14" accessibilityRole="alert">
+            No pudimos cargar tu contacto de confianza.
+          </Text>
+          <Button label="Reintentar" variant="secondary" loading={fetching} onPress={() => refetch()} />
+        </>
+      ) : form ? (
         <>
           <TextField label="Nombre" value={name} onChangeText={setName} maxLength={40} autoCapitalize="words" autoComplete="name" placeholder="Ej.: Mamá" />
           <PhoneField value={digits} onChange={setDigits} label="Celular" error={digits.length === 8 && !isValidBoMobile(digits) ? INVALID : undefined} />

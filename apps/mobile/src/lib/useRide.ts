@@ -11,6 +11,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { Place } from '@/store/tripDraft';
 
 import { useSession } from './auth';
+import { askPushPermission } from './push';
 import { useBroadcast } from './realtime';
 import { RideError, parsePoint, type LatLng } from './rideCore';
 import { getMyRidePin, getRideOffers, type VehicleKind } from './rides';
@@ -168,7 +169,8 @@ export function useTripDriver(driverId: string | null | undefined, vehicleId: st
 
 // Se monta una sola vez (en el layout, modo pasajero): mantiene vivos los canales y refresca las consultas.
 export function RideSync(): null {
-  const uid = useSession()?.user.id;
+  const session = useSession();
+  const uid = session?.user.id;
   const qc = useQueryClient();
   const { ride, rawStatus, rawId } = useActiveRide();
   const refresh = () => {
@@ -181,10 +183,15 @@ export function RideSync(): null {
   useEffect(() => {
     const p = prev.current;
     if (p.id === rawId && p.status && OPEN.includes(p.status) && (rawStatus === 'cancelled_driver' || rawStatus === 'expired')) {
-      Alert.alert(rawStatus === 'cancelled_driver' ? 'El conductor canceló el viaje.' : 'Nadie aceptó tu pedido a tiempo.');
+      Alert.alert(rawStatus === 'cancelled_driver' ? 'El conductor canceló el viaje.' : 'Nadie aceptó tu viaje a tiempo.');
     }
     prev.current = { id: rawId, status: rawStatus };
   }, [rawId, rawStatus]);
+
+  // Primer viaje pedido: ahora si tiene sentido pedir el permiso de avisos (ya paso el aviso de ubicacion).
+  useEffect(() => {
+    if (ride?.status === 'requested' && session && !session.user.is_anonymous) askPushPermission('Te avisamos cuando un conductor te haga una oferta o llegue.');
+  }, [ride?.status, session]);
 
   // El respaldo por intervalo solo corre con la app en primer plano.
   useEffect(() => {

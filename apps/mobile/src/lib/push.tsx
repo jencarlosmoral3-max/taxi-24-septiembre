@@ -4,7 +4,7 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { router, usePathname, type Href } from 'expo-router';
 import { useEffect } from 'react';
-import { Platform } from 'react-native';
+import { Alert, Platform } from 'react-native';
 
 import { useAppMode } from '@/store/appMode';
 import { useSession } from './auth';
@@ -23,22 +23,43 @@ Notifications.setNotificationHandler({
   },
 });
 
+const supported = () => Platform.OS === 'android' && Device.isDevice; // iOS sin APNs configurado; emulador sin Google Play no recibe
+
+// Solo registra el token si el permiso ya esta concedido: pedirlo es askPushPermission (con una explicacion antes).
 async function register() {
-  if (Platform.OS !== 'android' || !Device.isDevice) return; // iOS sin APNs configurado; emulador sin Google Play no recibe
+  if (!supported()) return;
   await Notifications.setNotificationChannelAsync(CHANNEL, {
     name: 'Pedidos y viajes',
     importance: AndroidImportance.HIGH,
     sound: 'default',
     vibrationPattern: [0, 250, 250, 250],
   });
-  let { status } = await Notifications.getPermissionsAsync();
-  if (status !== 'granted') status = (await Notifications.requestPermissionsAsync()).status; // Android 13+: POST_NOTIFICATIONS
-  if (status !== 'granted') return;
+  if ((await Notifications.getPermissionsAsync()).status !== 'granted') return;
   const t = await Notifications.getDevicePushTokenAsync(); // token FCM nativo
   if (typeof t.data !== 'string') return;
   const { error } = await supabase.rpc('register_push_token', { p_token: t.data, p_platform: 'android' });
   if (error) throw error;
   registered = t.data;
+}
+
+let asked = false;
+
+// Pide el permiso de avisos (Android 13+: POST_NOTIFICATIONS) tras una linea que explica el motivo, una sola vez por sesion de la app.
+// El pasajero lo pide al hacer su primer viaje (choca con el aviso previo de ubicacion si se pide al abrir); el conductor lo necesita desde el inicio. Si ya esta concedido solo registra el token.
+export async function askPushPermission(why: string) {
+  if (!supported()) return;
+  try {
+    const p = await Notifications.getPermissionsAsync();
+    if (p.status !== 'granted') {
+      if (asked || !p.canAskAgain) return;
+      asked = true;
+      await new Promise<void>((resolve) => Alert.alert('Avisos', why, [{ text: 'Continuar', onPress: () => resolve() }], { onDismiss: () => resolve() }));
+      if ((await Notifications.requestPermissionsAsync()).status !== 'granted') return;
+    }
+    await register();
+  } catch (e) {
+    console.warn('[push] no se pudo pedir el permiso', e);
+  }
 }
 
 // Antes de cerrar sesión: este teléfono deja de recibir avisos de la cuenta. Nunca bloquea el cierre de sesión.
@@ -71,6 +92,7 @@ function open(r: Notifications.NotificationResponse | null | undefined) {
 export function PushSync() {
   const session = useSession();
   const uid = session && !session.user.is_anonymous ? session.user.id : undefined;
+  const mode = useAppMode((s) => s.mode);
   const current = usePathname();
   useEffect(() => {
     pathname = current;
@@ -79,9 +101,11 @@ export function PushSync() {
   useEffect(() => {
     if (!uid) return;
     register().catch((e) => console.warn('[push] registro fallido (¿build sin GOOGLE_SERVICES_JSON?)', e));
+    // El conductor necesita los avisos de solicitudes desde el inicio; el pasajero los pide al hacer su primer viaje (RideSync).
+    if (mode === 'driver') askPushPermission('Te avisamos cuando haya una solicitud de viaje cerca de ti.');
     const refresh = Notifications.addPushTokenListener(() => register().catch(() => {}));
     return () => refresh.remove();
-  }, [uid]);
+  }, [uid, mode]);
 
   useEffect(() => {
     open(Notifications.getLastNotificationResponse()); // app abierta desde cerrada al tocar el aviso

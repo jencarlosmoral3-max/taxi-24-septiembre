@@ -1,12 +1,10 @@
-import { useMutation } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
-import { Linking, Modal, StyleSheet, View } from 'react-native';
+import { useKeepAwake } from 'expo-keep-awake';
+import { useEffect, useState } from 'react';
+import { Linking, Modal, StyleSheet, Vibration, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text } from '@/components';
-import { rideErrorMessage, uuidv4 } from '@/lib/rideCore';
-import { RideMap, shareTrip, sosPosition, sosWhatsApp, useHardwareBack, useRideGuard, useTripPoints } from '@/lib/rideUi';
-import { triggerSos } from '@/lib/rides';
+import { RideMap, shareTrip, SosConfirm, SosSent, useHardwareBack, useRideGuard, useSosSend, useTripPoints } from '@/lib/rideUi';
 import { useActiveRide, useTripDriver, DRIVER_PLACEHOLDER } from '@/lib/useRide';
 import { useLongStop } from '@/lib/useLongStop';
 import { useTrustedContact } from '@/lib/useTrustedContact';
@@ -24,30 +22,24 @@ export default function EnCurso() {
   const driver = driverQ.data ?? DRIVER_PLACEHOLDER;
   const ok = useRideGuard(['in_progress']);
   // Un solo Modal para toda la secuencia (alerta de parada, confirmacion y enviada).
-  const [sos, setSos] = useState<'closed' | 'stop' | 'confirm' | 'sent'>('closed');
+  const { send, start: startSos } = useSosSend(ride?.id);
+  // Un SOS enviado desde en-camino que sigue en curso o fallo: se muestra su resultado y se puede reintentar.
+  const [sos, setSos] = useState<'closed' | 'stop' | 'confirm' | 'sent'>(send.isPending || send.isError ? 'sent' : 'closed');
   const [left, setLeft] = useState(LONG_STOP_COUNTDOWN_S);
   const longStop = useLongStop(ok);
   const { contact } = useTrustedContact();
-  const eventId = useRef<string | null>(null); // una por pulsacion; reintentar con el mismo id no duplica la alerta
-  const send = useMutation({
-    mutationFn: async () => {
-      eventId.current ??= uuidv4();
-      return triggerSos({ clientEventId: eventId.current, rideId: ride?.id, position: await sosPosition() });
-    },
-    onSuccess: () => setSos('sent'),
-  });
-  const startSos = () => {
-    eventId.current = null;
-    send.reset();
-    send.mutate();
-  };
+  useKeepAwake('ride'); // pantalla encendida mientras dura el viaje (esta pantalla solo vive en in_progress)
   useHardwareBack(sos === 'closed' || sos === 'stop' ? noop : () => setSos('closed'));
 
   // Parada larga detectada y sin otro dialogo abierto.
   useEffect(() => {
     if (!longStop.stopped || sos !== 'closed') return;
     longStop.dismiss();
-    setSos('stop'); // eslint-disable-line react-hooks/set-state-in-effect -- reaccion a la deteccion de parada + dialogo libre
+    Vibration.vibrate([0, 500, 300, 500]);
+    /* eslint-disable react-hooks/set-state-in-effect -- reaccion a la deteccion de parada + dialogo libre */
+    setLeft(LONG_STOP_COUNTDOWN_S); // cada aviso empieza en 60 s, tambien tras "Estoy bien"
+    setSos('stop');
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, [longStop, sos]);
 
   useEffect(() => {
@@ -89,6 +81,14 @@ export default function EnCurso() {
             {car} · {driver.plate}
           </Text>
         </View>
+        {longStop.noPermission && (
+          <>
+            <Text variant="body14" muted>
+              Activa la ubicación para recibir alertas de parada
+            </Text>
+            <Button label="Abrir ajustes" variant="secondary" onPress={() => Linking.openSettings().catch(() => {})} />
+          </>
+        )}
         <Button label="SOS" variant="danger" accessibilityLabel="SOS, pedir ayuda" onPress={() => setSos('confirm')} />
         <Button label="Compartir viaje" variant="secondary" disabled={!driverQ.data} onPress={() => shareTrip(driver, destName)} />
       </View>
@@ -107,33 +107,13 @@ export default function EnCurso() {
                 <Text variant="body16Medium" accessibilityLabel={`Pediremos ayuda en ${left} segundos si no respondes`}>
                   Pediremos ayuda en {left} s si no respondes.
                 </Text>
-                <Button label="Estoy bien" onPress={() => setSos('closed')} />
+                <Button label="Estoy bien" onPress={() => { setSos('closed'); longStop.rearm(); }} />
                 <Button label="Pedir ayuda" variant="danger" onPress={() => { setSos('sent'); startSos(); }} />
               </>
             ) : sos === 'sent' ? (
-              <>
-                <Text variant="title20" accessibilityRole="header" accessibilityLiveRegion="polite">
-                  {send.isError ? 'No se pudo enviar la alerta' : send.isPending ? 'Enviando alerta…' : 'Alerta enviada'}
-                </Text>
-                {send.isError ? (
-                  <Text accessibilityRole="alert">{rideErrorMessage(send.error)} Llama al 110.</Text>
-                ) : (
-                  <Text muted>{send.isPending ? 'Avisando al sindicato con tu ubicación.' : 'Avisamos al sindicato con tu ubicación. Si es una emergencia, llama al 110.'}</Text>
-                )}
-                {send.isError && <Button label="Reintentar" onPress={() => send.mutate()} />}
-                <Button label="Llamar al 110" variant="danger" onPress={() => Linking.openURL('tel:110').catch(() => {})} />
-                {contact && <Button label={`Avisar a ${contact.name} por WhatsApp`} onPress={() => sosWhatsApp(contact.phone, driver)} />}
-                <Button label="Cerrar" variant="secondary" onPress={() => setSos('closed')} />
-              </>
+              <SosSent send={send} contact={contact} driver={driver} onClose={() => setSos('closed')} />
             ) : (
-              <>
-                <Text variant="title20" accessibilityRole="header">
-                  ¿Pedir ayuda?
-                </Text>
-                <Text muted>Avisará al sindicato con tu ubicación.</Text>
-                <Button label="Enviar alerta" variant="danger" onPress={() => { setSos('sent'); startSos(); }} />
-                <Button label="Cancelar" variant="secondary" onPress={() => setSos('closed')} />
-              </>
+              <SosConfirm onSend={() => { setSos('sent'); startSos(); }} onCancel={() => setSos('closed')} />
             )}
           </View>
         </View>

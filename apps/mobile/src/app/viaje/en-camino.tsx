@@ -1,21 +1,23 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Alert, Linking, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Modal, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, RatingStars, Text } from '@/components';
 import { VEHICLE_NOUN } from '@/lib/labels';
 import { distanceM, rideErrorMessage, staleMinutes } from '@/lib/rideCore';
-import { goToCancel, RideMap, shareTrip, useHardwareBack, useRideGuard, useTripPoints } from '@/lib/rideUi';
+import { goToCancel, RideMap, shareTrip, SosConfirm, SosSent, useHardwareBack, useRideGuard, useSosSend, useTripPoints } from '@/lib/rideUi';
 import { getRideContact } from '@/lib/rides';
 import { useActiveRide, useRideSession, useRidePin, useTripDriver, DRIVER_PLACEHOLDER } from '@/lib/useRide';
+import { useTrustedContact } from '@/lib/useTrustedContact';
 import { theme } from '@/theme/theme';
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export default function EnCamino() {
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const { origin, destination } = useTripPoints();
   const { ride } = useActiveRide();
   const ok = useRideGuard(['assigned', 'driver_arrived']);
@@ -33,7 +35,10 @@ export default function EnCamino() {
     },
     onError: (e) => Alert.alert('No se pudo llamar', rideErrorMessage(e)),
   });
-  useHardwareBack(goToCancel);
+  const [sos, setSos] = useState<'closed' | 'confirm' | 'sent'>('closed');
+  const { send, start: startSos } = useSosSend(ride?.id);
+  const { contact } = useTrustedContact();
+  useHardwareBack(sos === 'closed' ? goToCancel : () => setSos('closed'));
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 15_000);
@@ -47,13 +52,13 @@ export default function EnCamino() {
   const away = pos ? distanceM(pos, origin) : null;
   const awayText = away === null ? 'Tu conductor va en camino' : away < 1000 ? `Tu conductor está a ${Math.max(50, Math.round(away / 50) * 50)} m` : `Tu conductor está a ${(away / 1000).toFixed(1).replace('.', ',')} km`;
   const stale = pos ? staleMinutes(pos.at, now) : null; // sin ubicacion en segundo plano: el punto puede ser viejo
-  const name = driver.name;
+  const name = driverQ.isError ? 'Conductor' : driver.name;
   const car = [driver.brand, driver.model, driver.color].filter(Boolean).join(' ');
 
   return (
     <View style={styles.root}>
       <RideMap origin={origin} driver={pos} kind={kind} />
-      <View style={[styles.panel, { paddingBottom: insets.bottom + theme.spacing.md }]}>
+      <View style={[styles.panel, { maxHeight: height * 0.75, paddingBottom: insets.bottom + theme.spacing.md }]}>
         {arrived ? (
           <View style={styles.banner} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${cap(VEHICLE_NOUN[kind].tu)} llegó. Placa ${driver.plate}`}>
             <MaterialCommunityIcons name="check-circle" size={theme.size.starInput} color={theme.colors.text} />
@@ -70,6 +75,8 @@ export default function EnCamino() {
           </Text>
         )}
 
+        {/* El encabezado (llego / distancia) queda fijo; el resto se desplaza en pantallas bajas (360x640). */}
+        <ScrollView style={styles.flexShrink} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.plateBox} accessible accessibilityLabel={`Placa ${driver.plate}. ${car}`}>
           <Text variant="body14" muted>
             Placa
@@ -81,6 +88,15 @@ export default function EnCamino() {
             {car}
           </Text>
         </View>
+
+        {pinQ.isLoading && (
+          <View style={styles.pinBox} accessibilityLiveRegion="polite">
+            <ActivityIndicator color={theme.colors.primary} />
+            <Text variant="body14" muted>
+              Cargando tu PIN de abordaje…
+            </Text>
+          </View>
+        )}
 
         {pin && (
           <View style={styles.pinBox} accessible accessibilityLabel={`Tu PIN de abordaje: ${pin.split('').join(', ')}. Díctaselo al conductor; sin PIN no puede iniciar el viaje.`}>
@@ -115,6 +131,16 @@ export default function EnCamino() {
           <RatingStars value={driver.rating} />
         </View>
 
+        {driverQ.isError && (
+          <View style={styles.pinBox}>
+            <Text variant="body14" accessibilityRole="alert">
+              No pudimos cargar los datos de tu conductor.
+            </Text>
+            <Button label="Reintentar" variant="secondary" loading={driverQ.isFetching} onPress={() => driverQ.refetch()} />
+          </View>
+        )}
+
+        {arrived && <Button label="SOS" variant="danger" accessibilityLabel="SOS, pedir ayuda" onPress={() => setSos('confirm')} />}
         <Button label="Compartir viaje" variant="secondary" disabled={!driverQ.data} onPress={() => shareTrip(driver, destination?.name ?? 'Sin destino')} />
         <View style={styles.actions}>
           <Button label="Cancelar" variant="secondary" onPress={goToCancel} style={styles.flex} />
@@ -127,7 +153,20 @@ export default function EnCamino() {
             style={styles.flex}
           />
         </View>
+        </ScrollView>
       </View>
+
+      <Modal visible={sos !== 'closed'} transparent animationType="fade" onRequestClose={() => setSos('closed')} statusBarTranslucent>
+        <View style={styles.scrim}>
+          <View style={styles.dialog} accessibilityViewIsModal>
+            {sos === 'sent' ? (
+              <SosSent send={send} contact={contact} driver={driver} onClose={() => setSos('closed')} />
+            ) : (
+              <SosConfirm onSend={() => { setSos('sent'); startSos(); }} onCancel={() => setSos('closed')} />
+            )}
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -135,6 +174,8 @@ export default function EnCamino() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.colors.bg },
   flex: { flex: 1 },
+  flexShrink: { flexShrink: 1 },
+  scroll: { gap: theme.spacing.sm },
   panel: {
     position: 'absolute',
     left: 0,
@@ -153,4 +194,6 @@ const styles = StyleSheet.create({
   center: { textAlign: 'center' },
   driver: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
   actions: { flexDirection: 'row', gap: theme.spacing.sm },
+  scrim: { flex: 1, justifyContent: 'center', padding: theme.size.screenPadding, backgroundColor: theme.colors.scrim },
+  dialog: { gap: theme.spacing.sm, padding: theme.spacing.lg, borderRadius: theme.radii.card, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border },
 });
