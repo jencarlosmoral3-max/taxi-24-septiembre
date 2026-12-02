@@ -186,9 +186,9 @@ create table private.ride_pins (
 alter table private.ride_pins enable row level security;
 revoke all on private.ride_pins from public, anon, authenticated;
 
--- Anonimización: borrar la fila junto con private.contact_phones (FK restrict hacia profiles).
+-- Anonimización: la fila se borra en cascada con el perfil (es dato personal de un tercero; no debe sobrevivir al usuario).
 create table private.trusted_contacts (
-  user_id uuid primary key references public.profiles (id) on delete restrict,
+  user_id uuid primary key references public.profiles (id) on delete cascade,
   name text not null check (char_length(name) between 1 and 60),
   phone text not null check (phone ~ '^591[67][0-9]{7}$'), -- mismo formato que private.contact_phones
   updated_at timestamptz not null default now()
@@ -289,6 +289,11 @@ begin
   end if;
   if p_service_kind is null then
     raise exception 'invalid_input' using errcode = 'P0001';
+  end if;
+  if extensions.st_distance(
+       extensions.st_setsrid(extensions.st_makepoint(p_origin_lng, p_origin_lat), 4326)::extensions.geography,
+       extensions.st_setsrid(extensions.st_makepoint(p_dest_lng, p_dest_lat), 4326)::extensions.geography) < 100 then
+    raise exception 'invalid_route' using errcode = 'P0001'; -- origen y destino a menos de 100 m
   end if;
   select sk.max_passengers into v_max_pax from public.service_kinds sk where sk.kind = p_service_kind;
   if v_max_pax is null then
@@ -778,6 +783,19 @@ begin
 end $$;
 revoke all on function public.admin_get_vehicle_docs(uuid), public.admin_set_vehicle_docs(uuid, date, date) from public, anon;
 grant execute on function public.admin_get_vehicle_docs(uuid), public.admin_set_vehicle_docs(uuid, date, date) to authenticated;
+
+-- Cambiar tipo, placa, RUAT o propiedad invalida la vigencia: el sindicato debe reconfirmarla (admin_set_vehicle_docs solo toca las fechas).
+create function private.reset_vehicle_docs() returns trigger language plpgsql set search_path = '' as $$
+begin
+  if new.kind is distinct from old.kind or new.plate is distinct from old.plate
+     or new.ruat is distinct from old.ruat or new.ownership is distinct from old.ownership then
+    new.soat_expires_at := null;
+    new.inspection_expires_at := null;
+  end if;
+  return new;
+end $$;
+revoke all on function private.reset_vehicle_docs() from public, anon, authenticated;
+create trigger vehicles_reset_docs before update on public.vehicles for each row execute function private.reset_vehicle_docs();
 
 -- Backfill: viajes ya asignados antes de esta migración necesitan su PIN de abordaje (en remoto no hay ninguno; inocuo).
 insert into private.ride_pins (ride_id, pin) select id, private.new_pin() from public.rides where status in ('assigned', 'driver_arrived')

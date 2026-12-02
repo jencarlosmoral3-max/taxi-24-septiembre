@@ -1,5 +1,5 @@
 begin;
-select plan(131);
+select plan(138);
 
 -- Usuarios (ids de 2 hex): pasajeros a1..d1; conductores e1 (taxi válido), e2 (moto válido), e3 (taxi SOAT vencido),
 -- e4 (taxi sin inspección), e5 (pendiente, para vehículos); ad (admin); f1 (anónimo).
@@ -67,11 +67,13 @@ select results_eq($$select * from public.quote_fare('moto', -63.18, -17.78, -63.
 select results_eq($$select * from public.quote_fare('moto', -63.18, -17.78, -63.19, -17.79, 1000, 60)$$, $$values (500, 'urban'::public.fare_zone, 500)$$, 'moto urbano corto: sube al mínimo de la moto (no al global)');
 select results_eq($$select * from public.quote_fare('taxi', -63.18, -17.78, -63.1354, -17.6448, 2000, 300)$$, $$values (5000, 'express'::public.fare_zone, 5000)$$, 'taxi al aeropuerto: expreso con su mínimo');
 select results_eq($$select * from public.quote_fare('moto', -63.18, -17.78, -63.40, -17.78, 30000, 2400)$$, $$values (5800, 'intermunicipal'::public.fare_zone, 1000)$$, 'moto intermunicipal 30 km 40 min');
+select results_eq($$select * from public.quote_fare('taxi', -63.18, -17.78, -63.19, -17.79, 0, 0)$$, $$values (1000, 'urban'::public.fare_zone, 1000)$$, 'distancia 0: mínimo de la zona');
 select throws_ok($$select * from public.quote_fare('taxi', -63.18, -17.78, -63.19, -17.79, 200001, 600)$$, 'P0001', 'invalid_route', 'ruta > 200 km rechazada');
 select throws_ok($$select * from public.quote_fare('taxi', -63.18, 95, -63.19, -17.79, 5000, 600)$$, 'P0001', 'invalid_coordinates', 'coordenadas inválidas rechazadas');
 select throws_ok($$select * from public.quote_fare('taxi', -63.18, -17.78, -63.19, -17.79, 5000, 21601)$$, 'P0001', 'invalid_route', 'duración > 6 h rechazada');
 
 -- create_ride (11)
+select throws_ok($$select public.create_ride(-63.18, -17.78, -63.18, -17.7801, 'o', 'd', 1000)$$, 'P0001', 'invalid_route', 'origen y destino a menos de 100 m rechazados');
 select throws_ok($$select public.create_ride(-63.18, -17.78, -63.19, -17.79, 'o', 'd', 999)$$, 'P0001', 'fare_below_minimum', 'taxi urbano bajo su mínimo');
 select throws_ok($$select public.create_ride(-63.18, -17.78, -63.19, -17.79, 'o', 'd', 499, 1::smallint, null, 'moto')$$, 'P0001', 'fare_below_minimum', 'moto urbana bajo su mínimo');
 select throws_ok($$select public.create_ride(-63.18, -17.78, -63.19, -17.79, 'o', 'd', 1000, 2::smallint, null, 'moto')$$, 'P0001', 'invalid_passenger_count', 'moto con 2 pasajeros rechazada');
@@ -164,6 +166,23 @@ select pg_temp.login(pg_temp.id('e1'));
 select throws_ok(format($$select * from public.get_ride_offers(%L)$$, pg_temp.g('ra')), '42501', 'not_allowed', 'el conductor no usa get_ride_offers');
 select throws_ok($$select owner_name from public.vehicles$$, '42501', null, 'owner_name no legible por API');
 select throws_ok($$select inspection_expires_at from public.vehicles$$, '42501', null, 'inspection_expires_at no legible por API');
+
+-- Recargo 0 bajo el km libre; tipo del vehículo activo cambiado tras la oferta (los documentos se reponen: cambiar el tipo los anula)
+reset role;
+update public.service_kinds set pickup_free_m = 5000 where kind = 'taxi';
+select pg_temp.login(pg_temp.id('e1'));
+select is((select (j->>'pickup_surcharge_cents')::int from public.get_nearby_requests() j), 0, 'distancia < pickup_free_m: recargo 0');
+reset role;
+update public.service_kinds set pickup_free_m = 1000 where kind = 'taxi';
+update public.vehicles set kind = 'taxi' where plate = '2222BBB';
+update public.vehicles set soat_expires_at = current_date + 365, inspection_expires_at = current_date + 365 where plate = '2222BBB';
+select pg_temp.login(pg_temp.id('b1'));
+select is((select count(*)::int from public.get_ride_offers(pg_temp.g('rb'))), 0, 'oferta de un conductor cuyo vehículo activo cambió de tipo: oculta');
+select throws_ok(format($$select public.accept_offer(%L)$$, (select id from public.ride_offers where ride_id = pg_temp.g('rb') and driver_id = pg_temp.id('e2'))),
+  'P0001', 'vehicle_kind_mismatch', 'accept_offer rechaza si el tipo del vehículo activo difiere del pedido');
+reset role;
+update public.vehicles set kind = 'moto' where plate = '2222BBB';
+update public.vehicles set soat_expires_at = current_date + 365, inspection_expires_at = current_date + 365 where plate = '2222BBB';
 
 -- PIN de abordaje (15)
 select pg_temp.login(pg_temp.id('a1'));
@@ -287,6 +306,12 @@ select pg_temp.login(pg_temp.id('ad'), 'admin');
 select public.admin_set_vehicle_docs((select id from public.vehicles where plate = '5555EEE'), current_date + 60, current_date + 60);
 reset role;
 select is((select count(*)::int from private.nearby_driver_ids(pg_temp.g('rb')) where driver_id = pg_temp.id('e5')), 1, 'tras admin_set_vehicle_docs: emparejado');
+-- Cambiar la placa invalida la vigencia (solo un conductor pendiente puede editar su vehículo).
+update public.drivers set status = 'pending' where profile_id = pg_temp.id('e5');
+select pg_temp.login(pg_temp.id('e5'));
+select lives_ok($$update public.vehicles set plate = '5555EEF' where plate = '5555EEE'$$, 'el conductor corrige su placa');
+reset role;
+select is((select count(*)::int from public.vehicles where plate = '5555EEF' and soat_expires_at is null and inspection_expires_at is null), 1, 'cambiar la placa deja las vigencias en NULL');
 -- Sin fila en service_kinds: config_missing (no un NULL silencioso).
 delete from public.service_kinds where kind = 'moto';
 select pg_temp.login(pg_temp.id('a1'));
