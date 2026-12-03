@@ -25,9 +25,8 @@ export function routeFor(kind: PushKind, mode: PushMode): string | null {
     case 'ride_cancelled':
       return mode === 'driver' ? '/conductor' : '/';
     case 'driver_approved':
-      return '/conductor';
     case 'driver_rejected':
-      return '/conductor/pendiente';
+      return '/'; // /conductor* es ruta protegida: open() cambia a modo conductor y el index resuelve la pantalla
   }
 }
 
