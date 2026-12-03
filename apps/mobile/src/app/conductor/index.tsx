@@ -33,7 +33,7 @@ export default function ConductorHome() {
   // Android mato la app con la camara del registro abierta: se vuelve al registro para recuperar la foto.
   useEffect(() => {
     const d = useDriverDraft.getState();
-    if (draftReady && uid && d.capturing && d.uid === uid) router.replace('/conductor/registro');
+    if (draftReady && uid && d.capturing && d.uid === uid) router.push('/conductor/registro');
   }, [draftReady, uid]);
   if (!idle) return null;
 

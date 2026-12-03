@@ -234,7 +234,7 @@ export function RideMap({ origin, destination, driver, route, panel = 0.5, kind 
           id="ruta"
           data={{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: Array.isArray(route) ? route : (road ?? [lngLat(origin), lngLat(destination)]) } }}
         >
-          <Layer id="ruta-linea" type="line" paint={{ 'line-color': theme.colors.primary, 'line-width': theme.spacing['2xs'], ...(straightFailed ? { 'line-dasharray': [2, 2] } : {}) }} />
+          <Layer id="ruta-linea" type="line" paint={{ 'line-color': theme.colors.primary, 'line-width': theme.spacing['2xs'], 'line-dasharray': straightFailed ? [2, 2] : [1, 0] }} />
         </GeoJSONSource>
       )}
       <Marker lngLat={lngLat(origin)}>

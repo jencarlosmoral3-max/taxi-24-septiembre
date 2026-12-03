@@ -139,8 +139,8 @@ export function applicationState(a: DriverApplication | null): ApplicationState 
   return a.status;
 }
 
-// "Moto · Socio Nº 118"
-export const socioTag = (unionNumber: string) => `Socio Nº ${unionNumber}`;
+// "Moto · Socio N.º 118"
+export const socioTag = (unionNumber: string) => `Socio N.º ${unionNumber}`;
 export const driverTag = (a: DriverApplication | null) => (a?.vehicle ? `${KIND_LABEL[a.vehicle.kind]} · ${socioTag(a.unionNumber)}` : '');
 
 export type NearbyRequest = {

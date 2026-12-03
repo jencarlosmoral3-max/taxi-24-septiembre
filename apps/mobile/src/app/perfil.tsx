@@ -54,7 +54,7 @@ export default function Perfil() {
       router.replace('/');
     };
     if (m === 'passenger' && mode === 'driver') {
-      if (phase !== 'idle' && phase !== 'incoming') return Alert.alert('Termina tu viaje antes de cambiar de modo', 'Tienes una oferta activa, un viaje en curso o un cobro pendiente.', [{ text: 'Entendido' }]);
+      if (phase !== 'idle' && phase !== 'incoming') return Alert.alert(phase === 'waiting' ? 'Tienes una oferta activa' : 'Termina tu viaje antes de cambiar de modo', 'Tienes una oferta activa, un viaje en curso o un cobro pendiente.', [{ text: 'Entendido' }]);
       if (online) {
         return Alert.alert('Te pondrás fuera de línea', 'Si cambias a modo Pasajero dejarás de recibir pedidos.', [
           { text: 'Cancelar', style: 'cancel' },

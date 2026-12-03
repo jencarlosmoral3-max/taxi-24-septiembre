@@ -4,7 +4,6 @@ import { StyleSheet, View } from 'react-native';
 import { Button, RatingStars, Text } from '@/components';
 import { CommonScreen, rowStyles } from '@/components/CommonScreen';
 import { formatDateTime, tripDate, tripStatus } from '@/lib/commonExtras';
-import { socioTag } from '@/lib/driverCore';
 import { formatMoney } from '@/lib/money';
 import { useTripDriver } from '@/lib/useRide';
 import { useMyStars, useTrips } from '@/lib/useTrips';
@@ -54,7 +53,7 @@ export default function DetalleViaje() {
           <Field label="Conductor" value={driver.name} />
           <Field label="Auto" value={[driver.brand, driver.model, driver.color].filter(Boolean).join(' ') || '—'} />
           <Field label="Placa" value={driver.plate} />
-          <Field label="Socio" value={socioTag(driver.unionNumber)} />
+          <Field label="N.º de socio" value={driver.unionNumber} />
           {stars !== null && (
             <View accessible accessibilityLabel={`Tu calificación: ${stars} de 5 estrellas`} style={styles.field}>
               <Text variant="body14" muted>

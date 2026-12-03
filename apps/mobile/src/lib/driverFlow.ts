@@ -50,6 +50,7 @@ export function DriverPhaseRedirect(): null {
   }, [pathname]);
   useEffect(() => {
     if (!status || !RIDE_PHASES.includes(status) || GUARDED.includes(path.current)) return;
+    if (router.canDismiss()) router.dismissAll();
     router.replace(ROUTE[status]);
   }, [status]);
   return null;

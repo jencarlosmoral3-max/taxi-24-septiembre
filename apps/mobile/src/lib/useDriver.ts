@@ -229,6 +229,7 @@ export function useEarnings(days = 7) {
     enabled: !!uid,
     queryFn: async (): Promise<EarnedRide[]> => {
       const since = new Date(Date.now() - 31 * 86_400_000).toISOString();
+      // shortcut: hasta 1000 viajes en 31 días; pasar a un RPC que sume en el servidor si un conductor supera ~30 viajes/día
       const { data, error } = await supabase.from('rides').select('id,origin_text,destination_text,final_fare_cents,completed_at').eq('driver_id', uid!).eq('status', 'completed').gte('completed_at', since).order('completed_at', { ascending: false }).limit(1000);
       if (error) throw new RideError(error);
       return data.map((r) => ({ id: r.id, from: r.origin_text || 'Recogida', to: r.destination_text || 'Destino', cents: r.final_fare_cents ?? 0, at: Date.parse(r.completed_at!) }));

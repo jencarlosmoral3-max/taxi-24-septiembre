@@ -48,14 +48,14 @@ export default function Login() {
           </Text>
         )}
         {cancels >= 2 && (
-          <Text variant="body14" muted style={styles.error}>
+          <Text variant="body14" muted style={styles.helpText}>
             Si no se abrió Google o no volvió a la app, inténtalo de nuevo.
           </Text>
         )}
         <Button label="Continuar con Google" onPress={onPress} loading={loading} />
         {!!helpUrl && (
           <Pressable accessibilityRole="link" onPress={() => Linking.openURL(helpUrl).catch(() => setError('No pudimos abrir WhatsApp. Inténtalo de nuevo.'))} style={styles.help}>
-            <Text variant="body14Medium" color={theme.colors.primary} style={styles.error}>
+            <Text variant="body14Medium" color={theme.colors.primary} style={styles.helpText}>
               ¿Problemas para entrar? Escribe al sindicato
             </Text>
           </Pressable>
@@ -71,5 +71,6 @@ const styles = StyleSheet.create({
   logo: { width: 200, height: 73 },
   actions: { gap: theme.spacing.md },
   error: { textAlign: 'center' },
+  helpText: { textAlign: 'center' },
   help: { minHeight: theme.size.touchMin, justifyContent: 'center' },
 });
