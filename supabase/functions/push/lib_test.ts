@@ -35,6 +35,10 @@ Deno.test("buildMessage: textos en español, data y prioridad alta", () => {
   eq(m.android, { priority: "HIGH", ttl: "120s", notification: { channel_id: "pedidos", sound: "default", visibility: "PRIVATE", tag: "r1" } });
   eq(buildMessage("t", "offer_received", { price_cents: 1250 })!.message.notification.body, "Un conductor te ofrece Bs 12.50");
   eq(buildMessage("t", "otro", {}), null);
+  const a = buildMessage("t", "driver_approved", {})!.message;
+  eq([a.notification.title, a.notification.body, a.data.kind], ["¡Ya eres conductor de Vyro!", "Tu solicitud fue aprobada. Ponte en línea para recibir viajes.", "driver_approved"]);
+  const r = buildMessage("t", "driver_rejected", {})!.message;
+  eq([r.notification.title, r.notification.body], ["Tu solicitud necesita cambios", "Abre Vyro para ver qué corregir."]);
 });
 
 type Call = { url: string };

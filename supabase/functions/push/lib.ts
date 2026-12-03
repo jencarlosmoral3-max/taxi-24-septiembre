@@ -76,6 +76,10 @@ export function texts(kind: string, p: Record<string, unknown>): { title: string
       return { title: "Tu conductor llegó", body: "Te está esperando." };
     case "ride_cancelled":
       return { title: "Viaje cancelado", body: "El viaje fue cancelado." };
+    case "driver_approved":
+      return { title: "¡Ya eres conductor de Vyro!", body: "Tu solicitud fue aprobada. Ponte en línea para recibir viajes." };
+    case "driver_rejected":
+      return { title: "Tu solicitud necesita cambios", body: "Abre Vyro para ver qué corregir." };
     default:
       return null;
   }

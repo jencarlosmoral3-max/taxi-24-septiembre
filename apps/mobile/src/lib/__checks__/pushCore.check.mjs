@@ -13,6 +13,9 @@ assert.equal(routeFor('offer_received', 'passenger'), '/viaje/esperando');
 assert.equal(routeFor('offer_accepted', 'driver'), '/conductor/recoger');
 assert.equal(routeFor('driver_arrived', 'passenger'), '/viaje/en-camino');
 assert.equal(routeFor('ride_cancelled', 'passenger'), '/');
+assert.equal(parseKind({ kind: 'driver_approved' }), 'driver_approved');
+assert.equal(routeFor('driver_approved', 'passenger'), '/');
+assert.equal(routeFor('driver_rejected', 'passenger'), '/');
 
 assert.equal(suppressInForeground('offer_received', '/viaje/esperando'), true);
 assert.equal(suppressInForeground('offer_received', '/perfil'), false);

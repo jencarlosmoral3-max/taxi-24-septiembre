@@ -56,7 +56,7 @@ export function useDriverApplication() {
   return useQuery({
     queryKey: driverAppKey(uid),
     enabled: !!uid,
-    // No hay evento de aprobacion: mientras esta en revision se relee cada 10 s (solo en primer plano, ver DriverSync).
+    // La aprobacion/rechazo tambien llegan por push; el polling queda de respaldo: mientras esta en revision se relee cada 10 s (solo en primer plano, ver DriverSync).
     refetchInterval: (q) => (q.state.data?.status === 'pending' ? 10_000 : false),
     queryFn: getMyDriverApplication,
   });

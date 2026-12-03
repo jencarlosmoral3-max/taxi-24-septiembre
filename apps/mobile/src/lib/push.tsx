@@ -85,7 +85,11 @@ function open(r: Notifications.NotificationResponse | null | undefined) {
   handledId = r.notification.request.identifier;
   const kind = parseKind(r.notification.request.content.data);
   const route = kind && routeFor(kind, useAppMode.getState().mode);
-  if (route) router.push(route as Href);
+  if (!route) return;
+  if (kind === 'driver_approved' || kind === 'driver_rejected') {
+    useAppMode.getState().setMode('driver'); // antes de navegar: sin modo conductor las rutas /conductor no existen
+    router.replace('/');
+  } else router.push(route as Href);
 }
 
 // Se monta cuando la app ya está lista (sesión + registro completos): ahí las rutas protegidas existen.
