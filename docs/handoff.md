@@ -3,6 +3,8 @@
 Documento vivo. Se actualiza al cerrar cada iteración o PR.
 
 ## Reanudación
+- **Hito activo (2026-12-02):** pulido UX pasajero y conductor: [`docs/plan-pulido-ux.md`](plan-pulido-ux.md) (ver "Estado" al final).
+
 - **Hito activo (2026-12-01):** requisitos de la reunión con el sindicato (motos, tarifa por tipo × zona, recogida, SOAT/RUAT/inspección, propietario/chofer, PIN, compartir viaje, contacto de confianza, parada larga) + fase 2. Plan aprobado: [`docs/plan-reunion-sindicato.md`](plan-reunion-sindicato.md); decisiones en [`decisiones.md`](decisiones.md) (2026-12-01). La fase B de ese plan **es** [`plan-fase2.md`](plan-fase2.md), aprobada por el CTO el 2026-12-01 con los agregados del plan de la reunión. Estado:
   - Mergeado: A2 base demo (#32), admin con motos/tarifas/vigencias (#33), conductor (#34), pasajero (#35).
   - A1 (migración `service_kinds_fares_safety`, 542 pgTAP) en PR #36 tras /security-review (sin hallazgos) y review Opus (SHIP WITH FIXES, aplicados). **No aplicada al remoto**: requiere OK del CTO (el remoto tiene 0 conductores y 0 viajes, consultado 2026-12-01).
