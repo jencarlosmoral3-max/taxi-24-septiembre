@@ -7,10 +7,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Text } from '@/components';
 import { PHOTO_LABELS } from '@/components/driver/PhotoSlot';
 import { driverTag, photoStep, type PhotoKey } from '@/lib/driverCore';
-import { openUrl, UNION_WHATSAPP } from '@/lib/driverFlow';
+import { openUrl } from '@/lib/driverFlow';
 import { useApplicationState } from '@/lib/useDriver';
 import { useSlow } from '@/lib/useSlow';
 import { rideErrorMessage } from '@/lib/rideCore';
+import { unionWhatsAppUrl } from '@/lib/unionContact';
 import { theme } from '@/theme/theme';
 
 const NEXT = [
@@ -58,7 +59,7 @@ export default function Pendiente() {
   const rejectedDocs = (Object.entries(app?.documents ?? {}) as [PhotoKey, { status: string; reason: string | null }][]).filter(([, d]) => d.status === 'rejected');
   const firstStep = rejectedDocs.length ? Math.min(...rejectedDocs.map(([k]) => photoStep(k))) : undefined;
   const suspended = q.state === 'suspended';
-  const wa = UNION_WHATSAPP && `https://wa.me/${UNION_WHATSAPP}?text=${encodeURIComponent('Hola, consulto por mi solicitud de conductor en Vyro.')}`;
+  const wa = unionWhatsAppUrl('Hola, consulto por mi solicitud de conductor en Vyro.');
   return (
     <ScrollView style={styles.root} contentContainerStyle={[styles.content, pad]}>
       <View style={styles.icon}>

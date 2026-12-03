@@ -91,6 +91,10 @@ assert.equal(s.days[1].label, 'Ayer');
 assert.equal(s.days[6].label, 'Hace 6 días');
 assert.deepEqual(s.todayRides.map((x) => x.id), ['b', 'a']); // el mas reciente primero
 
+const s30 = summarizeEarnings([{ id: 'e', from: 'x', to: 'y', cents: 777, at: at(7, 23) }, { id: 'f', from: 'x', to: 'y', cents: 5, at: at(30, 1) }], now, 30);
+assert.deepEqual(s30.week, { cents: 777, trips: 1 }); // 30 dias: entra el de hace 7, no el de hace 30
+assert.equal(s30.days.length, 30);
+
 // Distancia restante por la ruta.
 const g = [[-63.18, -17.78], [-63.18, -17.779], [-63.18, -17.778]];
 assert.ok(Math.abs(remainingM(g, { lng: -63.18, lat: -17.78 }) - 222) < 3);

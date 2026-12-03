@@ -1,8 +1,8 @@
-import { router, useFocusEffect, type Href } from 'expo-router';
+import { router, useFocusEffect, usePathname, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
 import { Alert, BackHandler, Linking } from 'react-native';
 
-import { useDriverLocal, useDriverPhase, type DriverPhase, type PhaseInfo } from './useDriver';
+import { useDriverLocal, useDriverPhase, useDriverRide, type DriverPhase, type PhaseInfo } from './useDriver';
 
 // Ruta que corresponde a cada fase del viaje del conductor.
 const ROUTE: Record<DriverPhase, Href> = {
@@ -33,6 +33,26 @@ export function useDriverPhaseGuardInfo(accepted: DriverPhase[]): PhaseInfo & { 
     }, [ok, loading, phase]),
   );
   return { ...info, ok };
+}
+
+// Pantallas que ya redirigen solas con useDriverPhaseGuard ('/' la resuelve index): aqui no se interviene.
+const GUARDED = ['/', '/conductor', '/conductor/solicitud', '/conductor/esperando', '/conductor/recoger', '/conductor/en-curso', '/conductor/cobro'];
+const RIDE_PHASES: DriverPhase[] = ['assigned', 'driver_arrived', 'in_progress', 'completed'];
+
+// Un viaje nuevo (o su cobro) lleva al conductor a su pantalla aunque este en perfil, ganancias, historial o soporte.
+// Solo reacciona al cambio de fase (no encierra al conductor en la pantalla del viaje) y no toca las pantallas con guard.
+export function DriverPhaseRedirect(): null {
+  const status = useDriverRide().ride?.status as DriverPhase | undefined;
+  const pathname = usePathname();
+  const path = useRef(pathname);
+  useEffect(() => {
+    path.current = pathname;
+  }, [pathname]);
+  useEffect(() => {
+    if (!status || !RIDE_PHASES.includes(status) || GUARDED.includes(path.current)) return;
+    router.replace(ROUTE[status]);
+  }, [status]);
+  return null;
 }
 
 export function confirmAction(title: string, message: string, confirmLabel: string, onConfirm: () => void) {

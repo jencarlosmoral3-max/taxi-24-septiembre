@@ -11,6 +11,7 @@ import { completeRide } from '@/lib/driver';
 import { remainingM } from '@/lib/driverCore';
 import { confirmAction, openNavigation, useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
 import { useRoute } from '@/lib/geo';
+import { formatKm } from '@/lib/money';
 import { VEHICLE_NOUN } from '@/lib/labels';
 import { useReduceMotion } from '@/lib/rideUi';
 import { useDriverAction, useDriverApplication, useDriverLocal, useDriverPhase } from '@/lib/useDriver';
@@ -22,8 +23,7 @@ const ARRIVED_M = 60; // a menos de esto del destino se considera llegada
 const CAM_MS = 1000;
 const BACK_MSG = 'Tienes un viaje en curso. Termínalo desde esta pantalla.';
 
-const fmtKm = (km: number) => km.toFixed(1).replace('.', ',');
-const fmtDist = (m: number) => (m >= 1000 ? `${fmtKm(m / 1000)} km` : `${Math.max(10, Math.round(m / 10) * 10)} m`);
+const fmtDist = (m: number) => (m >= 1000 ? formatKm(m) : `${Math.max(10, Math.round(m / 10) * 10)} m`);
 
 export default function EnCurso() {
   const ok = useDriverPhaseGuard(['in_progress']);
@@ -126,7 +126,7 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
     >
       <View style={styles.stats}>
         <Stat value={leftMin ? `${leftMin} min` : '—'} label="Restante" />
-        <Stat value={`${fmtKm(leftM / 1000)} km`} label="Distancia" />
+        <Stat value={formatKm(leftM)} label="Distancia" />
         <Stat value={eta} label="Llegada" />
       </View>
       <Text muted numberOfLines={1}>

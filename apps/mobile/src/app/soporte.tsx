@@ -4,12 +4,14 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Button, Text } from '@/components';
 import { CommonScreen, rowStyles } from '@/components/CommonScreen';
-import { FAQ } from '@/lib/commonExtras';
+import { DRIVER_FAQ, FAQ } from '@/lib/commonExtras';
 import { openUrl, UNION_WHATSAPP } from '@/lib/driverFlow';
+import { useAppMode } from '@/store/appMode';
 import { theme } from '@/theme/theme';
 
 export default function Soporte() {
   const [open, setOpen] = useState<number | null>(null);
+  const faq = useAppMode((s) => s.mode) === 'driver' ? DRIVER_FAQ : FAQ;
   return (
     <CommonScreen title="Soporte">
       {UNION_WHATSAPP ? (
@@ -26,7 +28,7 @@ export default function Soporte() {
       <Text variant="title18" accessibilityRole="header" style={styles.faqTitle}>
         Preguntas frecuentes
       </Text>
-      {FAQ.map((f, i) => {
+      {faq.map((f, i) => {
         const expanded = open === i;
         return (
           <Pressable

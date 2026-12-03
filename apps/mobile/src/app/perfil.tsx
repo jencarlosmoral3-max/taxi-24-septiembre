@@ -10,7 +10,7 @@ import { CommonScreen, rowStyles } from '@/components/CommonScreen';
 import { maskPhone } from '@/lib/commonExtras';
 import { useMyPhone, useSession } from '@/lib/auth';
 import { signOut } from '@/lib/googleSignIn';
-import { useDriverApplication } from '@/lib/useDriver';
+import { useDriverApplication, useDriverLocal, useDriverPhase } from '@/lib/useDriver';
 import { supabase } from '@/lib/supabase';
 import { useAppMode, type AppMode } from '@/store/appMode';
 import { useProfileSetup } from '@/store/profileSetup';
@@ -41,6 +41,8 @@ export default function Perfil() {
   const isDriver = !!app.data; // con solicitud de conductor hay documentos y vehiculo que borrar
   const mayBeDriver = isDriver || app.isPending || app.isError; // sin saberlo, el aviso incluye los documentos
   const { mode, setMode } = useAppMode();
+  const online = useDriverLocal((s) => s.online);
+  const phase = useDriverPhase().phase;
   const setupName = useProfileSetup((s) => s.name);
   const name = setupName || (session?.user.user_metadata?.full_name as string | undefined) || 'Pasajero';
 
@@ -51,6 +53,15 @@ export default function Perfil() {
       setMode(m);
       router.replace('/');
     };
+    if (m === 'passenger' && mode === 'driver') {
+      if (phase !== 'idle' && phase !== 'incoming') return Alert.alert('Termina tu viaje antes de cambiar de modo', 'Tienes una oferta activa, un viaje en curso o un cobro pendiente.', [{ text: 'Entendido' }]);
+      if (online) {
+        return Alert.alert('Te pondrás fuera de línea', 'Si cambias a modo Pasajero dejarás de recibir pedidos.', [
+          { text: 'Cancelar', style: 'cancel' },
+          { text: 'Cambiar', onPress: apply },
+        ]);
+      }
+    }
     if (m !== 'driver' || isDriver) return apply(); // quien ya es conductor no necesita el aviso
     Alert.alert('Cambiar a modo conductor', 'Tendrás que registrar tu vehículo si aún no lo hiciste.', [
       { text: 'Cancelar', style: 'cancel' },

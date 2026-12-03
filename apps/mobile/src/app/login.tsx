@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text } from '@/components';
 import { signInWithGoogle } from '@/lib/googleSignIn';
+import { unionWhatsAppUrl } from '@/lib/unionContact';
 import { theme } from '@/theme/theme';
 
 const ERRORS = {
@@ -17,6 +18,8 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cancels, setCancels] = useState(0);
+
+  const helpUrl = unionWhatsAppUrl('Hola, tengo problemas para entrar a Vyro.');
 
   const onPress = async () => {
     setLoading(true);
@@ -50,6 +53,13 @@ export default function Login() {
           </Text>
         )}
         <Button label="Continuar con Google" onPress={onPress} loading={loading} />
+        {!!helpUrl && (
+          <Pressable accessibilityRole="link" onPress={() => Linking.openURL(helpUrl).catch(() => setError('No pudimos abrir WhatsApp. Inténtalo de nuevo.'))} style={styles.help}>
+            <Text variant="body14Medium" color={theme.colors.primary} style={styles.error}>
+              ¿Problemas para entrar? Escribe al sindicato
+            </Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -61,4 +71,5 @@ const styles = StyleSheet.create({
   logo: { width: 200, height: 73 },
   actions: { gap: theme.spacing.md },
   error: { textAlign: 'center' },
+  help: { minHeight: theme.size.touchMin, justifyContent: 'center' },
 });

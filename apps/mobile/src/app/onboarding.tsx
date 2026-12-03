@@ -4,6 +4,7 @@ import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'reac
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text } from '@/components';
+import { useAppMode } from '@/store/appMode';
 import { useOnboarding } from '@/store/onboarding';
 import { theme } from '@/theme/theme';
 
@@ -20,6 +21,7 @@ export default function Onboarding() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const markSeen = useOnboarding((s) => s.markSeen);
+  const setMode = useAppMode((s) => s.setMode);
   const list = useRef<FlatList>(null);
   const [page, setPage] = useState(0);
   const last = page === SLIDES.length - 1;
@@ -70,6 +72,20 @@ export default function Onboarding() {
           ))}
         </View>
         <Button label={last ? 'Empezar' : 'Siguiente'} onPress={next} />
+        {last && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setMode('driver'); // tras iniciar sesion y completar el perfil, el inicio lleva al registro de conductor
+              markSeen();
+            }}
+            style={styles.driverLink}
+          >
+            <Text variant="body14Medium" color={theme.colors.primary} style={styles.center}>
+              ¿Eres conductor del sindicato? Regístrate aquí
+            </Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -92,6 +108,7 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing.lg,
   },
   center: { textAlign: 'center' },
+  driverLink: { minHeight: theme.size.touchMin, justifyContent: 'center', marginTop: -theme.spacing.md },
   footer: { gap: theme.spacing.xl, paddingHorizontal: theme.size.screenPadding },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: theme.spacing.xs },
   dot: { width: theme.spacing.xs, height: theme.spacing.xs, borderRadius: theme.radii.pill, backgroundColor: theme.colors.border },
