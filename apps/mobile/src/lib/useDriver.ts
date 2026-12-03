@@ -2,6 +2,7 @@
 // "algo cambio": la verdad se relee de la base (un evento perdido no deja el estado viejo). Misma idea que useRide.ts.
 import type { Enums } from '@vyro/db-types';
 import { focusManager, useQuery, useQueryClient } from '@tanstack/react-query';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as Location from 'expo-location';
 import { useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -220,21 +221,22 @@ export function useDriverPhase(): PhaseInfo {
 
 export const earningsKey = (uid: string | undefined) => ['driver-earnings', uid] as const;
 
-// Viajes completados de los ultimos 7 dias (+1 de margen por la zona horaria) con solo columnas legibles por RLS.
-export function useEarnings() {
+// Viajes completados de los ultimos 30 dias (+1 de margen por la zona horaria) con solo columnas legibles por RLS; `days` (7 o 30) se filtra en el cliente.
+export function useEarnings(days = 7) {
   const uid = useSession()?.user.id;
   const q = useQuery({
     queryKey: earningsKey(uid),
     enabled: !!uid,
     queryFn: async (): Promise<EarnedRide[]> => {
-      const since = new Date(Date.now() - 8 * 86_400_000).toISOString();
-      const { data, error } = await supabase.from('rides').select('id,origin_text,destination_text,final_fare_cents,completed_at').eq('driver_id', uid!).eq('status', 'completed').gte('completed_at', since).order('completed_at', { ascending: false }).limit(500);
+      const since = new Date(Date.now() - 31 * 86_400_000).toISOString();
+      // shortcut: hasta 1000 viajes en 31 días; pasar a un RPC que sume en el servidor si un conductor supera ~30 viajes/día
+      const { data, error } = await supabase.from('rides').select('id,origin_text,destination_text,final_fare_cents,completed_at').eq('driver_id', uid!).eq('status', 'completed').gte('completed_at', since).order('completed_at', { ascending: false }).limit(1000);
       if (error) throw new RideError(error);
       return data.map((r) => ({ id: r.id, from: r.origin_text || 'Recogida', to: r.destination_text || 'Destino', cents: r.final_fare_cents ?? 0, at: Date.parse(r.completed_at!) }));
     },
   });
   // eslint-disable-next-line react-hooks/purity -- el resumen depende del dia actual
-  const summary = q.data ? summarizeEarnings(q.data, Date.now()) : null;
+  const summary = q.data ? summarizeEarnings(q.data, Date.now(), days) : null;
   return { summary, loading: q.isPending, error: q.error, refetch: q.refetch };
 }
 
@@ -460,6 +462,13 @@ export function DriverSync(): null {
 
   const background = useDriverLocal((s) => s.background);
   const tracking = online || inRide;
+
+  // Pantalla encendida mientras esta en linea o con viaje: un telefono dormido no recibe pedidos a tiempo.
+  useEffect(() => {
+    if (!tracking) return;
+    activateKeepAwakeAsync('driver-online').catch(() => {});
+    return () => void deactivateKeepAwake('driver-online').catch(() => {});
+  }, [tracking]);
 
   // Android: el servicio es la unica fuente (sirve tambien con la app abierta). Nunca se (re)inicia fuera de 'active': si cambia el intervalo/precision
   // (viaje) en segundo plano, queda pendiente y se aplica al volver a primer plano.

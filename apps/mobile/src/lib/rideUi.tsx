@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AccessibilityInfo, Alert, Animated, BackHandler, Linking, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Button, Text, VyroMap } from '@/components';
+import { socioTag } from '@/lib/driverCore';
 import { useRoute } from '@/lib/geo';
 import { KIND_LABEL, VEHICLE_NOUN, type VehicleKind } from '@/lib/labels';
 import { rideErrorMessage, uuidv4 } from '@/lib/rideCore';
@@ -72,7 +73,7 @@ const carText = (d: TripDriver) => `${KIND_LABEL[d.kind]} ${[d.brand, d.model, d
 
 // Comparte los datos del viaje (conductor, vehiculo, placa, nº interno, destino) por cualquier app.
 export function shareTrip(driver: TripDriver, destination: string) {
-  const message = `Voy en ${carText(driver)}, placa ${driver.plate}, Nº interno ${driver.unionNumber}. Conductor: ${driver.name}. Destino: ${destination}.\nViaje por Vyro, Sindicato 24 de Septiembre.`;
+  const message = `Voy en ${carText(driver)}, placa ${driver.plate}, ${socioTag(driver.unionNumber)}. Conductor: ${driver.name}. Destino: ${destination}.\nViaje por Vyro, Sindicato 24 de Septiembre.`;
   Share.share({ message }).catch(() => Alert.alert('No se pudo compartir', 'Inténtalo de nuevo.'));
 }
 
@@ -93,7 +94,7 @@ export async function sosPosition(): Promise<{ lat: number; lng: number } | null
 export async function sosWhatsApp(phone: string, driver: TripDriver) {
   const pos = await Promise.race([sosPosition(), new Promise<null>((r) => setTimeout(() => r(null), 3000))]);
   const where = pos ? `https://maps.google.com/?q=${pos.lat.toFixed(5)},${pos.lng.toFixed(5)}` : 'Ubicación no disponible';
-  const text = `SOS: necesito ayuda. Voy en ${carText(driver)}, placa ${driver.plate}, Nº interno ${driver.unionNumber}, conductor ${driver.name}. Mi ubicación: ${where}`;
+  const text = `SOS: necesito ayuda. Voy en ${carText(driver)}, placa ${driver.plate}, ${socioTag(driver.unionNumber)}, conductor ${driver.name}. Mi ubicación: ${where}`;
   Linking.openURL(`https://wa.me/591${phone}?text=${encodeURIComponent(text)}`).catch(() => Alert.alert('No se pudo abrir WhatsApp', 'Llama directamente a tu contacto.'));
 }
 
@@ -210,7 +211,9 @@ type MapProps = { origin: Place; destination?: Place; driver?: { lat: number; ln
 export function RideMap({ origin, destination, driver, route, panel = 0.5, kind = 'taxi' }: MapProps) {
   const { height } = useWindowDimensions();
   const topInset = useSafeAreaInsets().top;
-  const road = useRoute(route === true ? origin : null, route === true ? destination : null).data?.geometry; // recta mientras carga o si falla; un array ya trae su geometria
+  const roadQ = useRoute(route === true ? origin : null, route === true ? destination : null);
+  const road = roadQ.data?.geometry; // recta mientras carga o si falla; un array ya trae su geometria
+  const straightFailed = route === true && !road && (roadQ.isError || (roadQ.isSuccess && !roadQ.data?.geometry));
   const pts = [origin, destination, driver].filter((p): p is { lat: number; lng: number } => !!p);
   const bottom = height * panel; // el panel inferior tapa ~la mitad
   const bounds = pts.length > 1
@@ -231,7 +234,7 @@ export function RideMap({ origin, destination, driver, route, panel = 0.5, kind 
           id="ruta"
           data={{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: Array.isArray(route) ? route : (road ?? [lngLat(origin), lngLat(destination)]) } }}
         >
-          <Layer id="ruta-linea" type="line" paint={{ 'line-color': theme.colors.primary, 'line-width': theme.spacing['2xs'] }} />
+          <Layer id="ruta-linea" type="line" paint={{ 'line-color': theme.colors.primary, 'line-width': theme.spacing['2xs'], 'line-dasharray': straightFailed ? [2, 2] : [1, 0] }} />
         </GeoJSONSource>
       )}
       <Marker lngLat={lngLat(origin)}>

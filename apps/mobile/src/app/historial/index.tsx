@@ -7,15 +7,25 @@ import { CommonScreen, rowStyles } from '@/components/CommonScreen';
 import { formatDateTime, tripDate, tripStatus } from '@/lib/commonExtras';
 import { formatMoney } from '@/lib/money';
 import { rideErrorMessage } from '@/lib/rideCore';
+import { useSlow } from '@/lib/useSlow';
 import { useTrips } from '@/lib/useTrips';
+import { useAppMode } from '@/store/appMode';
 import { theme } from '@/theme/theme';
 
 export default function Historial() {
   const trips = useTrips();
   const list = trips.data ?? [];
+  const driver = useAppMode((s) => s.mode) === 'driver';
+  const slow = useSlow(trips.isPending);
   return (
-    <CommonScreen title="Historial de viajes">
+    <CommonScreen title={driver ? 'Tus viajes como conductor' : 'Historial de viajes'}>
       {trips.isPending && <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Cargando viajes" />}
+      {trips.isPending && slow && (
+        <>
+          <Text muted>Esto tarda más de lo normal. Revisa tu conexión.</Text>
+          <Button label="Reintentar" variant="secondary" onPress={() => trips.refetch()} />
+        </>
+      )}
       {trips.isError && (
         <>
           <Text accessibilityRole="alert">{rideErrorMessage(trips.error)}</Text>
@@ -26,7 +36,7 @@ export default function Historial() {
         <View style={styles.empty}>
           <MaterialCommunityIcons name="taxi" size={theme.size.icon * 2} color={theme.colors.textMuted} />
           <Text muted style={styles.center}>
-            Aún no tienes viajes. Cuando hagas el primero, aparecerá aquí.
+            {driver ? 'Aún no tienes viajes como conductor. Cuando completes el primero, aparecerá aquí.' : 'Aún no tienes viajes. Cuando hagas el primero, aparecerá aquí.'}
           </Text>
         </View>
       )}

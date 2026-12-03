@@ -5,6 +5,7 @@ import { ActivityIndicator, Alert, Linking, Modal, ScrollView, StyleSheet, useWi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, RatingStars, Text } from '@/components';
+import { socioTag } from '@/lib/driverCore';
 import { VEHICLE_NOUN } from '@/lib/labels';
 import { distanceM, rideErrorMessage, staleMinutes } from '@/lib/rideCore';
 import { goToCancel, RideMap, shareTrip, SosConfirm, SosSent, useHardwareBack, useRideGuard, useSosSend, useTripPoints } from '@/lib/rideUi';
@@ -125,7 +126,7 @@ export default function EnCamino() {
           <View style={styles.flex}>
             <Text variant="body16Medium">{name}</Text>
             <Text variant="body14" muted>
-              Nº interno {driver.unionNumber}
+              {socioTag(driver.unionNumber)}
             </Text>
           </View>
           <RatingStars value={driver.rating} />

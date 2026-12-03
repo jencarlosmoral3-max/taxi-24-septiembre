@@ -13,6 +13,7 @@ import { signOut } from '@/lib/googleSignIn';
 import { PushSync } from '@/lib/push';
 import { queryClient } from '@/lib/queryClient';
 import { LocationBanner } from '@/components/driver/LocationBanner';
+import { DriverPhaseRedirect } from '@/lib/driverFlow';
 import { DriverSync } from '@/lib/useDriver';
 import { RideSync } from '@/lib/useRide';
 import { Button, Text } from '@/components';
@@ -113,6 +114,7 @@ function Gate() {
     {inApp && mode === 'passenger' && <RideSync />}
     {inApp && mode === 'driver' && <DriverSync />}
     {inApp && mode === 'driver' && <LocationBanner />}
+    {inApp && mode === 'driver' && <DriverPhaseRedirect />}
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}>
       <Stack.Protected guard={!hasSession && !seenOnboarding}>
         <Stack.Screen name="onboarding" />

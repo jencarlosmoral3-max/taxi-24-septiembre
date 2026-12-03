@@ -1,6 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { socioTag } from '@/lib/driverCore';
 import { formatMoney } from '@/lib/money';
 import { theme } from '@/theme/theme';
 
@@ -16,7 +17,7 @@ type Props = {
   carModel: string;
   carColor: string;
   plate: string;
-  unionNumber: string; // "Nº interno" del sindicato
+  unionNumber: string; // numero de socio del sindicato
   etaMin?: number; // el backend aun no calcula ETA por oferta
   priceCents: number;
   kind?: 'taxi' | 'moto';
@@ -82,7 +83,7 @@ export function OfferCard(p: Props) {
       )}
       <View style={styles.row}>
         <Text variant="body14" muted>
-          Nº interno {p.unionNumber}
+          {socioTag(p.unionNumber)}
         </Text>
         {p.etaMin !== undefined && <Text variant="body14Medium">{p.etaMin} min</Text>}
       </View>

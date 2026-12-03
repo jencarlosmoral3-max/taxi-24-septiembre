@@ -8,6 +8,16 @@ export const FAQ = [
   { q: '¿Qué pasa con mis datos y mi teléfono?', a: 'Tu teléfono solo lo ve la otra persona del viaje mientras el viaje está asignado. No lo compartimos con nadie más.' },
 ] as const;
 
+// Preguntas frecuentes en modo conductor.
+export const DRIVER_FAQ = [
+  { q: '¿Cómo funciona el PIN de abordaje?', a: 'Cuando llegas al punto de recogida, el pasajero ve en su pantalla un PIN de 4 dígitos. Pídeselo y escríbelo para iniciar el viaje. Con varios intentos fallidos el PIN se bloquea: llama al pasajero o cancela el viaje.' },
+  { q: '¿Qué es el recargo por recoger lejos?', a: 'Si el pasajero está lejos de ti, puedes sumar el recargo por recoger lejos a tu contraoferta con un toque. El pasajero ve el total antes de aceptar.' },
+  { q: '¿Cómo cobro?', a: 'En efectivo, directamente al pasajero al terminar el viaje. Por ahora no hay pagos dentro de la app. En la pantalla de cobro confirmas que recibiste el pago.' },
+  { q: '¿Qué pasa si mis documentos vencen?', a: 'Si tu SOAT o tu inspección vehicular vencen, no podrás recibir pedidos. Escribe al sindicato para actualizar tus documentos.' },
+  { q: '¿Cómo funciona el botón SOS?', a: 'Durante el viaje, el botón SOS te pide confirmar y avisa al sindicato con tu ubicación (si el teléfono la tiene disponible). No hace llamadas: úsalo únicamente en emergencias.' },
+  { q: '¿Por qué la pantalla se queda encendida?', a: 'Mientras estás en línea o en un viaje la pantalla no se apaga, para que no pierdas pedidos. Al ponerte fuera de línea vuelve a la normalidad.' },
+] as const;
+
 const TRIP_STATUS: Record<string, { label: string; ok: boolean }> = { completed: { label: 'Completado', ok: true } };
 export const tripStatus = (s: string) => TRIP_STATUS[s] ?? { label: 'Cancelado', ok: false };
 

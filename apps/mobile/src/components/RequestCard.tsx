@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 
-import { formatMoney } from '@/lib/money';
+import { formatKm, formatMoney } from '@/lib/money';
 import { theme } from '@/theme/theme';
 
 import { Button } from './Button';
@@ -66,9 +66,8 @@ export function RequestCard(p: Props) {
   const effectivePick = pick === 'pickup' && surcharge <= 0 ? null : pick; // chip oculto: descarta la seleccion
   const extraCents = effectivePick === 'pickup' ? surcharge : (effectivePick ?? 0) * 100;
   const totalCents = p.offeredCents + extraCents;
-  const fmtKm = (km: number) => km.toFixed(1).replace('.', ',');
-  const tripText = `${fmtKm(p.distanceKm)} km`;
-  const distanceText = p.pickupDistanceM !== undefined ? `A ${fmtKm(p.pickupDistanceM / 1000)} km de ti · viaje ${tripText}` : tripText;
+  const tripText = formatKm(p.distanceKm * 1000);
+  const distanceText = p.pickupDistanceM !== undefined ? `A ${formatKm(p.pickupDistanceM)} de ti · viaje ${tripText}` : tripText;
   const tag = [p.kind === 'moto' ? 'Moto' : p.kind === 'taxi' ? 'Taxi' : null, p.zoneLabel].filter(Boolean).join(' · ');
 
   return (

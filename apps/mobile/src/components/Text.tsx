@@ -7,6 +7,7 @@ type Props = TextProps & { variant?: TypographyVariant; muted?: boolean; color?:
 export function Text({ variant = 'body16', muted, color, style, ...rest }: Props) {
   return (
     <RNText
+      maxFontSizeMultiplier={1.4}
       {...rest}
       style={[theme.typography[variant], { color: color ?? (muted ? theme.colors.textMuted : theme.colors.text) }, style]}
     />

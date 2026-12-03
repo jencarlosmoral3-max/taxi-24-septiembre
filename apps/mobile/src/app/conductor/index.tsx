@@ -1,12 +1,14 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { Button, OnlineToggle, Text } from '@/components';
 import { CancelNotice } from '@/components/driver/CancelNotice';
 import { LocationBannerInline } from '@/components/driver/LocationBanner';
 import { MapScreen } from '@/components/driver/MapScreen';
+import { useSession } from '@/lib/auth';
+import { useDriverDraft } from '@/store/driverDraft';
 import { driverTag } from '@/lib/driverCore';
 import { useDriverPhaseGuardInfo } from '@/lib/driverFlow';
 import { formatMoney } from '@/lib/money';
@@ -26,6 +28,13 @@ export default function ConductorHome() {
   const earnings = useEarnings();
   const today = earnings.summary?.today ?? { cents: 0, trips: 0 };
   const [going, setGoing] = useState(false);
+  const uid = useSession()?.user.id;
+  const draftReady = useDriverDraft((d) => d.hydrated);
+  // Android mato la app con la camara del registro abierta: se vuelve al registro para recuperar la foto.
+  useEffect(() => {
+    const d = useDriverDraft.getState();
+    if (draftReady && uid && d.capturing && d.uid === uid) router.push('/conductor/registro');
+  }, [draftReady, uid]);
   if (!idle) return null;
 
   if (loading || rideFailed) {

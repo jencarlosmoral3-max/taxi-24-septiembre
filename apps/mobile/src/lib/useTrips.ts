@@ -1,20 +1,22 @@
-// Historial del pasajero: viajes terminados o cancelados, por RLS sobre `rides` (ultimos 50).
+// Historial: viajes terminados o cancelados del usuario (como pasajero o, en modo conductor, como conductor), por RLS sobre `rides` (ultimos 50).
 import { useQuery } from '@tanstack/react-query';
 
 import { useSession } from './auth';
 import { RideError } from './rideCore';
 import { supabase } from './supabase';
+import { useAppMode } from '@/store/appMode';
 
 export function useTrips() {
   const uid = useSession()?.user.id;
+  const mode = useAppMode((s) => s.mode);
   return useQuery({
-    queryKey: ['trips', uid],
+    queryKey: ['trips', uid, mode],
     enabled: !!uid,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('rides')
         .select('id,status,origin_text,destination_text,final_fare_cents,completed_at,cancelled_at,driver_id,vehicle_id,created_at')
-        .eq('passenger_id', uid!)
+        .eq(mode === 'driver' ? 'driver_id' : 'passenger_id', uid!)
         .in('status', ['completed', 'cancelled_passenger', 'cancelled_driver'])
         .order('created_at', { ascending: false })
         .limit(50);

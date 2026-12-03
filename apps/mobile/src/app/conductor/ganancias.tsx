@@ -8,16 +8,18 @@ import { Button, Chip, Text } from '@/components';
 import { formatMoney } from '@/lib/money';
 import { rideErrorMessage } from '@/lib/rideCore';
 import { useEarnings } from '@/lib/useDriver';
+import { useSlow } from '@/lib/useSlow';
 import { theme } from '@/theme/theme';
 
-type Range = 'today' | 'week';
+type Range = 'today' | 'week' | 'month';
 const tripsLabel = (n: number) => `${n} ${n === 1 ? 'viaje' : 'viajes'}`;
 
 export default function Ganancias() {
   const insets = useSafeAreaInsets();
-  const { summary, loading, error, refetch } = useEarnings();
   const [range, setRange] = useState<Range>('today');
-  const total = summary?.[range] ?? { cents: 0, trips: 0 };
+  const { summary, loading, error, refetch } = useEarnings(range === 'month' ? 30 : 7);
+  const slow = useSlow(loading);
+  const total = summary?.[range === 'today' ? 'today' : 'week'] ?? { cents: 0, trips: 0 };
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + theme.spacing.xs }]}>
@@ -32,7 +34,8 @@ export default function Ganancias() {
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + theme.spacing.md }]}>
         <View style={styles.chips}>
           <Chip label="Hoy" selected={range === 'today'} onPress={() => setRange('today')} />
-          <Chip label="Esta semana" selected={range === 'week'} onPress={() => setRange('week')} />
+          <Chip label="7 días" selected={range === 'week'} onPress={() => setRange('week')} />
+          <Chip label="30 días" selected={range === 'month'} onPress={() => setRange('month')} />
         </View>
         <View style={styles.total} accessible accessibilityLabel={`Total ${formatMoney(total.cents)}, ${tripsLabel(total.trips)}`}>
           <Text variant="amount32">{formatMoney(total.cents)}</Text>
@@ -40,6 +43,12 @@ export default function Ganancias() {
         </View>
 
         {loading && <ActivityIndicator color={theme.colors.primary} />}
+        {loading && slow && (
+          <>
+            <Text muted>Esto tarda más de lo normal. Revisa tu conexión.</Text>
+            <Button label="Reintentar" onPress={() => refetch()} />
+          </>
+        )}
         {!summary && !loading && (
           <View style={styles.list}>
             <Text muted>{rideErrorMessage(error)}</Text>

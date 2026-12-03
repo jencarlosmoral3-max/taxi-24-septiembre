@@ -139,8 +139,9 @@ export function applicationState(a: DriverApplication | null): ApplicationState 
   return a.status;
 }
 
-// "Moto · Socio Nº 118"
-export const driverTag = (a: DriverApplication | null) => (a?.vehicle ? `${KIND_LABEL[a.vehicle.kind]} · Socio Nº ${a.unionNumber}` : '');
+// "Moto · Socio N.º 118"
+export const socioTag = (unionNumber: string) => `Socio N.º ${unionNumber}`;
+export const driverTag = (a: DriverApplication | null) => (a?.vehicle ? `${KIND_LABEL[a.vehicle.kind]} · ${socioTag(a.unionNumber)}` : '');
 
 export type NearbyRequest = {
   rideId: string;
@@ -203,13 +204,13 @@ const dayStart = (t: number) => {
 };
 const dayLabel = (n: number) => (n === 0 ? 'Hoy' : n === 1 ? 'Ayer' : `Hace ${n} días`);
 
-export function summarizeEarnings(rides: EarnedRide[], now: number) {
+export function summarizeEarnings(rides: EarnedRide[], now: number, nDays = 7) {
   const today0 = dayStart(now);
-  const days: DayTotal[] = Array.from({ length: 7 }, (_, n) => ({ label: dayLabel(n), trips: 0, cents: 0 }));
+  const days: DayTotal[] = Array.from({ length: nDays }, (_, n) => ({ label: dayLabel(n), trips: 0, cents: 0 }));
   const todayRides: EarnedRide[] = [];
   for (const r of rides) {
     const n = Math.round((today0 - dayStart(r.at)) / 86_400_000);
-    if (n < 0 || n > 6) continue;
+    if (n < 0 || n >= nDays) continue;
     days[n].trips += 1;
     days[n].cents += r.cents;
     if (n === 0) todayRides.push(r);

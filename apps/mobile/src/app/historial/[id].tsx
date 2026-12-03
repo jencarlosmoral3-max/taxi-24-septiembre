@@ -7,6 +7,7 @@ import { formatDateTime, tripDate, tripStatus } from '@/lib/commonExtras';
 import { formatMoney } from '@/lib/money';
 import { useTripDriver } from '@/lib/useRide';
 import { useMyStars, useTrips } from '@/lib/useTrips';
+import { useAppMode } from '@/store/appMode';
 import { theme } from '@/theme/theme';
 
 function Field({ label, value }: { label: string; value: string }) {
@@ -23,8 +24,9 @@ function Field({ label, value }: { label: string; value: string }) {
 export default function DetalleViaje() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const trips = useTrips();
+  const asDriver = useAppMode((s) => s.mode) === 'driver';
   const t = trips.data?.find((x) => x.id === id);
-  const driver = useTripDriver(t?.driver_id, t?.vehicle_id).data;
+  const driver = useTripDriver(asDriver ? undefined : t?.driver_id, t?.vehicle_id).data;
   const stars = useMyStars(t?.id).data ?? null;
 
   if (!t) {
@@ -51,7 +53,7 @@ export default function DetalleViaje() {
           <Field label="Conductor" value={driver.name} />
           <Field label="Auto" value={[driver.brand, driver.model, driver.color].filter(Boolean).join(' ') || '—'} />
           <Field label="Placa" value={driver.plate} />
-          <Field label="N.º interno" value={driver.unionNumber} />
+          <Field label="N.º de socio" value={driver.unionNumber} />
           {stars !== null && (
             <View accessible accessibilityLabel={`Tu calificación: ${stars} de 5 estrellas`} style={styles.field}>
               <Text variant="body14" muted>

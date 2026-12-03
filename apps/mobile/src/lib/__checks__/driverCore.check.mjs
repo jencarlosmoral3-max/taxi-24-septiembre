@@ -49,7 +49,7 @@ assert.equal(applicationState(app), 'rejected');
 assert.equal(applicationState(null), 'none');
 assert.equal(applicationState({ ...app, status: 'pending', vehicle: null }), 'none');
 assert.equal(applicationState({ ...app, status: 'approved' }), 'approved');
-assert.equal(driverTag(app), 'Moto · Socio Nº 118');
+assert.equal(driverTag(app), 'Moto · Socio N.º 118');
 
 const r = parseRequest({ ride_id: 'r1', origin_text: 'A', destination_text: 'B', origin_lng: -63.1, origin_lat: -17.7, dest_lng: -63.2, dest_lat: -17.8, offered_fare_cents: 1800, passenger_count: 2, comment: null, distance_m: 2400, expires_in_s: 30, service_kind: 'moto', fare_zone: 'express', pickup_surcharge_cents: 300 });
 assert.equal(r.zone, 'express');
@@ -90,6 +90,10 @@ assert.deepEqual(s.week, { cents: 7499, trips: 4 });
 assert.equal(s.days[1].label, 'Ayer');
 assert.equal(s.days[6].label, 'Hace 6 días');
 assert.deepEqual(s.todayRides.map((x) => x.id), ['b', 'a']); // el mas reciente primero
+
+const s30 = summarizeEarnings([{ id: 'e', from: 'x', to: 'y', cents: 777, at: at(7, 23) }, { id: 'f', from: 'x', to: 'y', cents: 5, at: at(30, 1) }], now, 30);
+assert.deepEqual(s30.week, { cents: 777, trips: 1 }); // 30 dias: entra el de hace 7, no el de hace 30
+assert.equal(s30.days.length, 30);
 
 // Distancia restante por la ruta.
 const g = [[-63.18, -17.78], [-63.18, -17.779], [-63.18, -17.778]];
