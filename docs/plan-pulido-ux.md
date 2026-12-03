@@ -63,3 +63,11 @@ Regla 2: `/code-review` + `/ponytail-review` por lote; gate de UI (`ui-workflow`
 - Rama `fix/conductor-transversal` (C4a): WIP sin terminar ni verificar (commit 8831b93). Retomar: revisar el diff, completar los ítems de C4 (6, 14, 16-19, 36-40, extras a-d), typecheck/lint, review y PR.
 - Siguiente: APK nuevo (expo-keep-awake es nativo) con `EXPO_PUBLIC_UNION_WHATSAPP` desde `~/Documents/taxi-24-septiembre-secrets/union-whatsapp`, y recorrido en emulador + J7. Nada de este pulido está probado en dispositivo. Codex: no verificado.
 - main sin branch protection: proponer checks requeridos (typecheck, lint, build, db-test).
+
+## Estado (2026-12-03, cierre del código)
+- Mergeados: #56 (push de aprobación/rechazo, C4b; review de seguridad Opus sin hallazgos de seguridad, fix de ruteo en modo pasajero) y #58 (C4a: redirección al viaje, pantalla activa, historial y FAQ de conductor, ganancias 7/30 días, textos; review Opus con 3 bugs corregidos).
+- Remoto: migración `20261204000000_push_driver_review` aplicada con OK del CTO (2026-12-03) y verificada por SQL (trigger, SECURITY DEFINER, sin EXECUTE para `authenticated`). Función `push` redesplegada (v3, `verify_jwt` false) con OK del CTO; sin secreto 401, con secreto 200.
+- APK: `~/Documents/taxi-24-septiembre-apk/vyro-2026-12-03.apk` (main e3b0256, sha256 da7ab8988a14eaa1…, apunta a Supabase remoto, WhatsApp del sindicato incluido). Build: exportar `ANDROID_HOME=$HOME/Android/Sdk` antes de gradle (sin eso falla "SDK location not found").
+- Verificado en emulador (capturas en `~/Documents/taxi-24-septiembre-apk/capturas-2026-12-03/`): sin GPS avisa y deja confirmar el punto de recogida con dirección real; destino lleva directo a la tarifa (5,7 km · 9 min); búsqueda con ruta y cuenta regresiva; "Subir +1 Bs" (27 a 28, sin perder el viaje); motivos de cancelación de búsqueda; Soporte con WhatsApp. SQL confirmó el viaje con `origin_text` real, 2800 centavos y el motivo.
+- No verificado: GPS real (el emulador no entrega fix), flujo del conductor en dispositivo, push real con la app en segundo plano, redirección y pantalla activa del conductor, baja de cuenta. Codex: no verificado.
+- Fuera de alcance, decisión del CTO: `maxFontSizeMultiplier` 1.4 limita el texto grande de accesibilidad; branch protection de main.

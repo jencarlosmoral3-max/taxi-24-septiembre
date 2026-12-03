@@ -3,7 +3,7 @@
 Documento vivo. Se actualiza al cerrar cada iteración o PR.
 
 ## Reanudación
-- **Hito activo (2026-12-02):** pulido UX pasajero y conductor: [`docs/plan-pulido-ux.md`](plan-pulido-ux.md) (ver "Estado" al final).
+- **Hito activo (2026-12-02):** pulido UX pasajero y conductor: [`docs/plan-pulido-ux.md`](plan-pulido-ux.md). Código completo y mergeado (#51-#58); APK `vyro-2026-12-03.apk`. **Siguiente paso concreto:** E2E en el J7 (conductor `angeldenis07`) + emulador (pasajero `jencarlosmoral2`): registro, aprobación desde el panel (push), viaje completo, push con la app en segundo plano. Ver "Estado (2026-12-03)".
 
 - **Hito activo (2026-12-01):** requisitos de la reunión con el sindicato (motos, tarifa por tipo × zona, recogida, SOAT/RUAT/inspección, propietario/chofer, PIN, compartir viaje, contacto de confianza, parada larga) + fase 2. Plan aprobado: [`docs/plan-reunion-sindicato.md`](plan-reunion-sindicato.md); decisiones en [`decisiones.md`](decisiones.md) (2026-12-01). La fase B de ese plan **es** [`plan-fase2.md`](plan-fase2.md), aprobada por el CTO el 2026-12-01 con los agregados del plan de la reunión. Estado:
   - Mergeado: A2 base demo (#32), admin con motos/tarifas/vigencias (#33), conductor (#34), pasajero (#35).
