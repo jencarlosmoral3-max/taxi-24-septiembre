@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { esAdmin, supabase } from "@/lib/supabase";
+import { esAdmin, esDemo, supabase } from "@/lib/supabase";
 
 type Estado = { tipo: "cargando" } | { tipo: "ok" | "denegado"; email: string } | { tipo: "error"; mensaje: string };
 type Ctx = { email: string; cerrarSesion: () => Promise<void> };
@@ -26,6 +26,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
     } catch (e) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- falta de configuración: se informa una sola vez al montar
       setEstado({ tipo: "error", mensaje: (e as Error).message });
+      return;
+    }
+    if (esDemo()) {
+      // Modo prueba: sin JWT que verificar.
+      setEstado({ tipo: "ok", email: "modo prueba" });
       return;
     }
     const aplicar = (s: { access_token: string; user: { email?: string } } | null) => {

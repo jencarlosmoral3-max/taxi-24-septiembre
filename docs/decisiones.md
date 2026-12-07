@@ -167,3 +167,10 @@ Aprobado por: CTO en sesión (2026-12-02). PRs #47 y #49.
 | (2026-12-03, CTO) Branch protection en `main`: checks requeridos `typecheck`, `lint`, `build-admin`, `db-test` (sin exigir rama al día) | Nada entra con CI rojo; habilita merge automático (regla 4) | `deno-geo` no es requerido | `gh api -X DELETE repos/jencarlosmoral3-max/taxi-24-septiembre/branches/main/protection` |
 | (2026-12-03, CTO) Migración `20261204000000_push_driver_review` y función `push` v3 aplicadas al remoto | Aviso de aprobación/rechazo al conductor | Ninguno sobre datos (trigger + 2 tipos de aviso) | Dropear trigger `drivers_push_review` y redesplegar `push` anterior |
 | (2026-12-03, CTO) La baja de cuenta se prueba con `jencarlosmoral2` al final del E2E | Única cuenta de pasajero de prueba | Irreversible: hay que registrarla de nuevo | — |
+
+## 2026-12-07 · Modo prueba en el panel admin
+Aprobado por: CTO en sesión (2026-12-07, "un cambio de planes, habilita un boton para que entren en modo prueba en el admin panel"; eligió la opción de datos ficticios).
+
+| Decisión | Por qué | Riesgo | Cómo revertir |
+|---|---|---|---|
+| Botón "Probar el panel (demo)" en el login: entra sin cuenta a un panel con **datos ficticios en memoria** (cliente Supabase falso en `apps/admin/src/lib/demo.ts`); las acciones no tocan el remoto y se pierden al recargar | Mostrar el panel sin dar acceso a datos reales: el panel está en GitHub Pages público y el repo es público | Ninguno sobre datos reales: el modo prueba no usa la sesión ni la clave anónima. Descartadas: entrada anónima con datos reales (expone CI, teléfonos y fotos de conductores) y cuenta de prueba con rol admin (opera datos reales) | Revertir el PR; quitar la clave `vyro-admin-demo` de `sessionStorage` |

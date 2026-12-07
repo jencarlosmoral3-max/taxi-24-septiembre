@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { asset } from "@/lib/format";
+import { esDemo } from "@/lib/supabase";
 import { Icon, type IconName } from "./icons";
 import { useAdmin } from "./auth-gate";
 import { useSos } from "./sos-context";
@@ -96,6 +97,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
             Cerrar sesión
           </button>
         </header>
+        {esDemo() && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 border-b-4 border-primary bg-surface-2 px-4 py-2 text-sm md:px-6 lg:px-8">
+            <p>Modo prueba · datos ficticios, los cambios se pierden al recargar.</p>
+            <button type="button" onClick={cerrarSesion} className="btn-secondary min-h-10">Salir</button>
+          </div>
+        )}
         <main className="flex-1 p-4 md:p-6 lg:p-8">{children}</main>
       </div>
     </div>
