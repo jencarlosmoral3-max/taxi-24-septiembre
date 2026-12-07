@@ -60,7 +60,7 @@ Ver [`docs/decisiones.md`](decisiones.md). Últimas: sin Figma (diseño en códi
 - Samsung J7 (Android desconocido, se asume ≥ 7.0) cuando el MVP demo esté listo, con la prueba de 2 h del GPS (go/no-go F-06).
 - Activar "Allow anonymous sign-ins" en Supabase (Auth → Sign In / Providers) para el botón de prueba; sin eso muestra "La entrada de prueba no está habilitada".
 - Deploys de Edge Functions: el clasificador de auto mode los bloquea al agente; el CTO los corre en su terminal (`npx supabase login` + `npx supabase functions deploy <fn> --project-ref mrhwceepvcjcdntvnsgs`; `login` no funciona con `!`).
-- Google: la pantalla de consentimiento sigue en modo Prueba (solo correos cargados); publicarla si testers con otros Gmail usan Google.
+- Google OAuth (2026-12-07): proyecto nuevo de Google Cloud con cliente web `402448543662-…` (ver `backlog.md`, P-02). **Pendiente del CTO:** (1) rotar el client secret, que se pegó en el chat (Google → cliente → agregar secreto, cargarlo directo en Supabase y borrar el viejo); (2) confirmar la pantalla de consentimiento "En producción"; (3) cargar el client ID y el secreto en Supabase → Auth → Google; (4) probar el login con un Gmail que nunca estuvo en la lista de prueba y que `jencarlosmoral3@gmail.com` siga siendo admin en el panel. No verificado.
 - Borrar el repo viejo: `gh auth refresh -h github.com -s delete_repo`.
 - Sin costos en el MVP: Supabase Free, mapas OSM, cuenta de Google Play ya existente.
 

@@ -174,3 +174,10 @@ Aprobado por: CTO en sesión (2026-12-07, "un cambio de planes, habilita un boto
 | Decisión | Por qué | Riesgo | Cómo revertir |
 |---|---|---|---|
 | Botón "Probar el panel (demo)" en el login: entra sin cuenta a un panel con **datos ficticios en memoria** (cliente Supabase falso en `apps/admin/src/lib/demo.ts`); las acciones no tocan el remoto y se pierden al recargar | Mostrar el panel sin dar acceso a datos reales: el panel está en GitHub Pages público y el repo es público | Ninguno sobre datos reales: el modo prueba no usa la sesión ni la clave anónima. Descartadas: entrada anónima con datos reales (expone CI, teléfonos y fotos de conductores) y cuenta de prueba con rol admin (opera datos reales) | Revertir el PR; quitar la clave `vyro-admin-demo` de `sessionStorage` |
+
+## 2026-12-07 · Proyecto nuevo de Google OAuth
+Aprobado por: CTO en sesión (2026-12-07, "creare uno con jslslarrazabal6@gmail.com de nuevo").
+
+| Decisión | Por qué | Riesgo | Cómo revertir |
+|---|---|---|---|
+| Nuevo proyecto de Google Cloud (cuenta `jslslarrazabal6@gmail.com`), cliente OAuth web `402448543662-5g089sob0kau566bipnclhm8kvp4cn19`, pantalla de consentimiento publicada (sin logo, scopes básicos, costo US$0) | No se recordaba qué cuenta era dueña del proyecto viejo `458888036724`, que seguía en modo Prueba (solo correos cargados). El login es OAuth web vía Supabase, así que cambiar de cliente no exige recompilar el APK | El client secret se pegó en el chat el 2026-12-07: hay que rotarlo. Que los usuarios existentes sigan siendo los mismos se espera porque Google da el mismo `sub` en todos los proyectos, pero no está verificado | Volver a cargar el cliente viejo en Supabase si se encuentra su cuenta |
