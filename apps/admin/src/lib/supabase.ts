@@ -1,5 +1,8 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@vyro/db-types";
+import { clienteDemo, esDemo } from "./demo";
+
+export { esDemo };
 
 export const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
@@ -7,6 +10,8 @@ let client: SupabaseClient<Database> | undefined;
 
 // Perezoso: el export estático prerenderiza las páginas sin variables de entorno ni localStorage.
 export function supabase(): SupabaseClient<Database> {
+  // Antes del chequeo de env: el modo prueba funciona sin Supabase. Cast único: el falso solo implementa lo que usa el panel.
+  if (esDemo()) return clienteDemo as unknown as SupabaseClient<Database>;
   if (client) return client;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
