@@ -4,10 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import type { Place } from '@/store/tripDraft';
 
-// Debe coincidir con BBOX de supabase/functions/geo/lib.ts (area de servicio: Santa Cruz metro).
-export const SERVICE_BBOX = { minLng: -63.4, maxLng: -62.95, minLat: -18.05, maxLat: -17.55 };
-
-const inBolivia = (b: { lat: number; lng: number }) => b.lat >= -23 && b.lat <= -9 && b.lng >= -70 && b.lng <= -57;
+// Caja de Bolivia; debe coincidir con inBolivia de supabase/functions/geo/lib.ts.
+export const inBolivia = (b: { lat: number; lng: number }) => b.lat >= -23 && b.lat <= -9 && b.lng >= -70 && b.lng <= -57;
 
 export type GeoPlace = Place & { id: string };
 

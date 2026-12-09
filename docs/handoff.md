@@ -3,6 +3,8 @@
 Documento vivo. Se actualiza al cerrar cada iteración o PR.
 
 ## Reanudación
+- **2026-12-09 · Toda Bolivia (PR `feat/todo-bolivia`):** pin, búsqueda y tarifa abiertas a todo el país (ver [`decisiones.md`](decisiones.md#2026-12-09--servicio-en-toda-bolivia)). Verificado en local: 831 pgTAP, 24 tests de `geo`, typecheck. **Pendiente del CTO:** (1) OK para aplicar `20261209000000_fare_zone_bolivia` al remoto; (2) desplegar `geo` (`npx supabase functions deploy geo --project-ref mrhwceepvcjcdntvnsgs`); (3) APK nuevo (el cambio del pin es JS: sin rebuild nativo). No verificado: búsqueda real con `countrycode:bo` contra Geoapify, pin en dispositivo. Codex: hallazgo de caja rectangular aceptado y registrado.
+
 - **Hito activo (2026-12-02):** pulido UX pasajero y conductor: [`docs/plan-pulido-ux.md`](plan-pulido-ux.md). Código completo y mergeado (#51-#58); APK `vyro-2026-12-03.apk`. **Siguiente paso concreto:** E2E en el J7 (conductor `angeldenis07`) + emulador (pasajero `jencarlosmoral2`): registro, aprobación desde el panel (push), viaje completo, push con la app en segundo plano. Ver "Estado (2026-12-03)".
 
 - **Hito activo (2026-12-01):** requisitos de la reunión con el sindicato (motos, tarifa por tipo × zona, recogida, SOAT/RUAT/inspección, propietario/chofer, PIN, compartir viaje, contacto de confianza, parada larga) + fase 2. Plan aprobado: [`docs/plan-reunion-sindicato.md`](plan-reunion-sindicato.md); decisiones en [`decisiones.md`](decisiones.md) (2026-12-01). La fase B de ese plan **es** [`plan-fase2.md`](plan-fase2.md), aprobada por el CTO el 2026-12-01 con los agregados del plan de la reunión. Estado:

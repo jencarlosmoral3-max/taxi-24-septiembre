@@ -8,7 +8,6 @@ export type Place = { id: string; name: string; address: string; lat: number; ln
 
 const API = "https://api.geoapify.com/v1";
 const T_GEO = 4000, T_ROUTE = 5000;
-const BBOX = { minLng: -63.4, maxLng: -62.95, minLat: -18.05, maxLat: -17.55 }; // Santa Cruz metro
 const DEFAULT_BIAS = { lat: -17.7833, lng: -63.1821 };
 
 export class HttpError extends Error {
@@ -19,8 +18,6 @@ export class HttpError extends Error {
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const inBolivia = (lat: number, lng: number) => lat >= -23 && lat <= -9 && lng >= -70 && lng <= -57;
-const inMetro = (lat: number, lng: number) =>
-  lat >= BBOX.minLat && lat <= BBOX.maxLat && lng >= BBOX.minLng && lng <= BBOX.maxLng;
 
 function coord(v: unknown): { lat: number; lng: number } {
   const o = v as { lat?: unknown; lng?: unknown } | null;
@@ -107,9 +104,8 @@ async function search(f: Fetch, rpc: Rpc, key: string, b: Any): Promise<{ places
   return await cached(ck, 10 * 60_000, async () => {
     await takeCredit(rpc);
     try {
-      const rect = `${BBOX.minLng},${BBOX.minLat},${BBOX.maxLng},${BBOX.maxLat}`;
-      const u = `${API}/geocode/autocomplete?text=${encodeURIComponent(q)}&filter=rect:${rect}&bias=proximity:${blng},${blat}&limit=6&lang=es&format=json&apiKey=${encodeURIComponent(key)}`;
-      return { places: fromGeoapify(await getJson(f, u, T_GEO)).filter((p) => inMetro(p.lat, p.lng)) };
+      const u = `${API}/geocode/autocomplete?text=${encodeURIComponent(q)}&filter=countrycode:bo&bias=proximity:${blng},${blat}&limit=6&lang=es&format=json&apiKey=${encodeURIComponent(key)}`;
+      return { places: fromGeoapify(await getJson(f, u, T_GEO)).filter((p) => inBolivia(p.lat, p.lng)) };
     } catch (e) {
       console.error("geo upstream", "search", String(e));
       throw new HttpError(502, "upstream_error");
