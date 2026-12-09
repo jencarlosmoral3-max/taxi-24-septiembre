@@ -1,5 +1,5 @@
 begin;
-select plan(139);
+select plan(143);
 
 -- Usuarios (ids de 2 hex): pasajeros a1..d1; conductores e1 (taxi válido), e2 (moto válido), e3 (taxi SOAT vencido),
 -- e4 (taxi sin inspección), e5 (pendiente, para vehículos); ad (admin); f1 (anónimo).
@@ -53,12 +53,16 @@ select ok((select bool_and(not has_function_privilege('anon', p.oid, 'execute') 
   'set_my_trusted_contact', 'get_my_trusted_contact', 'clear_my_trusted_contact', 'admin_get_sos_contact', 'create_ride')), 'privilegios de las RPC nuevas');
 select is((select long_stop_s from public.app_config), 300, 'app_config.long_stop_s por defecto 300');
 
--- Zonas (5)
+-- Zonas (8)
 select is(private.fare_zone_for('SRID=4326;POINT(-63.180 -17.780)'::extensions.geography, 'SRID=4326;POINT(-63.190 -17.790)'::extensions.geography), 'urban'::public.fare_zone, 'zona urbana');
 select is(private.fare_zone_for('SRID=4326;POINT(-63.180 -17.780)'::extensions.geography, 'SRID=4326;POINT(-63.400 -17.780)'::extensions.geography), 'intermunicipal'::public.fare_zone, 'destino fuera del área urbana = intermunicipal');
 select is(private.fare_zone_for('SRID=4326;POINT(-63.400 -17.780)'::extensions.geography, 'SRID=4326;POINT(-63.180 -17.780)'::extensions.geography), 'intermunicipal'::public.fare_zone, 'origen fuera del área urbana = intermunicipal');
+select is(private.fare_zone_for('SRID=4326;POINT(-63.250 -17.340)'::extensions.geography, 'SRID=4326;POINT(-63.170 -17.510)'::extensions.geography), 'intermunicipal'::public.fare_zone, 'Montero a Warnes = intermunicipal');
 select is(private.fare_zone_for('SRID=4326;POINT(-63.180 -17.780)'::extensions.geography, 'SRID=4326;POINT(-63.1354 -17.6448)'::extensions.geography), 'express'::public.fare_zone, 'destino en el aeropuerto = expreso');
 select is(private.fare_zone_for('SRID=4326;POINT(-63.1354 -17.6448)'::extensions.geography, 'SRID=4326;POINT(-63.400 -17.780)'::extensions.geography), 'express'::public.fare_zone, 'origen en el aeropuerto = expreso (gana sobre intermunicipal)');
+select is(private.fare_zone_for('SRID=4326;POINT(-66.157 -17.389)'::extensions.geography, 'SRID=4326;POINT(-66.170 -17.400)'::extensions.geography), 'urban'::public.fare_zone, 'ambos en Cochabamba = urbana');
+select is(private.fare_zone_for('SRID=4326;POINT(-63.180 -17.780)'::extensions.geography, 'SRID=4326;POINT(-66.170 -17.400)'::extensions.geography), 'intermunicipal'::public.fare_zone, 'Santa Cruz urbano a Cochabamba = intermunicipal');
+select is(private.fare_zone_for('SRID=4326;POINT(-66.170 -17.400)'::extensions.geography, 'SRID=4326;POINT(-63.180 -17.780)'::extensions.geography), 'intermunicipal'::public.fare_zone, 'Cochabamba a Santa Cruz urbano = intermunicipal');
 
 -- quote_fare (8): aritmética entera, mínimo por tipo x zona
 select pg_temp.login(pg_temp.id('a1'));

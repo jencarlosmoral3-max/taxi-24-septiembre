@@ -181,3 +181,11 @@ Aprobado por: CTO en sesión (2026-12-07, "creare uno con jslslarrazabal6@gmail.
 | Decisión | Por qué | Riesgo | Cómo revertir |
 |---|---|---|---|
 | Nuevo proyecto de Google Cloud (cuenta `jslslarrazabal6@gmail.com`), cliente OAuth web `402448543662-5g089sob0kau566bipnclhm8kvp4cn19`, pantalla de consentimiento publicada (sin logo, scopes básicos, costo US$0) | No se recordaba qué cuenta era dueña del proyecto viejo `458888036724`, que seguía en modo Prueba (solo correos cargados). El login es OAuth web vía Supabase, así que cambiar de cliente no exige recompilar el APK | El client secret se pegó en el chat el 2026-12-07: hay que rotarlo. Que los usuarios existentes sigan siendo los mismos se espera porque Google da el mismo `sub` en todos los proyectos, pero no está verificado | Volver a cargar el cliente viejo en Supabase si se encuentra su cuenta |
+
+## 2026-12-09 · Servicio en toda Bolivia
+Aprobado por: CTO en sesión (2026-12-09, "habilita cualquier otro departamento además de Santa Cruz en el APK"; eligió "tarifa urbana fuera de Santa Cruz").
+
+| Decisión | Por qué | Riesgo | Cómo revertir |
+|---|---|---|---|
+| Pin del mapa y búsqueda de direcciones aceptan **toda Bolivia** (caja lat -23..-9, lng -70..-57 en la app; `filter=countrycode:bo` en Geoapify) | La app no se podía usar fuera de Santa Cruz | La caja incluye franjas de países vecinos (hallazgo Codex, aceptado: el servidor nunca validó país; la búsqueda sí filtra por país) | Revertir el PR y redesplegar `geo` anterior |
+| `fare_zone_for`: expreso (aeropuerto) > urbana (ambos en el polígono urbano de SCZ) > **intermunicipal si algún extremo cae en la envolvente metropolitana de SCZ** (-63.70,-18.25 a -62.80,-17.20, APROXIMADA: Montero, Warnes, Cotoca, La Guardia, El Torno, Porongo) > **urbana** (otros departamentos). Migración `20261209000000_fare_zone_bolivia` | Antes todo viaje fuera de SCZ cobraba mínimo intermunicipal | Viajes entre otros departamentos cobran mínimo urbano; coordenadas fuera de Bolivia también (la zona solo fija el mínimo, el conductor va al origen real: sin abuso práctico). Envolvente a confirmar con el sindicato | Migración nueva con la definición de `20261201000100` |

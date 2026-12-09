@@ -36,17 +36,19 @@ const J = (o: unknown) => new Response(JSON.stringify(o));
 
 const ac = J({ results: [
   { place_id: "p1", name: "Plaza 24", street: "Calle Libertad", suburb: "Centro", city: "Santa Cruz de la Sierra", formatted: "Plaza 24, Santa Cruz", lat: -17.78, lon: -63.18 },
-  { place_id: "p2", name: "La Paz", lat: -16.5, lon: -68.1 }, // fuera del bbox
+  { place_id: "p2", name: "La Paz", lat: -16.5, lon: -68.1 },
+  { place_id: "p3", name: "Lima", lat: -12.04, lon: -77.03 }, // fuera de Bolivia
 ] });
 const A = "geocode/autocomplete", R = "geocode/reverse", O = "v1/routing";
 const FROM = { lat: -17.78, lng: -63.18 }, TO = { lat: -17.8, lng: -63.2 };
 
-Deno.test("search: mapea Geoapify y filtra por bbox", async () => {
+Deno.test("search: mapea Geoapify y filtra a Bolivia", async () => {
   const { d, calls } = mk({ [A]: () => ac.clone() });
   const r = await handle(post({ op: "search", q: "plaza" }), d);
   eq(r.status, 200);
-  eq((await r.json()).places, [{ id: "p1", name: "Plaza 24", address: "Calle Libertad, Centro, Santa Cruz de la Sierra", lat: -17.78, lng: -63.18 }]);
-  for (const p of ["bias=proximity:-63.18,-17.78", "filter=rect:-63.4,-18.05,-62.95,-17.55", "lang=es", "format=json", `apiKey=${KEY}`]) {
+  eq((await r.json()).places, [{ id: "p1", name: "Plaza 24", address: "Calle Libertad, Centro, Santa Cruz de la Sierra", lat: -17.78, lng: -63.18 },
+    { id: "p2", name: "La Paz", address: "", lat: -16.5, lng: -68.1 }]);
+  for (const p of ["bias=proximity:-63.18,-17.78", "filter=countrycode:bo", "lang=es", "format=json", `apiKey=${KEY}`]) {
     if (!calls[0].includes(p)) throw new Error(`falta ${p}`);
   }
 });

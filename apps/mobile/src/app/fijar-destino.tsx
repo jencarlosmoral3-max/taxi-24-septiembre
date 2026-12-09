@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text, VyroMap } from '@/components';
-import { geoReverseTimed, SERVICE_BBOX } from '@/lib/geo';
+import { geoReverseTimed, inBolivia } from '@/lib/geo';
 import { useTripDraft, type SavedKind, SAVED_LABEL } from '@/store/tripDraft';
 import { theme } from '@/theme/theme';
 
@@ -45,8 +45,7 @@ export default function FijarDestino() {
 
   const confirm = () => {
     const [lng, lat] = point;
-    const b = SERVICE_BBOX;
-    if (lng < b.minLng || lng > b.maxLng || lat < b.minLat || lat > b.maxLat) {
+    if (!inBolivia({ lat, lng })) {
       setOutside(true);
       return;
     }
@@ -85,7 +84,7 @@ export default function FijarDestino() {
       <View style={[styles.bottom, { paddingBottom: insets.bottom + theme.spacing.md }]}>
         {outside && (
           <Text color={theme.colors.danger} accessibilityLiveRegion="polite">
-            {saveKind ? `Tu ${saveLabel} debe estar dentro del área de servicio (Santa Cruz).` : 'Ese punto está fuera del área de servicio (Santa Cruz).'}
+            {saveKind ? `Tu ${saveLabel} debe estar en Bolivia.` : 'Ese punto está fuera de Bolivia.'}
           </Text>
         )}
         <Button label={saveKind ? `Guardar ${saveLabel}` : 'Confirmar destino'} onPress={confirm} disabled={resolving} />

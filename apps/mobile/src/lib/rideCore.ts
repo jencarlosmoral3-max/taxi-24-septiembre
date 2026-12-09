@@ -11,7 +11,7 @@ const MESSAGES: Record<string, string> = {
   phone_required: 'Registra tu celular de contacto para pedir un viaje.',
   not_allowed: 'No tienes permiso para esta acción.',
   'not allowed': 'No tienes permiso para esta acción.',
-  invalid_route: 'No podemos calcular este recorrido. Revisa que origen y destino estén a más de 100 m y dentro del área de servicio.',
+  invalid_route: 'No podemos calcular este recorrido. Revisa que origen y destino estén a más de 100 m y que el recorrido no sea demasiado largo.',
   invalid_coordinates: 'La ubicación no es válida. Fija de nuevo el origen y el destino.',
   invalid_passenger_count: 'La cantidad de pasajeros no es válida para este tipo de vehículo.',
   invalid_vehicle_dates: 'Revisa las fechas de vencimiento del SOAT y la inspección.',
