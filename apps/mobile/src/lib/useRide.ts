@@ -117,7 +117,8 @@ export function useActiveRide(poll = false) {
 export function useRefreshRide() {
   const qc = useQueryClient();
   const uid = useSession()?.user.id;
-  return useCallback(() => qc.refetchQueries({ queryKey: rideKey(uid) }), [qc, uid]);
+  // cancelRefetch: false para sondeos por intervalo: con red lenta cancelar la lectura en vuelo la reiniciaría siempre.
+  return useCallback((cancelRefetch = true) => qc.refetchQueries({ queryKey: rideKey(uid) }, { cancelRefetch }), [qc, uid]);
 }
 
 export const placeOf = (p: LatLng | null, text: string | null): Place | null => (p ? { name: text || 'Mi ubicación', address: '', ...p } : null);

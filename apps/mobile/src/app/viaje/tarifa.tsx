@@ -65,7 +65,7 @@ export default function Tarifa() {
   const created = request.isSuccess;
   useEffect(() => {
     if (!created) return;
-    const t = setInterval(() => void refreshRide(), 3000);
+    const t = setInterval(() => void refreshRide(false), 3000);
     return () => clearInterval(t);
   }, [created, refreshRide]);
 

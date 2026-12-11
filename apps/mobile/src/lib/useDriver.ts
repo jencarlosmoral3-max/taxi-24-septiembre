@@ -638,7 +638,7 @@ export function useMyPosition(): LatLng | null {
 }
 
 // Ejecuta una accion del viaje: avisa el error en español y siempre relee el viaje (la pantalla navega por el estado de la base).
-// opts.to: estado en que deja el viaje la accion; si tuvo exito se escribe ya en el cache para que el boton no vuelva a activarse sobre datos viejos.
+// opts.to: estado en que deja el viaje la accion; si tuvo exito se escribe ya en el cache (salvo 'completed') para que el boton no vuelva a activarse sobre datos viejos.
 export function useDriverAction() {
   const uid = useSession()?.user.id;
   const qc = useQueryClient();
@@ -652,7 +652,8 @@ export function useDriverAction() {
     try {
       const out = await fn();
       const { to } = opts;
-      if (to) qc.setQueryData<DriverRide | null>(driverRideKey(uid), (r) => (r ? { ...r, status: to, completedAt: to === 'completed' ? Date.now() : r.completedAt } : r));
+      // 'completed' no se escribe: final_fare_cents nace en complete_ride y el cobro mostraría la tarifa ofrecida en vez de la aceptada hasta la relectura.
+      if (to && to !== 'completed') qc.setQueryData<DriverRide | null>(driverRideKey(uid), (r) => (r ? { ...r, status: to } : r));
       return out;
     } catch (e) {
       if (!opts.silent) {
