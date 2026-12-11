@@ -1,11 +1,13 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 
+import { activarDemo, esDemo } from '@/lib/demo';
 import { unregisterPush } from '@/lib/push';
 import { goOfflineNow, stopBackgroundLocation, useDriverLocal } from '@/lib/useDriver';
 import { useRideSession } from '@/lib/useRide';
 import { queryClient } from '@/lib/queryClient';
-import { useAppMode } from '@/store/appMode';
+import { useAppMode, type AppMode } from '@/store/appMode';
 import { useDriverDraft } from '@/store/driverDraft';
 import { useProfileSetup } from '@/store/profileSetup';
 import { useTripDraft } from '@/store/tripDraft';
@@ -48,20 +50,78 @@ export async function signInWithGoogle(): Promise<SignInResult> {
   }
 }
 
-export async function signOut() {
-  if (useDriverLocal.getState().online) await goOfflineNow(); // antes de cerrar la sesion: despues el servidor ya no acepta el aviso
-  await stopBackgroundLocation(); // sin sesion la tarea no podria enviar y el servicio seguiria con su aviso
-  await unregisterPush(); // antes de cerrar la sesion: despues el servidor ya no acepta el borrado del token
-  await supabase.auth.signOut({ scope: 'local' });
-  // Privacidad: otra cuenta en el mismo telefono no debe ver recientes ni viaje anterior.
+// Marcador persistido mientras dura la demo: guarda el modo previo y delata una demo cortada al matar la app.
+const DEMO_KEY = 'vyro-demo-pendiente';
+
+// 'sesion': hay una sesion real guardada; la demo la pisaria al salir (limpiarLocal), asi que no se entra.
+export async function entrarDemo(): Promise<'ok' | 'sesion'> {
+  try {
+    // Con token vencido y sin red getSession() devuelve null pero la sesion sigue en AsyncStorage (clave por defecto de supabase-js: sb-<host>-auth-token).
+    if ((await AsyncStorage.getAllKeys()).some((k) => /^sb-.*-auth-token$/.test(k))) return 'sesion';
+  } catch {
+    return 'sesion'; // sin poder leerlo no se sabe si hay sesion real: mejor no entrar
+  }
+  try {
+    // Si ya hay marcador (demo anterior cortada sin limpiar) se conserva: guarda el modo previo real.
+    if ((await AsyncStorage.getItem(DEMO_KEY)) === null) await AsyncStorage.setItem(DEMO_KEY, useAppMode.getState().mode);
+  } catch {
+    // sin marcador la demo funciona igual; solo no se podra limpiar si matan la app
+  }
+  activarDemo();
+  return 'ok';
+}
+
+// Privacidad: otra cuenta en el mismo telefono no debe ver recientes ni viaje anterior.
+// `modo` es el que se conserva (el elegido en el onboarding antes del login, o 'passenger').
+async function limpiarLocal(modo: AppMode) {
   useTripDraft.getState().reset();
   useProfileSetup.getState().reset();
   useDriverDraft.getState().clear();
-  useAppMode.getState().setMode('passenger');
+  useAppMode.getState().setMode(modo);
+  useDriverLocal.getState().wipe(); // si cambiaron de modo durante goOnline, nadie desmonta DriverSync para limpiarlo
   useRideSession.setState({ dismissed: [], driverPos: null });
   queryClient.clear();
   await useTripDraft.persist.clearStorage();
   await useProfileSetup.persist.clearStorage();
   await useDriverDraft.persist.clearStorage();
   await useRideSession.persist.clearStorage();
+}
+
+async function modoGuardado(): Promise<AppMode | null> {
+  const m = await AsyncStorage.getItem(DEMO_KEY).catch(() => null);
+  return m === 'driver' || m === 'passenger' ? m : null;
+}
+
+// Si mataron la app en plena demo, los stores persistidos conservan datos ficticios: se limpian al arrancar.
+export async function limpiarDemoPendiente() {
+  if (esDemo()) return;
+  const guardado = await AsyncStorage.getItem(DEMO_KEY).catch(() => null);
+  if (guardado === null) return;
+  // Esperar la hidratacion: si no, restauraria los datos viejos encima de la limpieza.
+  // Con tope de 4 s (igual que Gate): un store que no reporte hidratacion no debe colgar esto.
+  await Promise.race([
+    Promise.all(
+      [useAppMode, useTripDraft, useProfileSetup, useDriverDraft, useRideSession].map(
+        (st) => new Promise<void>((ok) => (st.persist.hasHydrated() ? ok() : void st.persist.onFinishHydration(() => ok()))),
+      ),
+    ),
+    new Promise<void>((ok) => setTimeout(ok, 4000)),
+  ]);
+  if (esDemo()) return; // el usuario entro a una demo nueva mientras esperabamos
+  const { data } = await supabase.auth.getSession();
+  if (data.session) return; // sesion real: no se toca nada
+  if (esDemo()) return; // la demo pudo empezar durante el await de getSession
+  await limpiarLocal((await modoGuardado()) ?? 'passenger');
+  await AsyncStorage.removeItem(DEMO_KEY).catch(() => {});
+}
+
+export async function signOut() {
+  const demo = esDemo(); // la demo no tiene servidor: sin avisos de fuera de linea ni borrado de token
+  if (!demo && useDriverLocal.getState().online) await goOfflineNow(); // antes de cerrar la sesion: despues el servidor ya no acepta el aviso
+  await stopBackgroundLocation(); // sin sesion la tarea no podria enviar y el servicio seguiria con su aviso
+  if (!demo) await unregisterPush(); // antes de cerrar la sesion: despues el servidor ya no acepta el borrado del token
+  const previo = demo ? await modoGuardado() : null;
+  await supabase.auth.signOut({ scope: 'local' }); // en demo es el cierre falso: apaga la bandera
+  await limpiarLocal(previo ?? 'passenger'); // en demo se restaura el modo elegido en el onboarding antes del login
+  if (demo) await AsyncStorage.removeItem(DEMO_KEY).catch(() => {});
 }

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
+import { onDemoChange, esDemo } from './demo';
 import { supabase } from './supabase';
 
 // undefined = leyendo la sesion guardada
@@ -10,9 +11,26 @@ const SessionContext = createContext<Session | null | undefined>(undefined);
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => data.subscription.unsubscribe();
+    // Al entrar/salir de la demo getSession responde con la sesion falsa o con la real.
+    const read = () => {
+      const modo = esDemo();
+      supabase.auth.getSession().then(({ data }) => {
+        if (esDemo() === modo) setSession(data.session); // una lectura vieja (de antes de entrar/salir de la demo) no pisa la actual
+      });
+    };
+    read();
+    // Los eventos del cliente real no deben pisar la sesion falsa (p. ej. un INITIAL_SESSION tardio).
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => {
+      if (!esDemo()) setSession(s);
+    });
+    const off = onDemoChange(() => {
+      if (!esDemo()) setSession(null); // sin esperar a read(): si no, Gate monta PushSync con la sesion falsa; la demo solo se alcanza desde el login
+      read();
+    });
+    return () => {
+      off();
+      data.subscription.unsubscribe();
+    };
   }, []);
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;
 }

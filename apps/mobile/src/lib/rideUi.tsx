@@ -10,6 +10,7 @@ import { AccessibilityInfo, Alert, Animated, BackHandler, Linking, Share, StyleS
 
 import { Button, Text, VyroMap } from '@/components';
 import { socioTag } from '@/lib/driverCore';
+import { esDemo } from '@/lib/demo';
 import { useRoute } from '@/lib/geo';
 import { KIND_LABEL, VEHICLE_NOUN, type VehicleKind } from '@/lib/labels';
 import { rideErrorMessage, uuidv4 } from '@/lib/rideCore';
@@ -92,6 +93,7 @@ export async function sosPosition(): Promise<{ lat: number; lng: number } | null
 
 // Abre WhatsApp con el aviso de SOS ya escrito: el pasajero debe tocar enviar (no hay envio automatico gratis).
 export async function sosWhatsApp(phone: string, driver: TripDriver) {
+  if (esDemo()) return Alert.alert('Modo demo', 'En la app real esto abre WhatsApp con el aviso para tu contacto.'); // el contacto guardado puede ser real
   const pos = await Promise.race([sosPosition(), new Promise<null>((r) => setTimeout(() => r(null), 3000))]);
   const where = pos ? `https://maps.google.com/?q=${pos.lat.toFixed(5)},${pos.lng.toFixed(5)}` : 'Ubicación no disponible';
   const text = `SOS: necesito ayuda. Voy en ${carText(driver)}, placa ${driver.plate}, ${socioTag(driver.unionNumber)}, conductor ${driver.name}. Mi ubicación: ${where}`;
@@ -134,7 +136,9 @@ export function useSosSend(rideId: string | undefined) {
   return { send, start };
 }
 
-const call110 = () => Linking.openURL('tel:110').catch(() => {});
+// En demo no se marca el numero real de emergencias.
+export const DEMO_SOS = 'Modo demo: no se avisó a nadie. En una emergencia real marca 110 desde tu teléfono.';
+const call110 = () => (esDemo() ? Alert.alert('Modo demo', 'En la app real esto llama al 110.') : Linking.openURL('tel:110').catch(() => {}));
 
 // Contenido del dialogo de SOS una vez enviado: sin ubicacion se dice y se ofrece llamar primero.
 export function SosSent({ send, contact, driver, onClose }: { send: SosView; contact: { name: string; phone: string } | null; driver: TripDriver; onClose: () => void }) {
@@ -143,12 +147,14 @@ export function SosSent({ send, contact, driver, onClose }: { send: SosView; con
   return (
     <>
       <Text variant="title20" accessibilityRole="header" accessibilityLiveRegion="polite">
-        {send.isError ? 'No se pudo enviar la alerta' : send.isPending ? 'Enviando alerta…' : 'Alerta enviada'}
+        {send.isError ? 'No se pudo enviar la alerta' : send.isPending ? 'Enviando alerta…' : esDemo() ? 'Alerta simulada' : 'Alerta enviada'}
       </Text>
       {send.isError ? (
         <Text accessibilityRole="alert">{rideErrorMessage(send.error)} Llama al 110.</Text>
       ) : send.isPending ? (
-        <Text muted>Avisando al sindicato…</Text>
+        <Text muted>{esDemo() ? 'Simulando la alerta…' : 'Avisando al sindicato…'}</Text>
+      ) : esDemo() ? (
+        <Text muted>{DEMO_SOS}</Text>
       ) : noPosition ? (
         <Text accessibilityRole="alert">Avisamos al sindicato, pero no pudimos obtener tu ubicación. Llama al 110 si es urgente.</Text>
       ) : (

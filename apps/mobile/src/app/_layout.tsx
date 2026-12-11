@@ -4,12 +4,13 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DEMO_BANNER_H, esDemo, onDemoChange } from '@/lib/demo';
 import { SessionProvider, useMyPhone, useSession } from '@/lib/auth';
-import { signOut } from '@/lib/googleSignIn';
+import { limpiarDemoPendiente, signOut } from '@/lib/googleSignIn';
 import { PushSync } from '@/lib/push';
 import { queryClient } from '@/lib/queryClient';
 import { LocationBanner } from '@/components/driver/LocationBanner';
@@ -39,6 +40,11 @@ export default function RootLayout() {
   useEffect(() => {
     const t = setTimeout(() => setTimedOut(true), 4000);
     return () => clearTimeout(t);
+  }, []);
+
+  // Una demo cortada al matar la app deja stores persistidos con datos ficticios: limpiarlos antes del siguiente login.
+  useEffect(() => {
+    limpiarDemoPendiente().catch(() => {});
   }, []);
 
   if (!ready) return null;
@@ -72,7 +78,9 @@ function Gate() {
   const onboardingHydrated = useOnboarding((s) => s.hydrated);
   const profileHydrated = useProfileSetup((s) => s.hydrated);
   // Si la hidratacion expiro sin reportar, no forzar registro a quien ya lo completo.
-  const profileDone = useProfileSetup((s) => s.done) || !profileHydrated;
+  // En demo el perfil cuenta como completo sin escribir en useProfileSetup (no toca el estado persistido del usuario real).
+  const demo = useSyncExternalStore(onDemoChange, esDemo);
+  const profileDone = useProfileSetup((s) => s.done) || !profileHydrated || demo;
   const [hydrationTimedOut, setHydrationTimedOut] = useState(false);
   const storesReady = (modeHydrated && onboardingHydrated && profileHydrated) || hydrationTimedOut; // si la hidratacion no reporta en 4 s, seguir con defaults
 
@@ -110,12 +118,12 @@ function Gate() {
   const inApp = hasSession && hasPhone && profileDone;
   return (
     <>
-    {inApp && <PushSync />}
+    {inApp && !demo && <PushSync />}
     {inApp && mode === 'passenger' && <RideSync />}
     {inApp && mode === 'driver' && <DriverSync />}
     {inApp && mode === 'driver' && <LocationBanner />}
     {inApp && mode === 'driver' && <DriverPhaseRedirect />}
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg, paddingTop: demo ? DEMO_BANNER_H : 0 } }}>
       <Stack.Protected guard={!hasSession && !seenOnboarding}>
         <Stack.Screen name="onboarding" />
       </Stack.Protected>
@@ -160,6 +168,12 @@ function Gate() {
         <Stack.Screen name="dev-components" />
       </Stack.Protected>
     </Stack>
+    {demo && (
+      // Superpuesto y sin capturar toques: no tapa ningun control.
+      <View pointerEvents="none" style={{ position: 'absolute', top: insets.top, left: 0, right: 0, height: DEMO_BANNER_H, zIndex: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.primary }}>
+        <Text variant="body14Medium" color={theme.colors.onPrimary} numberOfLines={1} maxFontSizeMultiplier={1.1}>Modo demo · datos ficticios</Text>
+      </View>
+    )}
     </>
   );
 }

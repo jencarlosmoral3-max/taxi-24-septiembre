@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Image, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text } from '@/components';
-import { signInWithGoogle } from '@/lib/googleSignIn';
+import { entrarDemo, signInWithGoogle } from '@/lib/googleSignIn';
 import { unionWhatsAppUrl } from '@/lib/unionContact';
 import { theme } from '@/theme/theme';
 
@@ -30,6 +30,18 @@ export default function Login() {
     if (r === 'network' || r === 'error' || r === 'deleted') setError(ERRORS[r]); // 'cancelled' no muestra nada; 'ok' lo redirige el gate
   };
 
+  const entrando = useRef(false); // evita doble toque mientras se revisa el almacenamiento
+  const onDemo = async () => {
+    if (entrando.current) return;
+    entrando.current = true;
+    setError(null);
+    try {
+      if ((await entrarDemo()) === 'sesion') setError('Hay una sesión guardada en este teléfono. Conéctate a internet y vuelve a abrir la app.');
+    } finally {
+      entrando.current = false;
+    }
+  };
+
   return (
     <View style={[styles.container, { paddingBottom: insets.bottom + theme.spacing.xl, paddingTop: insets.top }]}>
       <View style={styles.hero}>
@@ -53,6 +65,7 @@ export default function Login() {
           </Text>
         )}
         <Button label="Continuar con Google" onPress={onPress} loading={loading} />
+        <Button label="Probar la app (demo)" variant="secondary" onPress={onDemo} disabled={loading} />
         {!!helpUrl && (
           <Pressable accessibilityRole="link" onPress={() => Linking.openURL(helpUrl).catch(() => setError('No pudimos abrir WhatsApp. Inténtalo de nuevo.'))} style={styles.help}>
             <Text variant="body14Medium" color={theme.colors.primary} style={styles.helpText}>

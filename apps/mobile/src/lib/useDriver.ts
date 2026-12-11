@@ -13,6 +13,7 @@ import { create } from 'zustand';
 import { useSession } from './auth';
 import { getMyDriverApplication, getNearbyRequests, setDriverLocation } from './driver';
 import { applicationState, heartbeatFailure, locationIntervalMs, offerRemainingMs, summarizeEarnings, type EarnedRide, type NearbyRequest } from './driverCore';
+import { esDemo } from './demo';
 import { useBroadcast } from './realtime';
 import { RideError, rideErrorCode, rideErrorMessage, parsePoint, type LatLng } from './rideCore';
 import { supabase } from './supabase';
@@ -276,6 +277,7 @@ async function ensureLocationPermission(): Promise<boolean> {
 
 const BATTERY_TIP_KEY = 'driver-battery-tip-seen';
 export async function showBatteryTipOnce(): Promise<void> {
+  if (esDemo()) return; // no marcar como visto el consejo del conductor real
   try {
     if (await AsyncStorage.getItem(BATTERY_TIP_KEY)) return;
     await AsyncStorage.setItem(BATTERY_TIP_KEY, '1');
@@ -289,6 +291,7 @@ const LAST_KNOWN_MAX_AGE_MS = 120_000;
 // Ponerse en linea: permiso + GPS + posicion + RPC (valida documentos vigentes). Lanza RideError; solo entonces cambia el estado.
 // Devuelve false si el conductor desistio en una explicacion (sin error que mostrar).
 export async function goOnline(): Promise<boolean> {
+  const demo = esDemo();
   let pos: LatLng;
   try {
     if (!(await ensureLocationPermission())) return false;
@@ -306,6 +309,7 @@ export async function goOnline(): Promise<boolean> {
   } catch (e) {
     throw e instanceof RideError ? e : new RideError({ message: 'location_unavailable' });
   }
+  if (esDemo() !== demo) return false; // la demo cambio durante los permisos/GPS: no mandar la ubicacion al cliente equivocado
   await setDriverLocation({ pos, online: true });
   lastPos = pos;
   useDriverLocal.getState().setOnline(true);
@@ -320,7 +324,9 @@ export const goOfflineNow = (ms = 3000): Promise<void> =>
   lastPos ? Promise.race([sendOffline(lastPos), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve();
 // Aviso "fuera de linea": espera (max 3 s) un latido en vuelo para que no llegue despues y deje al conductor en linea.
 const sendOffline = async (pos: LatLng): Promise<void> => {
+  const demo = esDemo();
   await Promise.race([inflight, new Promise<void>((r) => setTimeout(r, 3000))]);
+  if (esDemo() !== demo) return; // la demo se cerro durante la espera: no mandar al servidor real
   await setDriverLocation({ pos, online: false }).catch(() => {});
 };
 
@@ -500,7 +506,9 @@ export function DriverSync(): null {
   // Termino el viaje y ya no esta en linea: el servidor podria seguir en linea (el aviso de fuera de linea fue rechazado con viaje activo). Sirve para ambas fuentes.
   useEffect(() => {
     if (!inRide) return;
+    const demo = esDemo();
     return () => {
+      if (esDemo() !== demo) return; // cierre de sesion de la demo: la bandera ya cambio, iria al servidor real
       if (lastPos && !useDriverLocal.getState().online) void sendOffline(lastPos);
     };
   }, [inRide]);
@@ -595,7 +603,9 @@ export function DriverSync(): null {
   // Fuera de linea (o salir del modo conductor): avisar al servidor. Con viaje activo el servidor lo rechaza (driver_busy) y se ignora.
   useEffect(() => {
     if (!online) return;
+    const demo = esDemo();
     return () => {
+      if (esDemo() !== demo) return; // cierre de sesion de la demo: la bandera ya cambio, iria al servidor real
       if (lastPos) void sendOffline(lastPos);
     };
   }, [online]);

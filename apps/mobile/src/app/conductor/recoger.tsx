@@ -5,6 +5,7 @@ import { BottomSheet, Button, RatingStars, Text, TextField } from '@/components'
 import { MapScreen } from '@/components/driver/MapScreen';
 import { NoMapPanel } from '@/components/driver/NoMapPanel';
 import { useSos } from '@/components/driver/useSos';
+import { PIN_DEMO, esDemo } from '@/lib/demo';
 import { driverArrived, startRide } from '@/lib/driver';
 import { confirmAction, openNavigation, openUrl, useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
 import { useRoute } from '@/lib/geo';
@@ -104,6 +105,7 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
       </Pressable>
       <BottomSheet visible={sheet} onClose={() => setSheet(false)} title="PIN del pasajero">
         <Text muted>Pídele al pasajero el PIN de 4 dígitos que ve en su pantalla.</Text>
+        {esDemo() && <Text variant="body14" muted>PIN de prueba: {PIN_DEMO}</Text>}
         <TextField
           label="PIN de 4 dígitos"
           value={pin}
