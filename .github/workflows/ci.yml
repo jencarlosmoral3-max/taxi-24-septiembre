@@ -36,6 +36,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - run: pnpm --filter @taxi24/mobile check # self-checks de la lógica pura (apps/mobile/src/lib/__checks__)
 
   build-admin:
     runs-on: ubuntu-latest
