@@ -3,6 +3,8 @@
 Documento vivo. Se actualiza al cerrar cada iteración o PR.
 
 ## Reanudación
+- **2026-12-10 · Auditoría y errores de producción (EN CURSO):** [`plan-auditoria-produccion.md`](plan-auditoria-produccion.md). Rama `fix/mobile-produccion` pusheada sin PR: faltan los gates, la prueba en el emulador y el PR. Causa del "error de conexión" y de la carga infinita al cancelar: un bucle de `register_push_token` (~11 por segundo en el teléfono) sumado a mutaciones que esperaban la relectura.
+
 - **2026-12-10 · Modo demo en la app móvil:** botón "Probar la app (demo)" en el login: pasajero y conductor completos con datos ficticios en memoria, sin cuenta y sin backend. Plan y resultado: [`docs/plan-demo-movil.md`](plan-demo-movil.md); decisiones y riesgos aceptados en [`decisiones.md`](decisiones.md#2026-12-10--modo-demo-en-la-app-móvil). Al agregar una RPC o un método nuevo de `supabase` en la app hay que sumarlo a `apps/mobile/src/lib/demo.ts`. **APK release probado (2026-12-10):**
   - **Archivo:** `~/Documents/taxi-24-septiembre-apk/vyro-2026-12-10-universal.apk`.
     - Origen: `main` 85156f2 más el fix de `recoger.tsx` de este PR.

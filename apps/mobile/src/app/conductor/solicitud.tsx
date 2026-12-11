@@ -66,7 +66,7 @@ function SolicitudCard({ request, receivedAt }: { request: NearbyRequest; receiv
         await makeOffer(request.rideId, cents);
       }
       // La fase se decide por la base: se relee y la guarda lleva a "esperando".
-      await Promise.all([qc.refetchQueries({ queryKey: ['driver-offer', uid] }), qc.invalidateQueries({ queryKey: nearbyKey(uid) })]);
+      void Promise.all([qc.refetchQueries({ queryKey: ['driver-offer', uid] }), qc.invalidateQueries({ queryKey: nearbyKey(uid) })]);
       setSheet(false);
     } catch (e) {
       const code = rideErrorCode(e);

@@ -1,14 +1,15 @@
 import { router } from 'expo-router';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Chip, Text } from '@/components';
-import { rideErrorMessage } from '@/lib/rideCore';
+import { useSession } from '@/lib/auth';
+import { rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
 import { useRideGuard } from '@/lib/rideUi';
 import { cancelRide } from '@/lib/rides';
-import { useActiveRide, useRefreshRide } from '@/lib/useRide';
+import { rideKey, useActiveRide, useRefreshRide, type ActiveRide } from '@/lib/useRide';
 import { theme } from '@/theme/theme';
 
 // El servidor guarda el motivo como texto libre (cancel_reason, <= 500): los motivos dependen de si ya hay conductor asignado.
@@ -22,10 +23,20 @@ export default function Cancelar() {
   const refreshRide = useRefreshRide();
   const ok = useRideGuard(['requested', 'assigned', 'driver_arrived']);
   const [reason, setReason] = useState<string | null>(null);
+  const qc = useQueryClient();
+  const uid = useSession()?.user.id;
   const cancel = useMutation({
     mutationFn: (r: string) => cancelRide(ride!.id, r),
-    onError: (e) => Alert.alert('No se pudo cancelar', rideErrorMessage(e)),
-    onSettled: () => refreshRide(), // la guarda de ruta lleva a inicio al quedar sin viaje (o a la pantalla del nuevo estado)
+    onSuccess: () => {
+      // Se conoce el resultado: el cache lo refleja ya y la guarda de ruta lleva a inicio sin esperar la red.
+      qc.setQueryData<ActiveRide | null>(rideKey(uid), (r) => (r ? { ...r, status: 'cancelled_passenger' } : r));
+      void refreshRide();
+    },
+    onError: (e) => {
+      // El servidor ya cerro el viaje (cancelado o vencido): se relee y la guarda mueve al usuario, sin alarmar.
+      if (rideErrorCode(e) === 'invalid_transition') void refreshRide();
+      else Alert.alert('No se pudo cancelar', rideErrorMessage(e));
+    },
   });
 
   if (!ok) return null;

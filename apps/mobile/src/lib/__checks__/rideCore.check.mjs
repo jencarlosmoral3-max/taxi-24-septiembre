@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/rideCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { distanceM, GENERIC_ERROR, nextAnchor, NETWORK_ERROR, parsePoint, rideErrorCode, rideErrorMessage, RideError, stoppedLongEnough, uuidv4 } from '../rideCore.ts';
+import { distanceM, GENERIC_ERROR, nextAnchor, NETWORK_ERROR, TIMEOUT_ERROR, parsePoint, rideErrorCode, rideErrorMessage, RideError, stoppedLongEnough, uuidv4 } from '../rideCore.ts';
 
 // Errores de PostgREST: el texto del `raise exception` llega en message.
 for (const code of ['fare_below_minimum', 'rate_limited', 'fare_raise_limit', 'phone_required', 'not_allowed', 'invalid_route', 'config_missing', 'driver_busy', 'documents_expired', 'offer_expired', 'already_rated', 'passenger_has_open_ride', 'invalid_passenger_count', 'vehicle_kind_mismatch', 'rating_window_closed']) {
@@ -10,6 +10,12 @@ for (const code of ['fare_below_minimum', 'rate_limited', 'fare_raise_limit', 'p
 }
 assert.equal(rideErrorCode({ message: 'not allowed', code: '42501' }), 'not allowed'); // get_ride_contact
 assert.equal(rideErrorMessage({ message: 'Network request failed' }), NETWORK_ERROR);
+assert.equal(rideErrorMessage({ message: 'AbortError: Aborted' }), TIMEOUT_ERROR); // el tope de 15 s no es "sin internet"
+assert.notEqual(rideErrorMessage({ message: 'AbortError: Aborted' }), NETWORK_ERROR);
+for (const code of ['active_ride', 'phone_locked', 'phone_locked_active_ride', 'driver_not_found', 'vehicle_not_found', 'no_vehicle', 'reason_required', 'sos_not_found']) {
+  assert.equal(rideErrorCode({ message: code }), code, code);
+  assert.notEqual(rideErrorMessage({ message: code }), GENERIC_ERROR, code);
+}
 assert.equal(rideErrorMessage({ message: 'boom' }), GENERIC_ERROR);
 assert.equal(rideErrorMessage(null), GENERIC_ERROR);
 assert.match(rideErrorMessage({ message: 'fare_below_minimum' }), /mínimo/);

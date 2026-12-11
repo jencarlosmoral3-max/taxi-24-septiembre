@@ -87,7 +87,8 @@ const isCurrent = (r: DriverRide, dismissed: string[], now = Date.now()) =>
   OPEN.includes(r.status) || (r.status === 'completed' && !dismissed.includes(r.id) && now - (r.completedAt ?? 0) < RATE_WINDOW_MS);
 export const driverRideKey = (uid: string | undefined) => ['driver-ride', uid] as const;
 
-export function useDriverRide() {
+// poll: solo DriverSync lo pide; los demas observadores leen el cache.
+export function useDriverRide(poll = false) {
   const uid = useSession()?.user.id;
   const storeHydrated = useRideSessionHydrated();
   const [hydrationTimedOut, setHydrationTimedOut] = useState(false);
@@ -101,7 +102,7 @@ export function useDriverRide() {
   const q = useQuery({
     queryKey: driverRideKey(uid),
     enabled: !!uid,
-    refetchInterval: (query) => (query.state.data && OPEN.includes(query.state.data.status) ? 5000 : false), // respaldo del canal
+    refetchInterval: poll ? (query) => (query.state.data && OPEN.includes(query.state.data.status) ? 5000 : false) : false, // respaldo del canal
     queryFn: async (): Promise<DriverRide | null> => {
       // Primero el viaje abierto (un viaje creado antes pero asignado despues no se pierde); si no hay, el ultimo terminado para el cobro.
       const mine = () => supabase.from('rides').select(RIDE_COLS).eq('driver_id', uid!);
@@ -444,7 +445,7 @@ export function DriverSync(): null {
   const uid = useSession()?.user.id;
   const qc = useQueryClient();
   const online = useDriverLocal((s) => s.online);
-  const { ride, rawStatus, rawId } = useDriverRide();
+  const { ride, rawStatus, rawId } = useDriverRide(true);
   const approved = useApplicationState().state === 'approved';
   const inRide = !!ride && OPEN.includes(ride.status);
   const refresh = () => {
@@ -649,13 +650,13 @@ export function useDriverAction() {
     try {
       return await fn();
     } catch (e) {
-      if (!opts.silent) Alert.alert('No se pudo completar', rideErrorMessage(e));
+      if (!opts.silent && rideErrorCode(e) !== 'invalid_transition') Alert.alert('No se pudo completar', rideErrorMessage(e)); // el viaje ya cambio: la relectura mueve la pantalla
       return undefined;
     } finally {
-      await qc.refetchQueries({ queryKey: driverRideKey(uid) });
-      qc.invalidateQueries({ queryKey: earningsKey(uid) });
       inflight.current = false;
       setBusy(false);
+      void qc.refetchQueries({ queryKey: driverRideKey(uid) }); // sin esperar: con red lenta el boton no queda en carga
+      qc.invalidateQueries({ queryKey: earningsKey(uid) });
     }
   };
   return { run, busy };

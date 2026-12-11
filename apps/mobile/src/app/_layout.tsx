@@ -17,6 +17,7 @@ import { LocationBanner } from '@/components/driver/LocationBanner';
 import { DriverPhaseRedirect } from '@/lib/driverFlow';
 import { DriverSync } from '@/lib/useDriver';
 import { RideSync } from '@/lib/useRide';
+import { useSlow } from '@/lib/useSlow';
 import { Button, Text } from '@/components';
 import { useAppMode } from '@/store/appMode';
 import { useOnboarding } from '@/store/onboarding';
@@ -90,16 +91,19 @@ function Gate() {
   }, []);
 
   const ready = sessionLoaded && storesReady;
+  const loadingPhone = !!session && phone.isPending && !phone.isError;
+  const slow = useSlow(loadingPhone);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync().catch(() => {});
   }, [ready]);
 
   if (!ready) return null;
-  if (session && phone.isPending && !phone.isError) {
+  if (loadingPhone) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.bg }}>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: theme.spacing.md, backgroundColor: theme.colors.bg }}>
         <ActivityIndicator color={theme.colors.primary} />
+        {slow && <Button label="Reintentar" variant="secondary" onPress={() => phone.refetch()} loading={phone.isFetching} />}
       </View>
     );
   }

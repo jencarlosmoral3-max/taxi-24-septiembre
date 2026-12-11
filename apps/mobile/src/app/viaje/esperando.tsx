@@ -34,8 +34,8 @@ export default function Esperando() {
     onSuccess: () => refreshRide(), // el guarda de ruta lleva a en-camino
     onError: (e) => {
       Alert.alert('No se pudo aceptar', rideErrorMessage(e));
-      offersQ.refetch();
-      refreshRide();
+      void offersQ.refetch();
+      void refreshRide();
     },
   });
   // Atómico en el servidor: sube la tarifa, vence las ofertas y renueva el pedido sin cancelarlo.
@@ -43,10 +43,10 @@ export default function Esperando() {
     mutationFn: () => raiseRideFare(ride!.id, ride!.fareCents + 100),
     onSuccess: () => setLastRaiseAt(Date.now()),
     onError: (e) => Alert.alert('No se pudo subir la tarifa', rideErrorMessage(e)),
-    // Se espera la recarga: isPending la cubre y un doble toque no manda una tarifa vieja.
-    onSettled: async () => {
+    onSettled: () => {
       setRejected([]);
-      await Promise.all([offersQ.refetch(), refreshRide()]);
+      void offersQ.refetch();
+      void refreshRide();
     },
   });
 
@@ -55,13 +55,13 @@ export default function Esperando() {
   const offers = (offersQ.data ?? []).filter((o) => !rejected.includes(o.id));
   const empty = offers.length === 0 && now - Math.max(ride.createdAt, lastRaiseAt) > 15_000;
   const left = anchor ? Math.ceil(offerRemainingMs(0, anchor.ttl, anchor.at, now) / 1000) : null;
-  const status = offersQ.isError
-    ? rideErrorMessage(offersQ.error)
-    : offers.length
-      ? `${offers.length} ${offers.length === 1 ? 'oferta' : 'ofertas'} para tu ${KIND_LABEL[kind].toLowerCase()}`
-      : empty
-        ? 'Sin ofertas por ahora. Sube la tarifa o cancela.'
-        : `Buscando ${kind === 'moto' ? 'motos' : 'taxis'} cercanos…`;
+  // isError ya implica 2 fallos seguidos (retry: 1 por defecto): el titulo no cambia y el aviso va aparte.
+  const offersDown = offersQ.isError;
+  const status = offers.length
+    ? `${offers.length} ${offers.length === 1 ? 'oferta' : 'ofertas'} para tu ${KIND_LABEL[kind].toLowerCase()}`
+    : empty
+      ? 'Sin ofertas por ahora. Sube la tarifa o cancela.'
+      : `Buscando ${kind === 'moto' ? 'motos' : 'taxis'} cercanos…`;
 
   return (
     <View style={styles.root}>
@@ -73,7 +73,14 @@ export default function Esperando() {
             <Text variant="title18" accessibilityRole="header" accessibilityLiveRegion="polite">
               {status}
             </Text>
-            {offersQ.isError ? <Button label="Reintentar" variant="secondary" onPress={() => offersQ.refetch()} /> : null}
+            {offersDown ? (
+              <>
+                <Text variant="body14" muted>
+                  {rideErrorMessage(offersQ.error)}
+                </Text>
+                <Button label="Reintentar" variant="secondary" onPress={() => offersQ.refetch()} />
+              </>
+            ) : null}
             <Text variant="body14" muted>
               Tu tarifa: {formatMoney(ride.fareCents)}
             </Text>

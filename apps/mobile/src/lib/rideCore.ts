@@ -64,14 +64,25 @@ const MESSAGES: Record<string, string> = {
   photo_format: 'Usa una foto JPG o PNG.',
   upload_failed: 'No pudimos subir las fotos. Revisa tu conexión e inténtalo de nuevo.',
   account_deleted: 'Esta cuenta fue eliminada.',
+  active_ride: 'Tienes un viaje en curso. Termínalo o cancélalo antes de continuar.',
+  phone_locked: 'Tu celular ya no se puede cambiar. Escribe al sindicato si necesitas actualizarlo.',
+  phone_locked_active_ride: 'No puedes cambiar tu celular mientras tienes un viaje en curso.',
+  driver_not_found: 'No encontramos a este conductor.',
+  vehicle_not_found: 'No encontramos este vehículo.',
+  no_vehicle: 'Este conductor no tiene un vehículo registrado.',
+  reason_required: 'Escribe el motivo para continuar.',
+  sos_not_found: 'No encontramos esta alerta SOS.',
 };
 
-const NETWORK = /network request failed|failed to fetch|fetch failed|timeout|timed out|aborted/i;
+const NETWORK = /network request failed|failed to fetch|fetch failed/i;
+// El tope de 15 s de supabase.ts aborta la peticion: es lentitud del servidor o de la cola, no necesariamente falta de internet.
+const TIMEOUT = /timeout|timed out|aborted/i;
 // "Ubicación de hace N min" cuando el ultimo punto del conductor tiene mas de 60 s (sin ubicacion en segundo plano); null = reciente.
 export const staleMinutes = (atMs: number, now: number): number | null => (now - atMs > 60_000 ? Math.max(1, Math.floor((now - atMs) / 60_000)) : null);
 
 export const GENERIC_ERROR = 'Algo salió mal. Inténtalo de nuevo.';
 export const NETWORK_ERROR = 'Sin conexión. Revisa tu internet e inténtalo de nuevo.';
+export const TIMEOUT_ERROR = 'El servidor tardó en responder. Inténtalo de nuevo.';
 
 const messageOf = (e: unknown) => (typeof e === 'object' && e !== null && 'message' in e ? String((e as { message: unknown }).message) : '');
 
@@ -87,7 +98,8 @@ export function rideErrorMessage(e: unknown): string {
   if (e instanceof RideError) return e.message;
   const code = rideErrorCode(e);
   if (code) return MESSAGES[code];
-  return NETWORK.test(messageOf(e)) ? NETWORK_ERROR : GENERIC_ERROR;
+  const msg = messageOf(e);
+  return NETWORK.test(msg) ? NETWORK_ERROR : TIMEOUT.test(msg) ? TIMEOUT_ERROR : GENERIC_ERROR;
 }
 
 // Error de una RPC ya traducido: `message` va listo para mostrar y `code` sirve para decidir (p. ej. refrescar ofertas).

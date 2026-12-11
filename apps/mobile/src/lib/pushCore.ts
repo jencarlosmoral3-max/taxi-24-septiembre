@@ -42,3 +42,33 @@ const SCREENS: Record<PushKind, string[]> = {
   driver_rejected: ['/conductor/pendiente'],
 };
 export const suppressInForeground = (kind: PushKind | null, pathname: string) => !!kind && SCREENS[kind].includes(pathname);
+
+// Registra cada token una sola vez (también si está en vuelo): getDevicePushTokenAsync emite el evento de token y sin esto el listener entra en bucle.
+export function createRegistrar(send: (token: string) => Promise<void>) {
+  let token: string | null = null;
+  let flight: Promise<void> = Promise.resolve();
+  let stopped = false; // durante el cierre de sesión no se registra nada nuevo
+  return {
+    register(t: string): Promise<void> {
+      if (stopped) return Promise.resolve();
+      if (t === token) return flight;
+      token = t;
+      const p: Promise<void> = send(t).catch((e) => {
+        if (token === t && flight === p) token = null; // sin marcar como registrado: la próxima llamada reintenta
+        throw e;
+      });
+      flight = p;
+      return p;
+    },
+    current: () => token,
+    stop() {
+      stopped = true;
+      return flight;
+    },
+    reset() {
+      stopped = false;
+      token = null;
+      flight = Promise.resolve();
+    },
+  };
+}
