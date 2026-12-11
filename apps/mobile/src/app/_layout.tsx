@@ -103,7 +103,12 @@ function Gate() {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: theme.spacing.md, backgroundColor: theme.colors.bg }}>
         <ActivityIndicator color={theme.colors.primary} />
-        {slow && <Button label="Reintentar" variant="secondary" onPress={() => phone.refetch()} loading={phone.isFetching} />}
+        {slow && (
+          <>
+            <Button label="Reintentar" variant="secondary" onPress={() => phone.refetch({ cancelRefetch: true })} />
+            <Button label="Cerrar sesión" variant="secondary" onPress={() => signOut().catch(() => Alert.alert('No se pudo cerrar sesión', 'Inténtalo de nuevo.'))} />
+          </>
+        )}
       </View>
     );
   }
@@ -112,7 +117,8 @@ function Gate() {
       <View style={{ flex: 1, justifyContent: 'center', gap: theme.spacing.md, padding: theme.size.screenPadding, paddingTop: insets.top + theme.size.screenPadding, paddingBottom: insets.bottom + theme.size.screenPadding, backgroundColor: theme.colors.bg }}>
         <Text variant="title20">No pudimos cargar tu cuenta</Text>
         <Text muted>Revisa tu conexión e inténtalo de nuevo.</Text>
-        <Button label="Reintentar" onPress={() => phone.refetch()} loading={phone.isFetching} />
+        {/* Sin `loading`: con la lectura colgada el botón debe poder tocarse; cancela la consulta en vuelo y vuelve a pedir. */}
+        <Button label={phone.isFetching ? 'Reintentando…' : 'Reintentar'} onPress={() => phone.refetch({ cancelRefetch: true })} />
         <Button label="Cerrar sesión" variant="secondary" onPress={() => signOut().catch(() => Alert.alert('No se pudo cerrar sesión', 'Inténtalo de nuevo.'))} />
       </View>
     );

@@ -43,8 +43,8 @@ export function useMyPhone(userId: string | undefined) {
     queryKey: ['my-phone', userId],
     enabled: !!userId,
     retry: 1,
-    queryFn: async (): Promise<string | null> => {
-      const { data, error } = await supabase.rpc('get_my_phone');
+    queryFn: async ({ signal }): Promise<string | null> => {
+      const { data, error } = await supabase.rpc('get_my_phone').abortSignal(signal); // Reintentar cancela la lectura colgada
       if (error) throw error;
       return (data as string | null) || null;
     },
