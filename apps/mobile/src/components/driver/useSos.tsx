@@ -6,7 +6,8 @@ import { Button } from '@/components/Button';
 import { Text } from '@/components/Text';
 import { uuidv4 } from '@/lib/rideCore';
 import { triggerSos } from '@/lib/rides';
-import { sosPosition } from '@/lib/rideUi';
+import { esDemo } from '@/lib/demo';
+import { DEMO_SOS, sosPosition } from '@/lib/rideUi';
 import { theme } from '@/theme/theme';
 
 // Alerta SOS del conductor: `ask` pide confirmar y `status` es el bloque de resultado (null si aun no se pulso).
@@ -26,9 +27,9 @@ export function useSos(rideId: string) {
   const status =
     sos.isPending || sos.isSuccess || sos.isError ? (
       <View style={styles.box} accessibilityLiveRegion="polite">
-        <Text variant="body16Medium">{sos.isPending ? 'Enviando alerta…' : sos.isSuccess ? 'Alerta enviada' : 'No se pudo enviar la alerta'}</Text>
+        <Text variant="body16Medium">{sos.isPending ? 'Enviando alerta…' : sos.isSuccess ? (esDemo() ? 'Alerta simulada' : 'Alerta enviada') : 'No se pudo enviar la alerta'}</Text>
         <Text variant="body14" muted>
-          {sos.isSuccess ? 'El sindicato fue avisado.' : sos.isError ? sos.error.message : 'Un momento.'}
+          {sos.isSuccess ? (esDemo() ? DEMO_SOS : 'El sindicato fue avisado.') : sos.isError ? sos.error.message : 'Un momento.'}
         </Text>
         {sos.isError && <Button label="Reintentar alerta" variant="danger" onPress={() => sos.mutate()} />}
       </View>

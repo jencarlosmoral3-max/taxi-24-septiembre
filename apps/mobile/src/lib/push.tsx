@@ -9,6 +9,7 @@ import { Alert, Platform } from 'react-native';
 import { useAppMode } from '@/store/appMode';
 import { useSession } from './auth';
 import { parseKind, routeFor, suppressInForeground } from './pushCore';
+import { esDemo } from './demo';
 import { supabase } from './supabase';
 
 const CHANNEL = 'pedidos'; // mismo id que android.notification.channel_id de la Edge Function push
@@ -23,7 +24,7 @@ Notifications.setNotificationHandler({
   },
 });
 
-const supported = () => Platform.OS === 'android' && Device.isDevice; // iOS sin APNs configurado; emulador sin Google Play no recibe
+const supported = () => !esDemo() && Platform.OS === 'android' && Device.isDevice; // iOS sin APNs configurado; emulador sin Google Play no recibe
 
 // Solo registra el token si el permiso ya esta concedido: pedirlo es askPushPermission (con una explicacion antes).
 async function register() {

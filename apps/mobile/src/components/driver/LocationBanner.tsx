@@ -1,9 +1,11 @@
 import { usePathname } from 'expo-router';
+import { useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/Button';
 import { Text } from '@/components/Text';
+import { DEMO_BANNER_H, esDemo, onDemoChange } from '@/lib/demo';
 import { enableLocationServices, useDriverLocal } from '@/lib/useDriver';
 import { theme } from '@/theme/theme';
 
@@ -26,9 +28,10 @@ function Content() {
 export function LocationBanner() {
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
+  const demo = useSyncExternalStore(onDemoChange, esDemo); // en demo el aviso queda debajo de la franja
   if (pathname === '/conductor') return null;
   return (
-    <View style={[styles.floating, { top: insets.top + theme.spacing.sm }]} pointerEvents="box-none">
+    <View style={[styles.floating, { top: insets.top + theme.spacing.sm + (demo ? DEMO_BANNER_H : 0) }]} pointerEvents="box-none">
       <Content />
     </View>
   );

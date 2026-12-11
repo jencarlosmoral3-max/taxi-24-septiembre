@@ -1,0 +1,136 @@
+// Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/demo.check.mjs
+import assert from 'node:assert/strict';
+
+import { _reloj, activarDemo, clienteDemo, desactivarDemo, esDemo, onDemoChange, PIN_DEMO } from '../demo.ts';
+import { parsePoint, rideErrorCode } from '../rideCore.ts';
+import { parseRequest, parseStartResult } from '../driverCore.ts';
+
+let t = Date.parse('2026-06-01T12:00:00Z');
+_reloj.ahora = () => t;
+const avanza = (s) => (t += s * 1000);
+const rpc = async (n, a) => clienteDemo.rpc(n, a);
+const okRpc = async (n, a) => {
+  const r = await rpc(n, a);
+  assert.equal(r.error, null, `${n}: ${r.error?.message}`);
+  return r.data;
+};
+const falla = async (n, a, code) => assert.equal(rideErrorCode((await rpc(n, a)).error), code, n);
+const filas = async (q) => (await q).data;
+
+let avisos = 0;
+const off = onDemoChange(() => avisos++);
+assert.equal(esDemo(), false);
+activarDemo();
+assert.equal(esDemo(), true);
+assert.equal((await clienteDemo.auth.getSession()).data.session.user.is_anonymous, false);
+assert.equal(await okRpc('get_my_phone'), '59100000001');
+assert.equal((await okRpc('get_my_driver_application'))[0].status, 'approved');
+
+// --- Pasajero ---
+const quote = (await okRpc('quote_fare', { p_kind: 'taxi', p_distance_m: 5000, p_duration_s: 600 }))[0];
+assert.ok(quote.fare_cents >= quote.min_fare_cents && quote.min_fare_cents > 0 && quote.zone === 'urban');
+const nuevo = { p_origin_lng: -63.1821, p_origin_lat: -17.7833, p_dest_lng: -63.195, p_dest_lat: -17.7667, p_origin_text: 'A', p_dest_text: 'B', p_offered_fare_cents: quote.fare_cents, p_passenger_count: 1, p_service_kind: 'taxi' };
+const rideId = await okRpc('create_ride', nuevo);
+await falla('create_ride', nuevo, 'passenger_has_open_ride');
+const mio = async () => (await filas(clienteDemo.from('rides').select('*').eq('passenger_id', 'x'))).length;
+assert.equal(await mio(), 0);
+const ultimo = async () => (await filas(clienteDemo.from('rides').select('*').eq('passenger_id', (await clienteDemo.auth.getSession()).data.session.user.id).order('created_at', { ascending: false }).limit(1).maybeSingle()));
+let r = await ultimo();
+assert.equal(r.status, 'requested');
+assert.deepEqual(parsePoint(r.origin), { lng: -63.1821, lat: -17.7833 });
+
+assert.equal((await okRpc('get_ride_offers', { p_ride_id: rideId })).length, 0);
+avanza(6);
+assert.equal((await okRpc('get_ride_offers', { p_ride_id: rideId })).length, 1);
+avanza(10);
+const ofertas = await okRpc('get_ride_offers', { p_ride_id: rideId });
+assert.equal(ofertas.length, 3);
+for (const o of ofertas) {
+  for (const k of ['offer_id', 'price_cents', 'expires_at', 'driver_full_name', 'rating_avg', 'rating_count', 'union_member_number', 'vehicle_kind', 'ownership', 'vehicle_brand', 'vehicle_model', 'vehicle_color', 'vehicle_plate', 'soat_valid', 'inspection_valid', 'ruat_registered']) assert.ok(o[k] !== undefined, k);
+  assert.ok(Date.parse(o.expires_at) > t);
+}
+await falla('accept_offer', { p_offer_id: `${rideId}:9` }, 'offer_not_found');
+await okRpc('accept_offer', { p_offer_id: ofertas[1].offer_id });
+r = await ultimo();
+assert.equal(r.status, 'assigned');
+assert.equal((await filas(clienteDemo.from('profiles').select('full_name').eq('id', r.driver_id).maybeSingle())).full_name, 'Conductor Demo Dos');
+assert.ok((await filas(clienteDemo.from('vehicles').select('*').eq('id', r.vehicle_id).maybeSingle())).plate.startsWith('DEMO-'));
+assert.equal(await okRpc('get_my_ride_pin', { p_ride_id: rideId }), PIN_DEMO);
+avanza(16);
+assert.equal((await ultimo()).status, 'driver_arrived');
+avanza(10);
+assert.equal((await ultimo()).status, 'in_progress');
+avanza(20);
+r = await ultimo();
+assert.equal(r.status, 'completed');
+assert.ok(r.final_fare_cents > 0 && r.completed_at);
+await okRpc('rate_ride', { p_ride_id: rideId, p_stars: 5 });
+await falla('rate_ride', { p_ride_id: rideId, p_stars: 4 }, 'already_rated');
+assert.equal((await filas(clienteDemo.from('ratings').select('stars').eq('ride_id', rideId).eq('rater_id', r.passenger_id).maybeSingle())).stars, 5);
+// Historial y cancelación
+const cancelable = await okRpc('create_ride', nuevo);
+await okRpc('cancel_ride', { p_ride_id: cancelable, p_reason: 'x' });
+assert.equal((await ultimo()).status, 'cancelled_passenger');
+await falla('cancel_ride', { p_ride_id: cancelable, p_reason: 'x' }, 'invalid_transition');
+
+// --- Conductor ---
+const uid = r.passenger_id;
+await okRpc('upsert_driver_location', { p_lng: -63.19, p_lat: -17.78, p_is_online: true });
+const pedidos = (await okRpc('get_nearby_requests')).map(parseRequest);
+assert.equal(pedidos.length, 3);
+assert.ok(pedidos.every((p) => p.rideId && p.fareCents > 0 && Math.abs(p.origin.lat + 17.78) < 0.05));
+await okRpc('make_offer', { p_ride_id: pedidos[0].rideId, p_price_cents: pedidos[0].fareCents });
+assert.equal((await okRpc('get_nearby_requests')).length, 0);
+const oferta = await filas(clienteDemo.from('ride_offers').select('*').eq('driver_id', uid).eq('status', 'active').limit(1).maybeSingle());
+assert.equal(oferta.ride_id, pedidos[0].rideId);
+const propio = () => filas(clienteDemo.from('rides').select('*').eq('driver_id', uid).in('status', ['assigned', 'driver_arrived', 'in_progress']).order('assigned_at', { ascending: false, nullsFirst: false }).limit(1).maybeSingle());
+assert.equal(await propio(), null);
+avanza(6);
+assert.equal((await propio()).status, 'assigned');
+assert.equal(await filas(clienteDemo.from('ride_offers').select('*').eq('driver_id', uid).eq('status', 'active').limit(1).maybeSingle()), null);
+const viaje = pedidos[0].rideId;
+await falla('start_ride', { p_ride_id: viaje, p_pin: PIN_DEMO }, 'invalid_transition');
+await okRpc('driver_arrived', { p_ride_id: viaje });
+assert.deepEqual(parseStartResult(await okRpc('start_ride', { p_ride_id: viaje, p_pin: '0000' })), { ok: false, error: 'invalid_pin', attemptsLeft: 4 });
+assert.deepEqual(parseStartResult(await okRpc('start_ride', { p_ride_id: viaje, p_pin: PIN_DEMO })), { ok: true });
+assert.equal((await propio()).status, 'in_progress');
+await okRpc('complete_ride', { p_ride_id: viaje });
+assert.equal(await propio(), null);
+const ganancias = await filas(clienteDemo.from('rides').select('*').eq('driver_id', uid).eq('status', 'completed').gte('completed_at', new Date(t - 31 * 86_400_000).toISOString()).order('completed_at', { ascending: false }).limit(1000));
+assert.equal(ganancias.length, 4);
+assert.equal(ganancias[0].id, viaje);
+// PIN bloqueado tras 5 intentos
+await okRpc('upsert_driver_location', { p_lng: -63.19, p_lat: -17.78, p_is_online: true });
+const p2 = (await okRpc('get_nearby_requests'))[0].ride_id;
+await okRpc('make_offer', { p_ride_id: p2, p_price_cents: 1500 });
+avanza(6);
+await okRpc('driver_arrived', { p_ride_id: p2 });
+for (let i = 0; i < 5; i++) await okRpc('start_ride', { p_ride_id: p2, p_pin: '1111' });
+assert.deepEqual(parseStartResult(await okRpc('start_ride', { p_ride_id: p2, p_pin: PIN_DEMO })), { ok: false, error: 'pin_locked', attemptsLeft: 0 });
+await okRpc('cancel_ride', { p_ride_id: p2, p_reason: 'x' });
+assert.equal((await filas(clienteDemo.from('rides').select('status').eq('id', p2).maybeSingle())).status, 'cancelled_driver');
+
+// --- Geo, canal, RPC desconocida ---
+const lugares = (await clienteDemo.functions.invoke('geo', { body: { op: 'search', q: 'viru' } })).data.places;
+assert.deepEqual(lugares.map((l) => l.name), ['Aeropuerto Viru Viru']);
+assert.ok(['id', 'name', 'address', 'lat', 'lng'].every((k) => k in lugares[0]));
+const ruta = (await clienteDemo.functions.invoke('geo', { body: { op: 'route', from: { lat: -17.78, lng: -63.18 }, to: { lat: -17.76, lng: -63.2 } } })).data;
+assert.ok(ruta.distance_m > 0 && ruta.duration_s > 0 && ruta.geometry.length === 2);
+assert.ok((await clienteDemo.functions.invoke('geo', { body: { op: 'x' } })).error);
+let estadoCanal = null;
+clienteDemo.channel('t').on('broadcast', {}, () => {}).subscribe((s) => (estadoCanal = s));
+await Promise.resolve();
+assert.equal(estadoCanal, 'SUBSCRIBED');
+const canalFalso = clienteDemo.channel('t');
+assert.equal(await canalFalso.unsubscribe(), 'ok'); // el removeChannel real lo exige tras salir de la demo
+assert.doesNotThrow(() => canalFalso.teardown());
+assert.equal((await rpc('no_existe')).error.message, 'Función no disponible en modo prueba');
+
+// Cerrar sesión apaga la demo y borra el estado
+await clienteDemo.auth.signOut();
+assert.equal(esDemo(), false);
+assert.equal((await clienteDemo.auth.getSession()).data.session, null);
+assert.ok(avisos >= 2);
+off();
+desactivarDemo();
+console.log('demo.check: ok');
