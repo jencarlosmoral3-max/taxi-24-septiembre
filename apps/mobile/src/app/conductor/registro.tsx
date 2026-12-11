@@ -11,7 +11,7 @@ import { Button, DateField, Text, TextField } from '@/components';
 import { PHOTO_LABELS, PhotoSlot } from '@/components/driver/PhotoSlot';
 import { useSession } from '@/lib/auth';
 import { getMyName, pruneDriverDocs, submitDriverApplication, uploadDriverDoc } from '@/lib/driver';
-import { buildApplication, docPath, fromYmd, MAX_PHOTO_BYTES, applicationState, photoMeta, photoStep, toYmd, type DriverApplication, type Ownership, type PhotoKey } from '@/lib/driverCore';
+import { buildApplication, docPath, pendingApplication, fromYmd, MAX_PHOTO_BYTES, applicationState, photoMeta, photoStep, toYmd, type DriverApplication, type Ownership, type PhotoKey } from '@/lib/driverCore';
 import type { VehicleKind } from '@/lib/labels';
 import { rideErrorCode, rideErrorMessage, uuidv4 } from '@/lib/rideCore';
 import { driverAppKey, useDriverApplication } from '@/lib/useDriver';
@@ -278,7 +278,8 @@ function RegistroForm({ base, ignoreDraft }: { base: { form: Form; photos: Photo
       await submitDriverApplication(buildApplication(f, paths, dates));
       submitted.current = true;
       useDriverDraft.getState().clear();
-      await qc.invalidateQueries({ queryKey: driverAppKey(uid) });
+      qc.setQueryData<DriverApplication | null>(driverAppKey(uid), pendingApplication(f, dates)); // "pendiente" lee el caché: sin esto, con datos viejos mostraría el formulario o volvería al inicio
+      void qc.invalidateQueries({ queryKey: driverAppKey(uid) });
       router.replace('/conductor/pendiente');
     } catch (e) {
       // El servidor no ve alguna foto: se descartan las rutas de esta sesion para que el reintento las suba de nuevo.

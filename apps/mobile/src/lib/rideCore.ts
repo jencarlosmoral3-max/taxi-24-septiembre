@@ -94,6 +94,10 @@ export function rideErrorCode(e: unknown): string | null {
   return Object.keys(MESSAGES).filter((k) => msg.includes(k)).sort((a, b) => b.length - a.length)[0] ?? null;
 }
 
+// invalid_transition solo se calla si, releído el viaje, quedó cerrado (cancelado o vencido) o en lo que el usuario pedía; si no (o si la relectura falló) se avisa.
+const CLOSED_STATUS = ['cancelled_passenger', 'cancelled_driver', 'expired'];
+export const conflictIsBenign = (status: string | null | undefined, wanted?: string) => !!status && (CLOSED_STATUS.includes(status) || status === wanted);
+
 export function rideErrorMessage(e: unknown): string {
   if (e instanceof RideError) return e.message;
   const code = rideErrorCode(e);

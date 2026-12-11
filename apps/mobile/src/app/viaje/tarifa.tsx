@@ -59,8 +59,15 @@ export default function Tarifa() {
   }, [waiting, tries, kind]);
   const request = useMutation({
     mutationFn: createRide,
-    onSettled: () => refreshRide(), // el guarda de ruta lleva a esperando (o a la pantalla del viaje abierto)
+    onSettled: () => void refreshRide(), // el guarda de ruta lleva a esperando (o a la pantalla del viaje abierto); sin esperar: con red lenta el boton no queda en carga
   });
+  // Creado el viaje el boton sigue inactivo (un doble toque no manda otro create_ride) y se relee hasta verlo: el polling solo corre si ya hay viaje en cache.
+  const created = request.isSuccess;
+  useEffect(() => {
+    if (!created) return;
+    const t = setInterval(() => void refreshRide(), 3000);
+    return () => clearInterval(t);
+  }, [created, refreshRide]);
 
   if (!destination) return <Redirect href="/" />;
   if (!ok) return null;
@@ -178,7 +185,7 @@ export default function Tarifa() {
         )}
         <Button
           label="Buscar conductor"
-          loading={request.isPending}
+          loading={request.isPending || created}
           disabled={!!error || !origin || !q || cents === null}
           onPress={() => {
             if (origin && q && cents !== null && !error)

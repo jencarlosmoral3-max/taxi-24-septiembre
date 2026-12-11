@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/rideCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { distanceM, GENERIC_ERROR, nextAnchor, NETWORK_ERROR, TIMEOUT_ERROR, parsePoint, rideErrorCode, rideErrorMessage, RideError, stoppedLongEnough, uuidv4 } from '../rideCore.ts';
+import { conflictIsBenign, distanceM, GENERIC_ERROR, nextAnchor, NETWORK_ERROR, TIMEOUT_ERROR, parsePoint, rideErrorCode, rideErrorMessage, RideError, stoppedLongEnough, uuidv4 } from '../rideCore.ts';
 
 // Errores de PostgREST: el texto del `raise exception` llega en message.
 for (const code of ['fare_below_minimum', 'rate_limited', 'fare_raise_limit', 'phone_required', 'not_allowed', 'invalid_route', 'config_missing', 'driver_busy', 'documents_expired', 'offer_expired', 'already_rated', 'passenger_has_open_ride', 'invalid_passenger_count', 'vehicle_kind_mismatch', 'rating_window_closed']) {
@@ -51,4 +51,11 @@ assert.equal(stoppedLongEnough(null, 1e9, 300), false);
 
 assert.match(uuidv4(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 assert.notEqual(uuidv4(), uuidv4());
+// invalid_transition: solo se calla si el viaje quedó cerrado o como se pedía
+assert.equal(conflictIsBenign('cancelled_driver'), true);
+assert.equal(conflictIsBenign('expired'), true);
+assert.equal(conflictIsBenign('in_progress'), false);
+assert.equal(conflictIsBenign('in_progress', 'in_progress'), true);
+assert.equal(conflictIsBenign('completed', 'driver_arrived'), false);
+assert.equal(conflictIsBenign(undefined), false);
 console.log('rideCore.check OK');

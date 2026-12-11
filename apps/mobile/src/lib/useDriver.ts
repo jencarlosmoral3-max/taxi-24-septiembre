@@ -15,7 +15,7 @@ import { getMyDriverApplication, getNearbyRequests, setDriverLocation } from './
 import { applicationState, heartbeatFailure, locationIntervalMs, offerRemainingMs, summarizeEarnings, type EarnedRide, type NearbyRequest } from './driverCore';
 import { esDemo } from './demo';
 import { useBroadcast } from './realtime';
-import { RideError, rideErrorCode, rideErrorMessage, parsePoint, type LatLng } from './rideCore';
+import { RideError, conflictIsBenign, rideErrorCode, rideErrorMessage, parsePoint, type LatLng } from './rideCore';
 import { supabase } from './supabase';
 import { alertDriverError } from './unionContact';
 import { useRideSession, useRideSessionHydrated } from './useRide';
@@ -638,24 +638,39 @@ export function useMyPosition(): LatLng | null {
 }
 
 // Ejecuta una accion del viaje: avisa el error en español y siempre relee el viaje (la pantalla navega por el estado de la base).
+// opts.to: estado en que deja el viaje la accion; si tuvo exito se escribe ya en el cache para que el boton no vuelva a activarse sobre datos viejos.
 export function useDriverAction() {
   const uid = useSession()?.user.id;
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const inflight = useRef(false); // ref: dos toques seguidos no se cuelan antes de que React pinte `busy`
-  const run = async <T,>(fn: () => Promise<T>, opts: { silent?: boolean } = {}): Promise<T | undefined> => {
+  const run = async <T,>(fn: () => Promise<T>, opts: { silent?: boolean; to?: RideStatus } = {}): Promise<T | undefined> => {
     if (inflight.current) return undefined;
     inflight.current = true;
     setBusy(true);
+    let reread = false;
     try {
-      return await fn();
+      const out = await fn();
+      const { to } = opts;
+      if (to) qc.setQueryData<DriverRide | null>(driverRideKey(uid), (r) => (r ? { ...r, status: to, completedAt: to === 'completed' ? Date.now() : r.completedAt } : r));
+      return out;
     } catch (e) {
-      if (!opts.silent && rideErrorCode(e) !== 'invalid_transition') Alert.alert('No se pudo completar', rideErrorMessage(e)); // el viaje ya cambio: la relectura mueve la pantalla
+      if (!opts.silent) {
+        if (rideErrorCode(e) !== 'invalid_transition') Alert.alert('No se pudo completar', rideErrorMessage(e));
+        else {
+          // El viaje ya cambio: la relectura mueve la pantalla; solo se calla si quedo cerrado o como se pedia (en curso o relectura fallida: se avisa).
+          reread = true;
+          void qc.refetchQueries({ queryKey: driverRideKey(uid) }).then(() => {
+            const failed = qc.getQueryState(driverRideKey(uid))?.status === 'error';
+            if (failed || !conflictIsBenign(qc.getQueryData<DriverRide | null>(driverRideKey(uid))?.status, opts.to)) Alert.alert('No se pudo completar', rideErrorMessage(e));
+          });
+        }
+      }
       return undefined;
     } finally {
       inflight.current = false;
       setBusy(false);
-      void qc.refetchQueries({ queryKey: driverRideKey(uid) }); // sin esperar: con red lenta el boton no queda en carga
+      if (!reread) void qc.refetchQueries({ queryKey: driverRideKey(uid) }); // sin esperar: con red lenta el boton no queda en carga
       qc.invalidateQueries({ queryKey: earningsKey(uid) });
     }
   };

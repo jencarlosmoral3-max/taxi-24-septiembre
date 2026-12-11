@@ -42,6 +42,7 @@ function SolicitudCard({ request, receivedAt }: { request: NearbyRequest; receiv
   const [custom, setCustom] = useState<number | null>(null);
   const [customError, setCustomError] = useState<string>();
   const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false); // oferta enviada: no se permite otra mientras la guarda no lleve a "esperando"
   const [error, setError] = useState<string>();
   const sendGuard = useRef(false); // ref: un doble toque no crea dos ofertas (el estado llega tarde)
   // Segundos del servidor (expires_in_s), sin depender del reloj del telefono. Al llegar a 0 se muestra "Pedido vencido" y se relee la lista: el servidor excluye los vencidos y respeta las tarifas subidas.
@@ -68,6 +69,7 @@ function SolicitudCard({ request, receivedAt }: { request: NearbyRequest; receiv
       // La fase se decide por la base: se relee y la guarda lleva a "esperando".
       void Promise.all([qc.refetchQueries({ queryKey: ['driver-offer', uid] }), qc.invalidateQueries({ queryKey: nearbyKey(uid) })]);
       setSheet(false);
+      setSent(true);
     } catch (e) {
       const code = rideErrorCode(e);
       const msg = code === 'documents_expired' ? 'Tu SOAT o tu inspección vehicular venció. Escribe al sindicato para actualizarlos.' : rideErrorMessage(e);
@@ -81,7 +83,12 @@ function SolicitudCard({ request, receivedAt }: { request: NearbyRequest; receiv
   };
   const total = fare + (extraBs === 'pickup' ? surcharge : (extraBs ?? 0) * 100);
   const timeUp = left <= 0;
-  const expired = timeUp || sending;
+  const expired = timeUp || sending || sent;
+  useEffect(() => {
+    if (!sent) return;
+    const t = setTimeout(() => setSent(false), 10_000); // si la relectura no llega (sin red) el botón no queda bloqueado para siempre
+    return () => clearTimeout(t);
+  }, [sent]);
   useEffect(() => {
     if (timeUp) qc.invalidateQueries({ queryKey: nearbyKey(uid) });
   }, [timeUp, qc, uid]);

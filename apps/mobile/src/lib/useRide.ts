@@ -2,7 +2,7 @@
 // Los eventos solo avisan "algo cambio": la verdad se relee de la base (un evento perdido no deja el estado viejo).
 import type { Enums } from '@vyro/db-types';
 import { focusManager, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { Alert, AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
@@ -117,7 +117,7 @@ export function useActiveRide(poll = false) {
 export function useRefreshRide() {
   const qc = useQueryClient();
   const uid = useSession()?.user.id;
-  return () => qc.refetchQueries({ queryKey: rideKey(uid) });
+  return useCallback(() => qc.refetchQueries({ queryKey: rideKey(uid) }), [qc, uid]);
 }
 
 export const placeOf = (p: LatLng | null, text: string | null): Place | null => (p ? { name: text || 'Mi ubicación', address: '', ...p } : null);

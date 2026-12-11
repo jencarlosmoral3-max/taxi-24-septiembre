@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Chip, Text } from '@/components';
 import { useSession } from '@/lib/auth';
-import { rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
+import { conflictIsBenign, rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
 import { useRideGuard } from '@/lib/rideUi';
 import { cancelRide } from '@/lib/rides';
 import { rideKey, useActiveRide, useRefreshRide, type ActiveRide } from '@/lib/useRide';
@@ -33,9 +33,12 @@ export default function Cancelar() {
       void refreshRide();
     },
     onError: (e) => {
-      // El servidor ya cerro el viaje (cancelado o vencido): se relee y la guarda mueve al usuario, sin alarmar.
-      if (rideErrorCode(e) === 'invalid_transition') void refreshRide();
-      else Alert.alert('No se pudo cancelar', rideErrorMessage(e));
+      if (rideErrorCode(e) !== 'invalid_transition') return Alert.alert('No se pudo cancelar', rideErrorMessage(e));
+      // Se relee: si el viaje ya esta cerrado la guarda mueve al usuario sin alarmar; si sigue en curso o la relectura falla, se avisa.
+      void refreshRide().then(() => {
+        const failed = qc.getQueryState(rideKey(uid))?.status === 'error';
+        if (failed || !conflictIsBenign(qc.getQueryData<ActiveRide | null>(rideKey(uid))?.status)) Alert.alert('No se pudo cancelar', rideErrorMessage(e));
+      });
     },
   });
 
