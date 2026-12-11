@@ -3,6 +3,8 @@
 Documento vivo. Se actualiza al cerrar cada iteración o PR.
 
 ## Reanudación
+- **2026-12-11 · HITO ACTIVO, Vyro lista para producción (aprobado por el CTO):** [`plan-produccion-final.md`](plan-produccion-final.md). Etapas 0 a 8. **Siguiente paso concreto:** cerrar la etapa 0 (gates y PR de `fix/mobile-produccion`), luego etapa 1 (backend y SOS) y etapa 2 (dos propuestas visuales, elige el CTO).
+
 - **2026-12-10 · Auditoría y errores de producción (EN CURSO):** [`plan-auditoria-produccion.md`](plan-auditoria-produccion.md). Rama `fix/mobile-produccion` pusheada sin PR: faltan los gates, la prueba en el emulador y el PR. Causa del "error de conexión" y de la carga infinita al cancelar: un bucle de `register_push_token` (~11 por segundo en el teléfono) sumado a mutaciones que esperaban la relectura.
 
 - **2026-12-10 · Modo demo en la app móvil:** botón "Probar la app (demo)" en el login: pasajero y conductor completos con datos ficticios en memoria, sin cuenta y sin backend. Plan y resultado: [`docs/plan-demo-movil.md`](plan-demo-movil.md); decisiones y riesgos aceptados en [`decisiones.md`](decisiones.md#2026-12-10--modo-demo-en-la-app-móvil). Al agregar una RPC o un método nuevo de `supabase` en la app hay que sumarlo a `apps/mobile/src/lib/demo.ts`. **APK release probado (2026-12-10):**
