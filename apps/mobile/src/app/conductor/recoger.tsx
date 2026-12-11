@@ -93,9 +93,9 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
       </View>
       {sosStatus}
       <View style={styles.row}>
-        {at && <Button label="Navegar" variant="secondary" style={styles.flex} onPress={() => openNavigation(at.lat, at.lng)} />}
-        <Button label="Llamar" variant="secondary" style={styles.flex} onPress={call} disabled={busy} />
-        <Button label="SOS" variant="danger" style={styles.flex} accessibilityLabel="SOS, enviar alerta de emergencia" onPress={askSos} />
+        {at && <Button label="Navegar" variant="secondary" style={styles.action} onPress={() => openNavigation(at.lat, at.lng)} />}
+        <Button label="Llamar" variant="secondary" style={styles.action} onPress={call} disabled={busy} />
+        <Button label="SOS" variant="danger" style={styles.action} accessibilityLabel="SOS, enviar alerta de emergencia" onPress={askSos} />
       </View>
       {here ? <Button label="Iniciar viaje" onPress={() => setSheet(true)} /> : <Button label="Llegué" loading={busy} onPress={() => run(() => driverArrived(ride.id))} />}
       <Pressable accessibilityRole="button" accessibilityLabel="Cancelar viaje" disabled={busy} onPress={ask} style={styles.cancel}>
@@ -136,8 +136,8 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
   flex: { flex: 1 },
+  action: { flex: 1, paddingHorizontal: theme.spacing['2xs'] }, // tres botones en 360 dp: con el relleno normal "Navegar" se parte en dos lineas
   pin: { ...theme.typography.amount32, letterSpacing: theme.spacing.md },
   rating: { alignItems: 'flex-end' },
-  sos: { padding: theme.spacing.sm, borderRadius: theme.radii.input, backgroundColor: theme.colors.surface2, borderWidth: 1, borderColor: theme.colors.danger },
   cancel: { minHeight: theme.size.touchMin, alignItems: 'center', justifyContent: 'center', marginTop: theme.spacing.xl }, // lejos del boton principal: evita cancelar sin querer
 });

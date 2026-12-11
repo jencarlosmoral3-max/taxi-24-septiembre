@@ -3,7 +3,23 @@
 Documento vivo. Se actualiza al cerrar cada iteración o PR.
 
 ## Reanudación
-- **2026-12-10 · Modo demo en la app móvil:** botón "Probar la app (demo)" en el login: pasajero y conductor completos con datos ficticios en memoria, sin cuenta y sin backend. Plan y resultado: [`docs/plan-demo-movil.md`](plan-demo-movil.md); decisiones y riesgos aceptados en [`decisiones.md`](decisiones.md#2026-12-10--modo-demo-en-la-app-móvil). Al agregar una RPC o un método nuevo de `supabase` en la app hay que sumarlo a `apps/mobile/src/lib/demo.ts`. **Siguiente paso concreto:** compilar un APK release con el botón (el último, `vyro-2026-12-09.apk`, no lo trae) y probarlo en el Samsung J7. No verificado: APK release, teléfono real, TalkBack, iOS.
+- **2026-12-10 · Modo demo en la app móvil:** botón "Probar la app (demo)" en el login: pasajero y conductor completos con datos ficticios en memoria, sin cuenta y sin backend. Plan y resultado: [`docs/plan-demo-movil.md`](plan-demo-movil.md); decisiones y riesgos aceptados en [`decisiones.md`](decisiones.md#2026-12-10--modo-demo-en-la-app-móvil). Al agregar una RPC o un método nuevo de `supabase` en la app hay que sumarlo a `apps/mobile/src/lib/demo.ts`. **APK release probado (2026-12-10):**
+  - **Archivo:** `~/Documents/taxi-24-septiembre-apk/vyro-2026-12-10-universal.apk`.
+    - Origen: `main` 85156f2 más el fix de `recoger.tsx` de este PR.
+    - ABIs armeabi-v7a, arm64-v8a y x86_64; 108 MB.
+    - sha256 `97aa9f0e…49116fca`; firma SHA-1 `5e8f16…f625`.
+    - Bundle: URL remota 1, URLs locales 0, `service_role` 0.
+  - **Recorrido:** completo, pasajero y conductor, en el emulador a 360×640 dp (tamaño J7).
+  - **Backend:** 0 peticiones al remoto durante la demo (logs de Supabase).
+  - **Gate de UI** (`web-design-guidelines` + `impeccable audit`), corrido tarde para el #66: [`auditoria-ui-demo-movil.md`](auditoria-ui-demo-movil.md). Puntaje 11/16. Quedan registrados, sin arreglar: el aviso de GPS tapa títulos, `busy` pegado en `Button` y "1 viajes".
+  - **Build:**
+    - Antes de compilar: exportar `apps/mobile/.env` (remoto), `EXPO_PUBLIC_UNION_WHATSAPP`, `GOOGLE_SERVICES_JSON` y `ANDROID_HOME`, y limpiar la caché de Metro.
+    - Compilar: `prebuild` + `assembleRelease --max-workers=3`, con el emulador apagado.
+    - Para probar en el emulador hay que sumar `x86_64` a `-PreactNativeArchitectures`; sin eso el APK se cierra al abrir (`libreactnative.so`).
+  - **Siguiente paso concreto:**
+    1. Compilar el APK solo ARM (72 MB, más liviano para pasar por WhatsApp). El intento del 2026-12-10 lo cortó el sistema por falta de memoria; correrlo sin otra cosa abierta.
+    2. Probar en el Samsung J7.
+  - **No verificado:** teléfono real, TalkBack, letra del sistema al máximo, horizontal, iOS.
 
 - **2026-12-09 · Toda Bolivia (PR #63, mergeado):** pin, búsqueda y tarifa abiertas a todo el país (ver [`decisiones.md`](decisiones.md#2026-12-09--servicio-en-toda-bolivia)). Verificado: 831 pgTAP, 24 tests de `geo`, typecheck, CI verde. **En producción (OK del CTO 2026-12-09):** migración `fare_zone_bolivia` aplicada al remoto por MCP (comprobado por SQL: Cochabamba urbana, SCZ-Cochabamba y Montero-Warnes intermunicipal, SCZ urbana); `geo` v8 desplegada por el CTO; APK `~/Documents/taxi-24-septiembre-apk/vyro-2026-12-09.apk` (main 675995e, 72 MB, sha256 a2e56564…bfbe43183a, bundle apunta al remoto, WhatsApp del sindicato incluido). Build: exportar `.env` al proceso (si no, `.env.local` apunta al Supabase local), `EXPO_PUBLIC_UNION_WHATSAPP`, `GOOGLE_SERVICES_JSON` y `ANDROID_HOME` antes de `expo prebuild` + `assembleRelease`. No verificado: búsqueda real con `countrycode:bo` contra Geoapify, pin y viaje fuera de SCZ en dispositivo. Codex: hallazgo de caja rectangular aceptado y registrado. Viajes entre departamentos (>150 km) siguen rechazados a propósito (decisión del CTO). Pendiente menor: sin GPS, la cámara y el origen por defecto son el centro de Santa Cruz (`index.tsx` `setPickup(lastCenter.current ?? SANTA_CRUZ)`, `rideUi.tsx` `FALLBACK_ORIGIN`); quien esté en otra ciudad sin GPS debe mover el mapa.
 
