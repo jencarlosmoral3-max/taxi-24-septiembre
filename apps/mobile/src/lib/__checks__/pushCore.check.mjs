@@ -26,27 +26,47 @@ const r = createRegistrar(async (t) => {
   sent.push(t);
   if (fail) throw new Error('rpc');
 });
-await assert.rejects(r.register('a'));
+await assert.rejects(r.register('u1', 'a'));
 assert.equal(r.current(), null); // error: no queda marcado, reintenta
 fail = false;
-await Promise.all([r.register('a'), r.register('a')]);
-await r.register('a');
+await Promise.all([r.register('u1', 'a'), r.register('u1', 'a')]);
+await r.register('u1', 'a');
 assert.deepEqual(sent, ['a', 'a']); // reintento + una sola vez
-await r.register('b');
+await r.register('u1', 'b');
 assert.deepEqual(sent, ['a', 'a', 'b']);
+await r.register('u2', 'b'); // otra cuenta con el mismo token: se registra de nuevo
+assert.deepEqual(sent, ['a', 'a', 'b', 'b']);
 r.reset();
-await r.register('b');
-assert.equal(sent.length, 4);
+await r.register('u2', 'b');
+assert.equal(sent.length, 5);
+
+// stop() espera el vuelo en curso y bloquea los nuevos
 let release;
 const r2 = createRegistrar((t) => (t === 'x' ? new Promise((res) => (release = res)) : Promise.resolve()));
-const pending = r2.register('x');
+const pending = r2.register('u', 'x');
 const stopping = r2.stop();
 release();
 await Promise.all([pending, stopping]);
 assert.equal(r2.current(), 'x');
-await r2.register('y');
+await r2.register('u', 'y');
 assert.equal(r2.current(), 'x'); // detenido: no registra
 r2.reset();
-await r2.register('y');
+await r2.register('u', 'y');
 assert.equal(r2.current(), 'y');
+
+// dos vuelos con tokens distintos: stop() espera ambos (también si uno falla)
+const done = [];
+const rel = {};
+const r3 = createRegistrar((t) => new Promise((res, rej) => (rel[t] = { res: () => (done.push(t), res()), rej: () => (done.push(t), rej(new Error('x'))) })));
+const p1 = r3.register('u', 't1');
+const p2 = r3.register('u', 't2');
+const stop3 = r3.stop().then(() => done.push('stop'));
+rel.t1.res();
+await p1;
+await Promise.resolve();
+assert.ok(!done.includes('stop')); // t2 sigue en vuelo
+rel.t2.rej();
+await assert.rejects(p2);
+await stop3;
+assert.deepEqual(done, ['t1', 't2', 'stop']);
 console.log('pushCore ok');
