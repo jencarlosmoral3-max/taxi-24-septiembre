@@ -202,3 +202,12 @@ Aprobado por: CTO en sesión (2026-12-10, "implementa un botón demo para la app
 | La demo no abre si el teléfono guarda una sesión real (token vencido y sin red muestra el login) | La salida de la demo limpia los datos locales y borraría los del usuario real | Ese usuario necesita internet para volver a entrar | Quitar el chequeo en `entrarDemo` |
 
 Riesgos aceptados por el chairman: (1) si un latido de GPS cae en los milisegundos entre apagar la demo y desmontar la pantalla, sale una petición sin token que el servidor rechaza; (2) si el almacenamiento del teléfono tarda más de 4 s al arrancar tras matar la app en plena demo, puede quedar el modo conductor guardado. Costo: ninguno.
+
+## 2026-12-10 · APK release del demo y gate de UI
+Pedido del CTO en sesión (2026-12-10): "adelante con el apk release" y "si tienes el emulador no pruebas las apks, ni usas skills". Reporte: [`auditoria-ui-demo-movil.md`](auditoria-ui-demo-movil.md).
+
+| Decisión | Por qué | Evidencia | Cómo revertir |
+|---|---|---|---|
+| Botones Navegar/Llamar/SOS de `conductor/recoger.tsx` con relleno horizontal de 4 dp (estilo `action`) | A 360 dp (J7) "Navegar" se partía en dos líneas: tres botones de ~99 dp con relleno de 24 | Captura `r13-recoger.png` a 360×640 dp en el APK release. Codex `verify-fix`: `partial` por las filas de 2 botones de `en-curso.tsx`; se justifica porque ahí quedan ~106 dp para el texto y en las capturas a 360 dp entran en una línea (`r15`, `r06`). El riesgo queda solo con la letra del sistema al máximo | Revertir el commit |
+| Para probar un APK release en el emulador x86_64 se compila también `x86_64`; el APK que se entrega sigue siendo solo ARM | Sin x86_64 el release se cierra al abrir en el emulador (`libreactnative.so`); un APK de 3 ABIs pesa 108 MB contra 72 MB | Recorrido completo en `quivo_trufi3` con el universal | — |
+| Hallazgos de la auditoría que no se arreglan en este PR: aviso de GPS flotante que tapa títulos, `busy` que probablemente queda pegado en `Button`, "1 viajes" en la etiqueta de ganancias | Son anteriores al demo y cada uno es su propio cambio (PRs chicos de un tema) | `auditoria-ui-demo-movil.md` | — |
