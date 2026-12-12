@@ -261,7 +261,7 @@ Aprobado por: CTO en sesión (2026-12-11, plan de producción, etapa 5). Migraci
 | `delete_my_account` borra la fila y devuelve también `qr:<ruta>`; `delete-account` borra ese bucket | Eliminar la cuenta debe borrar el QR | **Requiere redeploy de `delete-account`.** Con la función vieja y la migración aplicada, la cuenta se anonimiza y el QR deja de ser legible para pasajeros (fila borrada, conductor suspendido), pero el archivo queda huérfano (la vieja intenta quitar `qr:...` de driver-docs: no existe, sin error). Las rutas quedan en `admin_audit.detail.storage_paths` para borrarlas a mano | Redesplegar la versión anterior |
 | Sin brillo automático ni `expo-brightness` | Solo se aprobó `expo-sharing` como dependencia nueva | El conductor sube el brillo a mano | — |
 
-Orden de despliegue: 1) función `delete-account` (acepta la respuesta vieja y la nueva), 2) migración `20261212120000` al remoto, 3) merge a `main` (publica el panel, que ya llama a `admin_driver_qrs`) y 4) el APK (lee `payment_method`). No aplicado al remoto. El QR vigente se fija con el id y la versión del objeto de Storage: si el dueño borra y resube el mismo nombre, o hace upsert, el pasajero deja de verlo hasta que vuelva a fijarlo con `set_my_qr`.
+Orden de despliegue: 1) función `delete-account` (acepta la respuesta vieja y la nueva), 2) migración `20261212120000` al remoto, 3) merge a `main` (publica el panel, que ya llama a `admin_driver_qrs`) y 4) el APK (lee `payment_method`). **Aplicado el 2026-12-12** en ese orden (pasos 1 a 3; falta el APK). El QR vigente se fija con el id y la versión del objeto de Storage: si el dueño borra y resube el mismo nombre, o hace upsert, el pasajero deja de verlo hasta que vuelva a fijarlo con `set_my_qr`.
 
 ### Protección de `main` también para administradores (2026-12-12)
 - **Qué:** `enforce_admins` activo en la protección de `main`. Nadie mergea sin los checks `typecheck`, `lint`, `build-admin`, `db-test` y `deno-geo` en verde, tampoco los administradores del repo.
@@ -275,3 +275,14 @@ Riesgos aceptados del cobro con QR (revisión de seguridad, 2026-12-12):
 - **Tope de 3 objetos:** se puede saltar con subidas concurrentes o con URLs firmadas de subida creadas antes de llegar al tope (la política cuenta al insertar). Los objetos extra no son legibles por pasajeros: solo cuenta el vigente. Es abuso de espacio, no de datos.
 - **Tipo de archivo:** el bucket valida el mime en la subida, pero un copy posterior no vuelve a validarlo. Un objeto no es legible por pasajeros si no es el vigente con su id y versión, y la app solo dibuja imágenes.
 - **Sin versión:** `set_my_qr` rechaza un objeto sin `version` (falla en cerrado).
+
+### Permiso amplio del CTO (2026-12-12)
+- **Qué:** el CTO escribió "tienes todos mis permisos para tomar las decisiones que necesitas", en respuesta al pedido de redesplegar `delete-account` y de detener contenedores de otros proyectos.
+- **Uso que se le dio:** redeploy de `delete-account` (v2) y migración `20261212120000_driver_qr` en el remoto; `docker stop` de los 15 contenedores de otros proyectos de la máquina (erp-multitiendas, sistema-contable-tiquipaya, clarita-al-rescate, farmavida-odoo, sistema_propio, quivo-control-osrm), confirmado por el CTO ("no se está usando ahora mismo").
+- **Lo que NO cubre por criterio propio:** reescribir el historial de `main` (force push) para quitar correos viejos, borrar datos o usuarios del remoto, o contratar servicios. Eso se vuelve a preguntar.
+- **Cómo revertir los contenedores:** `docker start <nombre>`; los datos siguen en sus volúmenes.
+
+### Correos personales en documentos del repo público (2026-12-12)
+- **Qué:** PR #74 reemplazó los correos personales de `backlog.md`, `decisiones.md` y `handoff.md` por "cuenta del CTO". Siguen en el historial de git.
+- **Por qué:** el repo es público (hallazgo F10 de la revisión legal).
+- **Pendiente del CTO:** decidir si se reescribe el historial (exige force push sobre `main`).
