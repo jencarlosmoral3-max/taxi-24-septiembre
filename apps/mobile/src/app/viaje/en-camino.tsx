@@ -9,7 +9,7 @@ import { QuickMessages } from '@/components/QuickMessages';
 import { socioTag } from '@/lib/driverCore';
 import { VEHICLE_NOUN } from '@/lib/labels';
 import { distanceM, rideErrorMessage, staleMinutes } from '@/lib/rideCore';
-import { goToCancel, RideMap, SosConfirm, SosSent, useHardwareBack, useRideGuard, useShareTrip, useSosSend, useTripPoints } from '@/lib/rideUi';
+import { RideMap, SosConfirm, SosSent, useGoToCancel, useHardwareBack, useRideGuard, useShareTrip, useSosSend, useTripPoints } from '@/lib/rideUi';
 import { getRideContact } from '@/lib/rides';
 import { useActiveRide, useRideSession, useRidePin, useTripDriver, DRIVER_PLACEHOLDER } from '@/lib/useRide';
 import { useTrustedContact } from '@/lib/useTrustedContact';
@@ -43,6 +43,7 @@ export default function EnCamino() {
   const { send, start: startSos } = useSosSend(ride?.id);
   const { sharing, share } = useShareTrip(ride?.id, sos !== 'closed');
   const { contact } = useTrustedContact();
+  const goToCancel = useGoToCancel();
   useHardwareBack(sos === 'closed' ? goToCancel : () => setSos('closed'));
   const [now, setNow] = useState(Date.now);
   useEffect(() => {

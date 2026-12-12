@@ -2,7 +2,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Camera, GeoJSONSource, Layer, Marker, type LngLat } from '@maplibre/maplibre-react-native';
 import * as Location from 'expo-location';
-import { router, useFocusEffect, useNavigation, useRouter } from 'expo-router';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useMutation, useMutationState } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -212,7 +212,10 @@ export function SosConfirm({ onSend, onCancel }: { onSend: () => void; onCancel:
   );
 }
 
-export const goToCancel = () => router.navigate('/viaje/cancelar');
+export function useGoToCancel() {
+  const router = useRouter();
+  return useCallback(() => router.navigate('/viaje/cancelar'), [router]);
+}
 
 export function routeFor(s: RideStatus) {
   if (s === 'requested') return '/viaje/esperando';

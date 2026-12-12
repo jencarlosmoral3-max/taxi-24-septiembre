@@ -1,5 +1,5 @@
 import { Camera, type LngLat } from '@maplibre/maplibre-react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import { theme } from '@/theme/theme';
 const SANTA_CRUZ: LngLat = [-63.1821, -17.7833];
 
 export default function FijarDestino() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const origin = useTripDraft((s) => s.origin);
   const setDestination = useTripDraft((s) => s.setDestination);

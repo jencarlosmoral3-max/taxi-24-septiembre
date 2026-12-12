@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Camera, type CameraRef, Marker } from '@maplibre/maplibre-react-native';
-import { router, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
@@ -22,10 +22,10 @@ import { theme } from '@/theme/theme';
 const SANTA_CRUZ: [number, number] = [-63.1821, -17.7833];
 const FOLLOW_M = 150; // la cámara solo se mueve cuando el conductor se aleja esto de donde la dejó
 
-const profileButton = <RoundButton icon="account-outline" label="Perfil" onPress={() => router.push('/perfil')} />;
 
 export default function ConductorHome() {
   const router = useRouter();
+  const profileButton = <RoundButton icon="account-outline" label="Perfil" onPress={() => router.push('/perfil')} />;
   const { ok: idle, loading, rideFailed, rideError, refetchRide, rideFetching, connectionLost } = useDriverPhaseGuardInfo(['idle']);
   const q = useApplicationState();
   const application = q.state;

@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
-import { router } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 
@@ -37,6 +37,7 @@ function Row({ icon, label, onPress, danger, busy }: { icon: React.ComponentProp
 }
 
 export default function Perfil() {
+  const router = useRouter();
   const session = useSession();
   const phone = useMyPhone(session?.user.id).data;
   const app = useDriverApplication();

@@ -1,6 +1,6 @@
 import { Camera, type CameraRef, Marker, type LngLat } from '@maplibre/maplibre-react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Redirect, router, useFocusEffect, useIsFocused, useRouter } from 'expo-router';
+import { Redirect, useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, AppState, Image, Linking, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -422,6 +422,7 @@ function Tap({ children, style, onPress, accessibilityLabel, accessibilityHint }
 
 // Casa / Trabajo: con lugar guardado va directo; sin guardar abre el mapa para fijarlo (mismo flujo que la búsqueda de destino).
 function Shortcut({ kind, place, onPick }: { kind: SavedKind; place: Place | undefined; onPick: (p: Place) => void }) {
+  const router = useRouter();
   const label = SAVED_LABEL[kind];
   return (
     <Tap
@@ -437,6 +438,7 @@ function Shortcut({ kind, place, onPick }: { kind: SavedKind; place: Place | und
 
 // Marca y perfil sobre el mapa.
 function Header({ insets }: { insets: { top: number } }) {
+  const router = useRouter();
   return (
     <>
       <Image

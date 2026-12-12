@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Redirect, router } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,6 +22,7 @@ const KINDS: { kind: VehicleKind; icon: 'car' | 'motorbike' }[] = [
 ];
 
 export default function Tarifa() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const origin = useTripDraft((s) => s.origin);
   const destination = useTripDraft((s) => s.destination);
