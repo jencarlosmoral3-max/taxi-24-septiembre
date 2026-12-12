@@ -65,7 +65,7 @@ declare
 begin
   if private.is_anon() or v_uid is null then raise exception 'not_allowed' using errcode = '42501'; end if;
   if p_ride_id is null or p_code is null or p_client_id is null then raise exception 'invalid_input' using errcode = 'P0001'; end if;
-  select * into v_ride from public.rides where id = p_ride_id for update; -- serializa los límites por viaje
+  select * into v_ride from public.rides where id = p_ride_id for no key update; -- serializa los envíos por viaje sin bloquear las FK ni los cambios de estado ajenos
   if not found then raise exception 'ride_not_found' using errcode = 'P0001'; end if;
   v_is_passenger := v_ride.passenger_id = v_uid;
   if not v_is_passenger and v_ride.driver_id is distinct from v_uid then raise exception 'not_allowed' using errcode = '42501'; end if;
