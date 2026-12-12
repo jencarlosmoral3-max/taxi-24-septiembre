@@ -9,6 +9,7 @@ type Props = {
   children: ReactNode; // contenido: se desplaza si no entra
   footer?: ReactNode; // acción principal: fija abajo
   above?: ReactNode; // controles sobre el borde superior de la hoja (p. ej. centrar)
+  maxHeight?: number; // tope de la hoja; por defecto 75 % de la pantalla
   animateKey?: string; // al cambiar vuelve a entrar (cambio de estado)
 };
 
@@ -16,7 +17,7 @@ const { sheet } = theme.motion;
 const ease = Easing.bezier(...theme.motion.ease);
 
 // Hoja inferior del mapa: pegada al borde, sin modal ni fondo oscurecido; el mapa sigue a la vista.
-export function MapSheet({ children, footer, above, animateKey }: Props) {
+export function MapSheet({ children, footer, above, maxHeight, animateKey }: Props) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const reduce = useReduceMotion();
@@ -43,7 +44,7 @@ export function MapSheet({ children, footer, above, animateKey }: Props) {
           {above}
         </View>
       )}
-      <View style={[styles.sheet, { maxHeight: height * 0.75, paddingBottom: insets.bottom + theme.spacing.md }]}>
+      <View style={[styles.sheet, { maxHeight: maxHeight ?? height * 0.75, paddingBottom: insets.bottom + theme.spacing.md }]}>
         <View style={styles.handle} />
         <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" bounces={false}>
           {children}

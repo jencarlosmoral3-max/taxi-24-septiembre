@@ -3,7 +3,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Link, Redirect, router, useFocusEffect, useIsFocused } from 'expo-router';
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, AppState, Image, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Animated, AppState, Image, Linking, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, MapSheet, PulseDot, RoundButton, Text, VyroMap } from '@/components';
@@ -31,6 +31,7 @@ export default function Index() {
 
 function PassengerHome() {
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   // Reanudar: al abrir la app (o volver al inicio) con un viaje abierto, ir a la pantalla de su estado.
   const { status } = useActiveRide();
   useFocusEffect(
@@ -258,6 +259,7 @@ function PassengerHome() {
       <Header insets={insets} />
 
       <MapSheet
+        maxHeight={height - (height - theme.size.sheetRest) / 2 - theme.size.pulse / 2 - theme.spacing.sm} // con letra grande el pin no queda tapado por la hoja
           above={fix && !mapError ? <RoundButton icon="crosshairs-gps" label="Centrar en mi ubicación" onPress={centerOnFix} /> : undefined}
           footer={
             mapError ? undefined : needsConfirm ? (
