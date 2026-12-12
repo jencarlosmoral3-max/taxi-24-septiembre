@@ -262,3 +262,10 @@ Aprobado por: CTO en sesión (2026-12-11, plan de producción, etapa 5). Migraci
 | Sin brillo automático ni `expo-brightness` | Solo se aprobó `expo-sharing` como dependencia nueva | El conductor sube el brillo a mano | — |
 
 Orden de despliegue: migración, redeploy de `delete-account`, y después el APK (la app nueva lee `payment_method`). No aplicado al remoto.
+
+### Protección de `main` también para administradores (2026-12-12)
+- **Qué:** `enforce_admins` activo en la protección de `main`. Nadie mergea sin los checks `typecheck`, `lint`, `build-admin`, `db-test` y `deno-geo` en verde, tampoco los administradores del repo.
+- **Aprobado por:** CTO en sesión (2026-12-12).
+- **Por qué:** el PR #72 se mergeó 3 segundos antes de que GitHub registrara los checks de su último commit (solo documentación; el CI de `main` terminó en verde).
+- **Riesgo:** en una urgencia con el CI caído no se puede mergear.
+- **Cómo revertir:** `gh api -X DELETE repos/jencarlosmoral3-max/taxi-24-septiembre/branches/main/protection/enforce_admins`.
