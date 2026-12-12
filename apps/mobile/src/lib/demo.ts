@@ -69,6 +69,10 @@ const vehDe = (i: number, k: 'taxi' | 'moto') => `demo-veh-${i}-${k}`;
 const OFERTAS_S = [5, 10, 15]; // segundos tras crear el viaje en que llega cada oferta
 const FACTOR = [1, 1.1, 1.2];
 const OFERTA_VIDA_MS = 120_000;
+const RESPUESTA_MS = 4000; // el otro contesta a un mensaje rápido a los 4 s
+// Mensajes rápidos: rol dueño de cada código y la respuesta simulada del otro.
+const CODIGOS: Record<string, 'pasajero' | 'conductor'> = { at_door: 'pasajero', coming_2min: 'pasajero', cant_find_you: 'pasajero', arriving: 'conductor', outside: 'conductor', traffic: 'conductor' };
+const RESPUESTA = { pasajero: 'arriving', conductor: 'coming_2min' } as const; // clave = rol del usuario
 const ACEPTA_MS = 5000; // el pasajero ficticio acepta la oferta del conductor a los 5 s
 // Segundos desde la asignación: conductor llega, inicia, termina (solo viajes donde el usuario es pasajero).
 const PASOS_S = [15, 25, 45];
@@ -86,9 +90,10 @@ type Viaje = {
 };
 type Pedido = { id: string; origin: Pt; dest: Pt; origin_text: string; dest_text: string; fare: number; passengers: number; comment: string | null };
 type Oferta = { id: string; price: number; created: number; expires: number; status: 'active' | 'accepted' | 'withdrawn'; pedido: Pedido };
+type Mensaje = { id: string; ride_id: string; code: string; at: number }; // solo los del usuario; la respuesta del otro se deriva
 type Estado = {
   viajes: Viaje[]; ofertas: Oferta[]; stars: Record<string, number>; contacto: { name: string; phone: string } | null;
-  pos: Pt; online: boolean; lote: number; n: number; pedidos: Map<string, Pedido>; sosAtendido: boolean;
+  pos: Pt; online: boolean; lote: number; n: number; pedidos: Map<string, Pedido>; sosAtendido: boolean; mensajes: Mensaje[];
 };
 
 function nuevoEstado(): Estado {
@@ -111,7 +116,7 @@ function nuevoEstado(): Estado {
       base('demo-viaje-c3', 'conductor', 5, 0, 100, 'completed', 3200, null),
     ],
     ofertas: [], stars: {}, contacto: { name: 'Contacto Demo', phone: '59100000003' },
-    pos: PLAZA, online: false, lote: 0, n: 0, pedidos: new Map(), sosAtendido: false,
+    pos: PLAZA, online: false, lote: 0, n: 0, pedidos: new Map(), sosAtendido: false, mensajes: [],
   };
 }
 const est = () => (estado ??= nuevoEstado());
@@ -264,6 +269,21 @@ function rpc(nombre: string, a: Args = {}) {
       case 'revoke_trip_shares':
         viajeDe(e, a.p_ride_id);
         return ok(null);
+      case 'send_ride_message': {
+        const v = viajeDe(e, a.p_ride_id);
+        const code = String(a.p_code);
+        const id = String(a.p_client_id);
+        if (!Object.hasOwn(CODIGOS, code)) falla('invalid_input');
+        if (CODIGOS[code] !== v.rol) falla('invalid_code');
+        const previo = e.mensajes.find((m) => m.id === id);
+        if (previo) return previo.ride_id === v.id && previo.code === code ? ok(null) : fallo('invalid_input'); // reintento idempotente
+        if (v.status !== 'assigned' && v.status !== 'driver_arrived') falla('invalid_transition');
+        const propios = e.mensajes.filter((m) => m.ride_id === v.id);
+        if (propios.some((m) => t - m.at < 5000)) falla('message_rate_limited');
+        if (propios.length >= 20) falla('too_many_messages');
+        e.mensajes.push({ id, ride_id: v.id, code, at: t });
+        return ok(null);
+      }
       case 'trigger_sos':
         return ok(`demo-sos-${String(a.p_client_event_id)}`);
       case 'rate_ride': {
@@ -363,6 +383,14 @@ function tabla(nombre: string): Fila[] {
       }));
     case 'ride_offers':
       return e.ofertas.map((o) => ({ id: o.id, ride_id: o.pedido.id, price_cents: o.price, created_at: iso(o.created), expires_at: iso(o.expires), driver_id: UID, status: o.status }));
+    case 'ride_messages':
+      return e.mensajes.flatMap((m) => {
+        const v = e.viajes.find((x) => x.id === m.ride_id)!;
+        const otro = v.rol === 'pasajero' ? (v.driver_id ?? PAX) : PAX;
+        const mio = { id: m.id, ride_id: m.ride_id, sender_id: UID, code: m.code, created_at: iso(m.at) };
+        const resp = { id: `${m.id}:r`, ride_id: m.ride_id, sender_id: otro, code: RESPUESTA[v.rol], created_at: iso(m.at + RESPUESTA_MS) };
+        return ahora() >= m.at + RESPUESTA_MS ? [mio, resp] : [mio];
+      });
     case 'ratings':
       return Object.entries(e.stars).map(([ride_id, stars]) => ({ ride_id, rater_id: UID, stars }));
     case 'profiles':
@@ -407,6 +435,7 @@ class Consulta implements PromiseLike<{ data: unknown; error: Err }> {
   }
   limit(n: number) { this.max = n; return this; }
   maybeSingle() { this.uno = true; return this; }
+  abortSignal() { return this; } // sin red que abortar
   then<R1, R2>(f?: ((v: { data: unknown; error: Err }) => R1 | PromiseLike<R1>) | null, r?: ((e: unknown) => R2 | PromiseLike<R2>) | null) {
     let filas = tabla(this.nombre).filter((x) => this.filtros.every((g) => g(x)));
     const o = this.orden;
