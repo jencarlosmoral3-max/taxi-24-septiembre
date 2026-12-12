@@ -144,7 +144,7 @@ export default function Perfil() {
       )}
 
       <Text variant="body14" muted style={styles.version}>
-        Vyro {Constants.expoConfig?.version ?? ''}
+        Vyro {Constants.expoConfig?.version ?? ''}{Constants.expoConfig?.android?.versionCode ? ` (${Constants.expoConfig.android.versionCode})` : ''}
       </Text>
     </CommonScreen>
   );
