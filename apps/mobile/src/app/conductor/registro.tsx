@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, DateField, Text, TextField } from '@/components';
 import { PHOTO_LABELS, PhotoSlot } from '@/components/driver/PhotoSlot';
 import { useSession } from '@/lib/auth';
-import { useMyName } from '@/lib/profileName';
+import { myNameKey, useMyName } from '@/lib/profileName';
 import { pruneDriverDocs, submitDriverApplication, uploadDriverDoc } from '@/lib/driver';
 import { buildApplication, docPath, pendingApplication, fromYmd, MAX_PHOTO_BYTES, applicationState, photoMeta, photoStep, toYmd, type DriverApplication, type Ownership, type PhotoKey } from '@/lib/driverCore';
 import type { VehicleKind } from '@/lib/labels';
@@ -279,6 +279,7 @@ function RegistroForm({ base, ignoreDraft }: { base: { form: Form; photos: Photo
       await submitDriverApplication(buildApplication(f, paths, dates));
       submitted.current = true;
       useDriverDraft.getState().clear();
+      void qc.invalidateQueries({ queryKey: myNameKey(uid) }); // el envío puede haber guardado el nombre en el perfil
       qc.setQueryData<DriverApplication | null>(driverAppKey(uid), pendingApplication(f, dates)); // "pendiente" lee el caché: sin esto, con datos viejos mostraría el formulario o volvería al inicio
       void qc.invalidateQueries({ queryKey: driverAppKey(uid) });
       router.replace('/conductor/pendiente');
