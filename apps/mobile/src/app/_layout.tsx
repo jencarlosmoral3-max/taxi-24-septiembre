@@ -9,8 +9,10 @@ import { ActivityIndicator, Alert, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DEMO_BANNER_H, esDemo, onDemoChange } from '@/lib/demo';
-import { SessionProvider, useMyPhone, useSession } from '@/lib/auth';
+import { SessionProvider, useIsAdmin, useMyPhone, useSession } from '@/lib/auth';
 import { limpiarDemoPendiente, signOut } from '@/lib/googleSignIn';
+import { ProfileNameSync } from '@/lib/profileName';
+import { profileDoneFor } from '@/lib/profileNameCore';
 import { PushSync } from '@/lib/push';
 import { queryClient } from '@/lib/queryClient';
 import { LocationBanner } from '@/components/driver/LocationBanner';
@@ -79,6 +81,7 @@ function Gate() {
   };
   const sessionLoaded = session !== undefined;
   const mode = useAppMode((s) => s.mode);
+  const isAdmin = useIsAdmin();
   const seenOnboarding = useOnboarding((s) => s.seen);
   const modeHydrated = useAppMode((s) => s.hydrated);
   const onboardingHydrated = useOnboarding((s) => s.hydrated);
@@ -86,7 +89,7 @@ function Gate() {
   // Si la hidratacion expiro sin reportar, no forzar registro a quien ya lo completo.
   // En demo el perfil cuenta como completo sin escribir en useProfileSetup (no toca el estado persistido del usuario real).
   const demo = useSyncExternalStore(onDemoChange, esDemo);
-  const profileDone = useProfileSetup((s) => s.done) || !profileHydrated || demo;
+  const profileDone = useProfileSetup((s) => profileDoneFor(session?.user.id, s.nameUid, s.done)) || !profileHydrated || demo;
   const [hydrationTimedOut, setHydrationTimedOut] = useState(false);
   const storesReady = (modeHydrated && onboardingHydrated && profileHydrated) || hydrationTimedOut; // si la hidratacion no reporta en 4 s, seguir con defaults
 
@@ -134,6 +137,7 @@ function Gate() {
   return (
     <>
     {inApp && !demo && <PushSync />}
+    {inApp && !demo && <ProfileNameSync />}
     {inApp && mode === 'passenger' && <RideSync />}
     {inApp && mode === 'driver' && <DriverSync />}
     {inApp && mode === 'driver' && <LocationBanner />}
@@ -178,6 +182,9 @@ function Gate() {
         <Stack.Screen name="conductor/en-curso" />
         <Stack.Screen name="conductor/cobro" />
         <Stack.Screen name="conductor/ganancias" />
+      </Stack.Protected>
+      <Stack.Protected guard={inApp && isAdmin}>
+        <Stack.Screen name="sos/[id]" />
       </Stack.Protected>
       <Stack.Protected guard={__DEV__}>
         <Stack.Screen name="dev-components" />

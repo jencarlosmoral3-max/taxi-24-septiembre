@@ -4,7 +4,7 @@ import { Camera, GeoJSONSource, Layer, Marker, type LngLat } from '@maplibre/map
 import * as Location from 'expo-location';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useMutation, useMutationState } from '@tanstack/react-query';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Alert, Animated, BackHandler, Linking, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 
@@ -15,6 +15,7 @@ import { useRoute } from '@/lib/geo';
 import { KIND_LABEL, VEHICLE_NOUN, type VehicleKind } from '@/lib/labels';
 import { rideErrorMessage, uuidv4 } from '@/lib/rideCore';
 import { triggerSos } from '@/lib/rides';
+import { stopSharing, TOO_MANY_SHARES, tripLink } from '@/lib/tripShare';
 import { placeOf, useActiveRide, type RideStatus, type TripDriver } from '@/lib/useRide';
 import { useReduceMotion } from '@/lib/useReduceMotion';
 import { useTripDraft, type Place } from '@/store/tripDraft';
@@ -60,10 +61,51 @@ export function useHardwareBack(onBack: () => void) {
 
 const carText = (d: TripDriver) => `${KIND_LABEL[d.kind]} ${[d.brand, d.model, d.color].filter(Boolean).join(' ')}`.trim();
 
-// Comparte los datos del viaje (conductor, vehiculo, placa, nº interno, destino) por cualquier app.
-export function shareTrip(driver: TripDriver, destination: string) {
-  const message = `Voy en ${carText(driver)}, placa ${driver.plate}, ${socioTag(driver.unionNumber)}. Conductor: ${driver.name}. Destino: ${destination}.\nViaje por Vyro, Sindicato 24 de Septiembre.`;
+// Comparte los datos del viaje (conductor, vehiculo, placa, nº interno, destino) y, si se pudo crear, el link en vivo; sin red va solo el texto.
+export async function shareTrip(driver: TripDriver, destination: string, rideId?: string, puedeAbrir: () => boolean = () => true) {
+  const text = `Voy en ${carText(driver)}, placa ${driver.plate}, ${socioTag(driver.unionNumber)}. Conductor: ${driver.name}. Destino: ${destination}.\nViaje por Vyro, Sindicato 24 de Septiembre.`;
+  const link = rideId ? await tripLink(rideId) : null;
+  if (!puedeAbrir()) return; // mientras se creaba el link se abrió el SOS o se salió de la pantalla
+  if (link === TOO_MANY_SHARES && rideId) {
+    return Alert.alert('Demasiados enlaces activos', 'Ya compartiste este viaje con muchos enlaces. Deja de compartir para cerrarlos y vuelve a compartir.', [
+      { text: 'Dejar de compartir', style: 'destructive', onPress: () => void stopSharing(rideId) },
+      { text: 'Cancelar', style: 'cancel' },
+    ]);
+  }
+  const message = link ? `${text}\nSigue el viaje en vivo: ${link}\nQuien tenga este enlace ve la ubicación del taxi hasta que termine el viaje.` : text;
   Share.share({ message }).catch(() => Alert.alert('No se pudo compartir', 'Inténtalo de nuevo.'));
+}
+
+// Botón "Compartir viaje": un solo toque a la vez y estado de carga mientras se crea el link (tope de 3 s). La hoja del sistema no se abre si el SOS está abierto.
+export function useShareTrip(rideId: string | undefined, sosOpen: boolean) {
+  const [sharing, setSharing] = useState(false);
+  const busy = useRef(false);
+  const vivo = useRef(true);
+  const sos = useRef(sosOpen);
+  useEffect(() => {
+    sos.current = sosOpen;
+  }, [sosOpen]);
+  useEffect(() => {
+    vivo.current = true;
+    return () => {
+      vivo.current = false;
+    };
+  }, []);
+  const share = useCallback(
+    async (driver: TripDriver, destination: string) => {
+      if (busy.current) return;
+      busy.current = true;
+      setSharing(true);
+      try {
+        await shareTrip(driver, destination, rideId, () => vivo.current && !sos.current);
+      } finally {
+        busy.current = false;
+        if (vivo.current) setSharing(false);
+      }
+    },
+    [rideId],
+  );
+  return { sharing, share };
 }
 
 // Ubicacion real del dispositivo para el SOS: sin pedir permiso (no se interrumpe una emergencia) y sin esperar mas de ~3 s.

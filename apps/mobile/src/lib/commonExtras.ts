@@ -1,3 +1,5 @@
+import { closeLabel } from './rideCore';
+
 // Preguntas frecuentes de Soporte.
 export const FAQ = [
   { q: '¿Cómo funciona la puja?', a: 'Tú ofreces cuánto quieres pagar. Los conductores cercanos aceptan tu tarifa o te proponen otra. Tú eliges la oferta que más te convenga.' },
@@ -15,11 +17,12 @@ export const DRIVER_FAQ = [
   { q: '¿Cómo cobro?', a: 'En efectivo, directamente al pasajero al terminar el viaje. Por ahora no hay pagos dentro de la app. En la pantalla de cobro confirmas que recibiste el pago.' },
   { q: '¿Qué pasa si mis documentos vencen?', a: 'Si tu SOAT o tu inspección vehicular vencen, no podrás recibir pedidos. Escribe al sindicato para actualizar tus documentos.' },
   { q: '¿Cómo funciona el botón SOS?', a: 'Durante el viaje, el botón SOS te pide confirmar y avisa al sindicato con tu ubicación (si el teléfono la tiene disponible). No hace llamadas: úsalo únicamente en emergencias.' },
+  { q: '¿Qué ve quien recibe el enlace de un viaje compartido?', a: 'El pasajero puede compartir su viaje con un enlace. Mientras el viaje dura, quien tenga ese enlace ve tu nombre de pila, tu placa, tu número de socio y tu ubicación. El enlace deja de mostrar el viaje cuando termina o se cancela.' },
   { q: '¿Por qué la pantalla se queda encendida?', a: 'Mientras estás en línea o en un viaje la pantalla no se apaga, para que no pierdas pedidos. Al ponerte fuera de línea vuelve a la normalidad.' },
 ] as const;
 
 const TRIP_STATUS: Record<string, { label: string; ok: boolean }> = { completed: { label: 'Completado', ok: true } };
-export const tripStatus = (s: string) => TRIP_STATUS[s] ?? { label: 'Cancelado', ok: false };
+export const tripStatus = (s: string, reason?: string | null) => TRIP_STATUS[s] ?? { label: closeLabel(s, reason) ?? 'Cancelado', ok: false };
 
 // Cancelados no tienen completed_at: cae a cancelled_at.
 export const tripDate = (t: { completed_at: string | null; cancelled_at: string | null }) => t.completed_at ?? t.cancelled_at;

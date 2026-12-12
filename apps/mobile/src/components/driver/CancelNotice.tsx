@@ -7,20 +7,21 @@ import { theme } from '@/theme/theme';
 
 const AUTO_CLOSE_MS = 10_000;
 
-// Aviso en el home cuando el pasajero canceló un viaje en curso. Se cierra con "Entendido" o a los 10 s de la cancelación (aunque el home no estuviera montado).
+// Aviso en el home cuando un viaje en curso termina sin el conductor (lo canceló el pasajero o lo cerró el sindicato). Se cierra con "Entendido" o a los 10 s de la cancelación (aunque el home no estuviera montado).
 export function CancelNotice() {
   const at = useDriverLocal((s) => s.cancelNoticeAt);
+  const text = useDriverLocal((s) => s.cancelNoticeText);
   const online = useDriverLocal((s) => s.online);
   useEffect(() => {
     if (!at) return;
-    const t = setTimeout(() => useDriverLocal.getState().setCancelNotice(false), Math.max(0, at + AUTO_CLOSE_MS - Date.now()));
+    const t = setTimeout(() => useDriverLocal.getState().setCancelNotice(null), Math.max(0, at + AUTO_CLOSE_MS - Date.now()));
     return () => clearTimeout(t);
   }, [at]);
   if (!at) return null;
   return (
     <View style={styles.root} accessibilityLiveRegion="polite">
-      <Text variant="body16Medium">{online ? 'El pasajero canceló el viaje. Sigues en línea.' : 'El pasajero canceló el viaje.'}</Text>
-      <Button label="Entendido" variant="secondary" onPress={() => useDriverLocal.getState().setCancelNotice(false)} />
+      <Text variant="body16Medium">{online ? `${text} Sigues en línea.` : text}</Text>
+      <Button label="Entendido" variant="secondary" onPress={() => useDriverLocal.getState().setCancelNotice(null)} />
     </View>
   );
 }

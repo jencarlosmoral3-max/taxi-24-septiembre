@@ -5,6 +5,7 @@ import { Button, RatingStars, Text } from '@/components';
 import { CommonScreen, rowStyles } from '@/components/CommonScreen';
 import { formatDateTime, tripDate, tripStatus } from '@/lib/commonExtras';
 import { formatMoney } from '@/lib/money';
+import { closeText } from '@/lib/rideCore';
 import { useTripDriver } from '@/lib/useRide';
 import { useMyStars, useTrips } from '@/lib/useTrips';
 import { useAppMode } from '@/store/appMode';
@@ -37,11 +38,12 @@ export default function DetalleViaje() {
       </CommonScreen>
     );
   }
-  const st = tripStatus(t.status);
+  const st = tripStatus(t.status, t.cancel_reason);
   return (
     <CommonScreen title="Detalle del viaje">
       <View style={[rowStyles.row, styles.card]}>
         <Field label="Estado" value={st.label} />
+        {closeText(t.status, t.cancel_reason) && <Field label="Motivo" value={closeText(t.status, t.cancel_reason)!} />}
         <Field label="Fecha y hora" value={formatDateTime(tripDate(t))} />
         <Field label="Origen" value={t.origin_text ?? '—'} />
         <Field label="Destino" value={t.destination_text ?? '—'} />

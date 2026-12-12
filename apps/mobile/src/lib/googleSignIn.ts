@@ -10,6 +10,7 @@ import { queryClient } from '@/lib/queryClient';
 import { useAppMode, type AppMode } from '@/store/appMode';
 import { useDriverDraft } from '@/store/driverDraft';
 import { useProfileSetup } from '@/store/profileSetup';
+import { limpiarShares } from '@/lib/tripShare';
 import { useTripDraft } from '@/store/tripDraft';
 
 import { supabase } from './supabase';
@@ -85,6 +86,7 @@ async function limpiarLocal(modo: AppMode) {
   await useProfileSetup.persist.clearStorage();
   await useDriverDraft.persist.clearStorage();
   await useRideSession.persist.clearStorage();
+  await limpiarShares(); // tokens en memoria e indicador persistido de viaje compartido
 }
 
 async function modoGuardado(): Promise<AppMode | null> {
