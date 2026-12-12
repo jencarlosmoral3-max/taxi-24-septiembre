@@ -22,6 +22,7 @@ export default function ViajeMapa({ taxi, destino, reducir }: { taxi: Punto | nu
   const marcaDestino = useRef<maplibregl.Marker | null>(null);
   const anim = useRef(0);
   const encuadrado = useRef(false);
+  const centrado = useRef(false); // ya se centró en el destino a falta de taxi
 
   useEffect(() => {
     const m = new maplibregl.Map({
@@ -42,6 +43,15 @@ export default function ViajeMapa({ taxi, destino, reducir }: { taxi: Punto | nu
       },
     });
     mapa.current = m;
+    // Atribución colapsada al inicio (sigue accesible con su botón): abierta tapa los marcadores en 360 px.
+    // Cerrado = sin `open` ni la clase; el control se reabre solo al medir el mapa, así que se cierra también al cargar.
+    const colapsar = () => {
+      const atrib = caja.current?.querySelector(".maplibregl-ctrl-attrib");
+      atrib?.removeAttribute("open");
+      atrib?.classList.remove("maplibregl-compact-show");
+    };
+    colapsar();
+    m.once("load", colapsar);
     return () => {
       cancelAnimationFrame(anim.current);
       m.remove();
@@ -62,8 +72,13 @@ export default function ViajeMapa({ taxi, destino, reducir }: { taxi: Punto | nu
       marcaTaxi.current?.remove();
       marcaTaxi.current = null;
       encuadrado.current = false;
+      if (destino && !centrado.current) {
+        centrado.current = true;
+        m.jumpTo({ center: [destino.lng, destino.lat], zoom: 15 });
+      }
       return;
     }
+    centrado.current = false;
     const a = marcaTaxi.current?.getLngLat();
     if (!marcaTaxi.current) {
       marcaTaxi.current = new maplibregl.Marker({ element: punto("#f6c200", "#191919", 22) }).setLngLat([taxi.lng, taxi.lat]).addTo(m);
