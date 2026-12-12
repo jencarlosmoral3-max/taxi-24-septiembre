@@ -13,7 +13,7 @@ import type { Place } from '@/store/tripDraft';
 import { useSession } from './auth';
 import { askPushPermission } from './push';
 import { useBroadcast } from './realtime';
-import { RideError, parsePoint, type LatLng } from './rideCore';
+import { RideError, parsePoint, passengerEndText, type LatLng } from './rideCore';
 import { getMyRidePin, getRideOffers, type VehicleKind } from './rides';
 import { supabase } from './supabase';
 
@@ -36,6 +36,7 @@ export type ActiveRide = {
   createdAt: number;
   expiresAt: number;
   completedAt: number | null;
+  cancelReason: string | null; // texto libre del usuario o código fijo de un cierre (admin_closed, auto_closed)
 };
 
 const OPEN: RideStatus[] = ['requested', 'assigned', 'driver_arrived', 'in_progress'];
@@ -65,7 +66,7 @@ export const useRideSession = create<Session>()(
 const isCurrent = (r: ActiveRide, dismissed: string[], now = Date.now()) =>
   OPEN.includes(r.status) || (r.status === 'completed' && !dismissed.includes(r.id) && now - (r.completedAt ?? 0) < RATE_WINDOW_MS);
 
-const COLS = 'id,status,service_kind,offered_fare_cents,final_fare_cents,origin_text,destination_text,origin,destination,passenger_count,comment,driver_id,vehicle_id,created_at,expires_at,completed_at';
+const COLS = 'id,status,service_kind,offered_fare_cents,final_fare_cents,origin_text,destination_text,origin,destination,passenger_count,comment,driver_id,vehicle_id,created_at,expires_at,completed_at,cancel_reason';
 
 export const rideKey = (uid: string | undefined) => ['ride', uid] as const;
 
@@ -105,12 +106,13 @@ export function useActiveRide(poll = false) {
         createdAt: Date.parse(data.created_at),
         expiresAt: Date.parse(data.expires_at),
         completedAt: data.completed_at ? Date.parse(data.completed_at) : null,
+        cancelReason: data.cancel_reason,
       };
     },
   });
   const ride = hydrated && q.data && isCurrent(q.data, dismissed) ? q.data : null;
   // rawStatus: estado del ultimo viaje aunque ya no sea "actual" (para avisar cancelaciones/vencimientos).
-  return { ride, status: (ride?.status ?? 'idle') as RideStatus, rawStatus: q.data?.status ?? null, rawId: q.data?.id ?? null, loading: (q.isPending || !hydrated) && !!uid, error: q.error };
+  return { ride, status: (ride?.status ?? 'idle') as RideStatus, rawStatus: q.data?.status ?? null, rawReason: q.data?.cancelReason ?? null, rawId: q.data?.id ?? null, loading: (q.isPending || !hydrated) && !!uid, error: q.error };
 }
 
 // Relee el viaje: las pantallas navegan por el estado. Los llamadores no la esperan (`void`) para no dejar spinners colgados si la red va lenta.
@@ -175,7 +177,7 @@ export function RideSync(): null {
   const uid = session?.user.id;
   const registered = !!session && !session.user.is_anonymous; // booleano: el objeto session cambia en cada refresco de token
   const qc = useQueryClient();
-  const { ride, rawStatus, rawId } = useActiveRide(true);
+  const { ride, rawStatus, rawReason, rawId } = useActiveRide(true);
   const refresh = () => {
     qc.invalidateQueries({ queryKey: rideKey(uid) });
     qc.invalidateQueries({ queryKey: ['offers'] });
@@ -185,11 +187,10 @@ export function RideSync(): null {
   const prev = useRef<{ id: string | null; status: RideStatus | null }>({ id: null, status: null });
   useEffect(() => {
     const p = prev.current;
-    if (p.id === rawId && p.status && OPEN.includes(p.status) && (rawStatus === 'cancelled_driver' || rawStatus === 'expired')) {
-      Alert.alert(rawStatus === 'cancelled_driver' ? 'El conductor canceló el viaje.' : 'Nadie aceptó tu viaje a tiempo.');
-    }
+    const text = p.id === rawId && p.status && OPEN.includes(p.status) ? passengerEndText(rawStatus, rawReason) : null;
+    if (text) Alert.alert(text);
     prev.current = { id: rawId, status: rawStatus };
-  }, [rawId, rawStatus]);
+  }, [rawId, rawStatus, rawReason]);
 
   // Primer viaje pedido: ahora si tiene sentido pedir el permiso de avisos (ya paso el aviso de ubicacion).
   useEffect(() => {

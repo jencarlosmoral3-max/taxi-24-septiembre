@@ -1,3 +1,5 @@
+import { closeLabel } from './rideCore';
+
 // Preguntas frecuentes de Soporte.
 export const FAQ = [
   { q: '¿Cómo funciona la puja?', a: 'Tú ofreces cuánto quieres pagar. Los conductores cercanos aceptan tu tarifa o te proponen otra. Tú eliges la oferta que más te convenga.' },
@@ -19,7 +21,7 @@ export const DRIVER_FAQ = [
 ] as const;
 
 const TRIP_STATUS: Record<string, { label: string; ok: boolean }> = { completed: { label: 'Completado', ok: true } };
-export const tripStatus = (s: string) => TRIP_STATUS[s] ?? { label: 'Cancelado', ok: false };
+export const tripStatus = (s: string, reason?: string | null) => TRIP_STATUS[s] ?? { label: closeLabel(s, reason) ?? 'Cancelado', ok: false };
 
 // Cancelados no tienen completed_at: cae a cancelled_at.
 export const tripDate = (t: { completed_at: string | null; cancelled_at: string | null }) => t.completed_at ?? t.cancelled_at;

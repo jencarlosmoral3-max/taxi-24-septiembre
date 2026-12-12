@@ -7,8 +7,8 @@ import { useEffect } from 'react';
 import { Alert, AppState, Platform } from 'react-native';
 
 import { useAppMode } from '@/store/appMode';
-import { useSession } from './auth';
-import { createRegistrar, parseKind, routeFor, suppressInForeground } from './pushCore';
+import { useIsAdmin, useSession } from './auth';
+import { createRegistrar, parseKind, routeFor, startupRouteSettled, suppressInForeground } from './pushCore';
 import { esDemo } from './demo';
 import { supabase } from './supabase';
 
@@ -109,10 +109,10 @@ export async function unregisterPush() {
 let handledId: string | null = null;
 function open(r: Notifications.NotificationResponse | null | undefined) {
   if (!r || r.notification.request.identifier === handledId) return;
-  handledId = r.notification.request.identifier;
   const kind = parseKind(r.notification.request.content.data);
-  const route = kind && routeFor(kind, useAppMode.getState().mode);
+  const route = kind && routeFor(kind, useAppMode.getState().mode, r.notification.request.content.data);
   if (!route) return;
+  handledId = r.notification.request.identifier; // solo si se navega: un aviso sin ruta no se marca como atendido
   if (kind === 'driver_approved' || kind === 'driver_rejected') {
     useAppMode.getState().setMode('driver'); // antes de navegar: sin modo conductor las rutas /conductor no existen
     router.replace('/');
@@ -124,6 +124,7 @@ export function PushSync() {
   const session = useSession();
   const uid = session && !session.user.is_anonymous ? session.user.id : undefined;
   const mode = useAppMode((s) => s.mode);
+  const admin = useIsAdmin();
   const current = usePathname();
   useEffect(() => {
     pathname = current;
@@ -133,8 +134,9 @@ export function PushSync() {
     if (!uid) return;
     uidNow = uid;
     registerWithRetry();
-    // El conductor necesita los avisos de solicitudes desde el inicio; el pasajero los pide al hacer su primer viaje (RideSync).
-    if (mode === 'driver') askPushPermission('Te avisamos cuando haya una solicitud de viaje cerca de ti.');
+    // El admin necesita los SOS desde el inicio (sin token no se le avisa); el conductor, las solicitudes; el pasajero los pide al hacer su primer viaje (RideSync).
+    if (admin) askPushPermission('Te avisamos cuando alguien active una alerta SOS, aunque la app esté cerrada.');
+    else if (mode === 'driver') askPushPermission('Te avisamos cuando haya una solicitud de viaje cerca de ti.');
     const refresh = Notifications.addPushTokenListener((t) => {
       if (supported() && typeof t.data === 'string') registrar.register(uid, t.data).catch(() => {}); // usa el token del evento: pedirlo de nuevo lo re-emite
     });
@@ -145,12 +147,15 @@ export function PushSync() {
       refresh.remove();
       uidNow = undefined;
     };
-  }, [uid, mode]);
+  }, [uid, mode, admin]);
 
   useEffect(() => {
-    open(Notifications.getLastNotificationResponse()); // app abierta desde cerrada al tocar el aviso
-    const sub = Notifications.addNotificationResponseReceivedListener(open);
+    const sub = Notifications.addNotificationResponseReceivedListener(open); // con la app abierta: al instante
     return () => sub.remove();
   }, []);
+  // App abierta desde cerrada al tocar el aviso: solo con la ruta asentada (open() es de una sola vez por aviso, ver handledId).
+  useEffect(() => {
+    if (startupRouteSettled(mode, current)) open(Notifications.getLastNotificationResponse());
+  }, [mode, current]);
   return null;
 }

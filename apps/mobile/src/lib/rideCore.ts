@@ -26,6 +26,7 @@ const MESSAGES: Record<string, string> = {
   offer_not_found: 'Esta oferta ya no existe.',
   offer_expired: 'La oferta venció. Elige otra.',
   offer_not_active: 'Esta oferta ya no está disponible.',
+  offer_accepted: 'El pasajero ya aceptó tu oferta. Te llevamos al viaje.',
   driver_unavailable: 'El conductor ya no está disponible. Elige otra oferta.',
   driver_has_no_vehicle: 'El conductor no tiene un vehículo registrado. Elige otra oferta.',
   documents_expired: 'Los documentos del vehículo de este conductor están vencidos. Elige otra oferta.',
@@ -94,6 +95,24 @@ export function rideErrorCode(e: unknown): string | null {
   return Object.keys(MESSAGES).filter((k) => msg.includes(k)).sort((a, b) => b.length - a.length)[0] ?? null;
 }
 
+// Cierres del sindicato o automáticos: llegan como cancelled_driver con un código fijo en cancel_reason (el motivo libre del admin queda solo en la auditoría).
+// Solo valen con cancelled_driver: en otro estado un cancel_reason con esos valores no es un cierre.
+export function closeText(status: string | null | undefined, reason: string | null | undefined): string | null {
+  if (status !== 'cancelled_driver') return null;
+  if (reason === 'admin_closed') return 'El sindicato cerró este viaje.';
+  if (reason === 'auto_closed') return 'El viaje se cerró porque nunca se finalizó.';
+  return null;
+}
+// Etiqueta corta para el historial; null = cancelación normal.
+export const closeLabel = (status: string | null | undefined, reason: string | null | undefined): string | null =>
+  status !== 'cancelled_driver' ? null : reason === 'admin_closed' ? 'Cerrado por el sindicato' : reason === 'auto_closed' ? 'Cerrado sin finalizar' : null;
+// Aviso al pasajero cuando su viaje abierto termina sin él; null = no hay aviso.
+export const passengerEndText = (status: string | null | undefined, reason: string | null | undefined): string | null =>
+  status === 'cancelled_driver' ? (closeText(status, reason) ?? 'El conductor canceló el viaje.') : status === 'expired' ? 'Nadie aceptó tu viaje a tiempo.' : null;
+// Aviso al conductor cuando su viaje termina sin él (hoy solo cancelled_passenger y los cierres); su propia cancelación no avisa.
+export const driverEndText = (status: string | null | undefined, reason: string | null | undefined): string | null =>
+  status === 'cancelled_passenger' ? 'El pasajero canceló el viaje.' : status === 'cancelled_driver' ? closeText(status, reason) : null;
+
 // invalid_transition solo se calla si, releído el viaje, quedó cerrado (cancelado o vencido) o en lo que el usuario pedía; si no (o si la relectura falló) se avisa.
 const CLOSED_STATUS = ['cancelled_passenger', 'cancelled_driver', 'expired'];
 export const conflictIsBenign = (status: string | null | undefined, wanted?: string) => !!status && (CLOSED_STATUS.includes(status) || status === wanted);
@@ -102,9 +121,9 @@ export const conflictIsBenign = (status: string | null | undefined, wanted?: str
 // Un viaje distinto solo es inofensivo si está abierto; cerrado o terminado el usuario volvería al inicio sin explicación.
 const OPEN_STATUS = ['requested', 'assigned', 'driver_arrived', 'in_progress'];
 export type ConflictOutcome = 'silent' | 'cancelled' | 'warn';
-export function conflictOutcome(cur: { id: string; status: string } | null | undefined, rideId?: string, wanted?: string, readFailed = false): ConflictOutcome {
+export function conflictOutcome(cur: { id: string; status: string; cancelReason?: string | null } | null | undefined, rideId?: string, wanted?: string, readFailed = false): ConflictOutcome {
   if (readFailed || !cur) return 'warn';
-  if (cur.status === 'cancelled_passenger') return 'cancelled';
+  if (driverEndText(cur.status, cur.cancelReason)) return 'cancelled';
   if (rideId && cur.id !== rideId) return OPEN_STATUS.includes(cur.status) ? 'silent' : 'cancelled';
   return conflictIsBenign(cur.status, wanted) ? 'silent' : 'warn';
 }
