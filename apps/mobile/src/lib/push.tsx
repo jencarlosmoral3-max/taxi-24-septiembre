@@ -109,10 +109,10 @@ export async function unregisterPush() {
 let handledId: string | null = null;
 function open(r: Notifications.NotificationResponse | null | undefined) {
   if (!r || r.notification.request.identifier === handledId) return;
-  handledId = r.notification.request.identifier;
   const kind = parseKind(r.notification.request.content.data);
   const route = kind && routeFor(kind, useAppMode.getState().mode, r.notification.request.content.data);
   if (!route) return;
+  handledId = r.notification.request.identifier; // solo si se navega: un aviso sin ruta no se marca como atendido
   if (kind === 'driver_approved' || kind === 'driver_rejected') {
     useAppMode.getState().setMode('driver'); // antes de navegar: sin modo conductor las rutas /conductor no existen
     router.replace('/');
@@ -150,9 +150,13 @@ export function PushSync() {
   }, [uid, mode, admin]);
 
   useEffect(() => {
-    open(Notifications.getLastNotificationResponse()); // app abierta desde cerrada al tocar el aviso
+    // En frío el <Redirect> del index encola su replace después de este efecto y pisaría el push: se espera al siguiente tick.
+    const t = setTimeout(() => open(Notifications.getLastNotificationResponse()), 0); // app abierta desde cerrada al tocar el aviso
     const sub = Notifications.addNotificationResponseReceivedListener(open);
-    return () => sub.remove();
+    return () => {
+      clearTimeout(t);
+      sub.remove();
+    };
   }, []);
   return null;
 }

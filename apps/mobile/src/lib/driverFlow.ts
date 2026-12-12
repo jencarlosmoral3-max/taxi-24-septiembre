@@ -2,6 +2,7 @@ import { router, useFocusEffect, usePathname, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
 import { Alert, BackHandler, Linking } from 'react-native';
 
+import { isSosRoute } from './pushCore';
 import { useDriverLocal, useDriverPhase, useDriverRide, type DriverPhase, type PhaseInfo } from './useDriver';
 
 // Ruta que corresponde a cada fase del viaje del conductor.
@@ -49,7 +50,7 @@ export function DriverPhaseRedirect(): null {
     path.current = pathname;
   }, [pathname]);
   useEffect(() => {
-    if (!status || !RIDE_PHASES.includes(status) || GUARDED.includes(path.current)) return;
+    if (!status || !RIDE_PHASES.includes(status) || GUARDED.includes(path.current) || isSosRoute(path.current)) return; // al volver de /sos, las guardas llevan al viaje
     if (router.canDismiss()) router.dismissAll();
     router.replace(ROUTE[status]);
   }, [status]);

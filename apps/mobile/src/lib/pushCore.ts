@@ -6,6 +6,9 @@ const KINDS: PushKind[] = ['ride_requested', 'offer_received', 'offer_accepted',
 
 export const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
+// El redireccionador de fase del conductor no debe sacar a un admin de la alerta SOS que acaba de abrir.
+export const isSosRoute = (path: string) => path.startsWith('/sos/');
+
 export function parseKind(data: unknown): PushKind | null {
   const k = (data as { kind?: unknown } | null)?.kind;
   return typeof k === 'string' && (KINDS as string[]).includes(k) ? (k as PushKind) : null;

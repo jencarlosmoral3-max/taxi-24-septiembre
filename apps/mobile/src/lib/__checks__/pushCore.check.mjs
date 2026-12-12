@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/pushCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { createRegistrar, isUuid, parseKind, routeFor, suppressInForeground } from '../pushCore.ts';
+import { createRegistrar, isSosRoute, isUuid, parseKind, routeFor, suppressInForeground } from '../pushCore.ts';
 
 assert.equal(parseKind({ kind: 'ride_requested', ride_id: 'r' }), 'ride_requested');
 assert.equal(parseKind({ kind: 'otro' }), null);
@@ -26,6 +26,9 @@ assert.equal(routeFor('sos', 'driver', { event_id: '../perfil' }), null); // el 
 assert.equal(routeFor('sos', 'driver'), null);
 assert.equal(isUuid(SOS_ID), true);
 assert.equal(isUuid('x'), false);
+assert.equal(isSosRoute('/sos/' + SOS_ID), true);
+assert.equal(isSosRoute('/conductor/recoger'), false);
+assert.equal(isSosRoute('/'), false);
 for (const p of ['/', '/sos/' + SOS_ID, '/viaje/esperando', '/conductor']) assert.equal(suppressInForeground('sos', p), false); // nunca se oculta
 assert.equal(suppressInForeground('offer_received', '/viaje/esperando'), true);
 assert.equal(suppressInForeground('offer_received', '/perfil'), false);
