@@ -4,7 +4,7 @@ import { Linking, Modal, StyleSheet, Vibration, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text } from '@/components';
-import { RideMap, shareTrip, SosConfirm, SosSent, useHardwareBack, useRideGuard, useSosSend, useTripPoints } from '@/lib/rideUi';
+import { RideMap, SosConfirm, SosSent, useHardwareBack, useRideGuard, useShareTrip, useSosSend, useTripPoints } from '@/lib/rideUi';
 import { useActiveRide, useTripDriver, DRIVER_PLACEHOLDER } from '@/lib/useRide';
 import { useLongStop } from '@/lib/useLongStop';
 import { useTrustedContact } from '@/lib/useTrustedContact';
@@ -27,6 +27,7 @@ export default function EnCurso() {
   const { send, start: startSos } = useSosSend(ride?.id);
   // Un SOS enviado desde en-camino que sigue en curso o fallo: se muestra su resultado y se puede reintentar.
   const [sos, setSos] = useState<'closed' | 'stop' | 'confirm' | 'sent'>(send.isPending || send.isError ? 'sent' : 'closed');
+  const { sharing, share } = useShareTrip(ride?.id, sos !== 'closed');
   const [left, setLeft] = useState(LONG_STOP_COUNTDOWN_S);
   const longStop = useLongStop(ok);
   const { contact } = useTrustedContact();
@@ -92,7 +93,7 @@ export default function EnCurso() {
           </>
         )}
         <Button label="SOS" variant="danger" accessibilityLabel="SOS, pedir ayuda" onPress={() => setSos('confirm')} />
-        <Button label="Compartir viaje" variant="secondary" disabled={!driverQ.data} onPress={() => shareTrip(driver, destName, ride.id)} />
+        <Button label="Compartir viaje" variant="secondary" loading={sharing} disabled={!driverQ.data} onPress={() => share(driver, destName)} />
         {shared && <Button label="Dejar de compartir" variant="secondary" onPress={() => stopSharing(ride.id)} />}
       </View>
 

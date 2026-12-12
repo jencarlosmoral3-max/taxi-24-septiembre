@@ -8,7 +8,7 @@ import { Button, RatingStars, Text } from '@/components';
 import { socioTag } from '@/lib/driverCore';
 import { VEHICLE_NOUN } from '@/lib/labels';
 import { distanceM, rideErrorMessage, staleMinutes } from '@/lib/rideCore';
-import { goToCancel, RideMap, shareTrip, SosConfirm, SosSent, useHardwareBack, useRideGuard, useSosSend, useTripPoints } from '@/lib/rideUi';
+import { goToCancel, RideMap, SosConfirm, SosSent, useHardwareBack, useRideGuard, useShareTrip, useSosSend, useTripPoints } from '@/lib/rideUi';
 import { getRideContact } from '@/lib/rides';
 import { useActiveRide, useRideSession, useRidePin, useTripDriver, DRIVER_PLACEHOLDER } from '@/lib/useRide';
 import { useTrustedContact } from '@/lib/useTrustedContact';
@@ -40,6 +40,7 @@ export default function EnCamino() {
   });
   const [sos, setSos] = useState<'closed' | 'confirm' | 'sent'>('closed');
   const { send, start: startSos } = useSosSend(ride?.id);
+  const { sharing, share } = useShareTrip(ride?.id, sos !== 'closed');
   const { contact } = useTrustedContact();
   useHardwareBack(sos === 'closed' ? goToCancel : () => setSos('closed'));
   const [now, setNow] = useState(Date.now);
@@ -144,7 +145,7 @@ export default function EnCamino() {
         )}
 
         {arrived && <Button label="SOS" variant="danger" accessibilityLabel="SOS, pedir ayuda" onPress={() => setSos('confirm')} />}
-        <Button label="Compartir viaje" variant="secondary" disabled={!driverQ.data} onPress={() => shareTrip(driver, destination?.name ?? 'Sin destino', ride.id)} />
+        <Button label="Compartir viaje" variant="secondary" loading={sharing} disabled={!driverQ.data} onPress={() => share(driver, destination?.name ?? 'Sin destino')} />
         {shared && <Button label="Dejar de compartir" variant="secondary" onPress={() => stopSharing(ride.id)} />}
         <View style={styles.actions}>
           <Button label="Cancelar" variant="secondary" onPress={goToCancel} style={styles.flex} />

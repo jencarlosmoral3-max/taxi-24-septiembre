@@ -15,6 +15,7 @@ export const DRIVER_FAQ = [
   { q: '¿Cómo cobro?', a: 'En efectivo, directamente al pasajero al terminar el viaje. Por ahora no hay pagos dentro de la app. En la pantalla de cobro confirmas que recibiste el pago.' },
   { q: '¿Qué pasa si mis documentos vencen?', a: 'Si tu SOAT o tu inspección vehicular vencen, no podrás recibir pedidos. Escribe al sindicato para actualizar tus documentos.' },
   { q: '¿Cómo funciona el botón SOS?', a: 'Durante el viaje, el botón SOS te pide confirmar y avisa al sindicato con tu ubicación (si el teléfono la tiene disponible). No hace llamadas: úsalo únicamente en emergencias.' },
+  { q: '¿Qué ve quien recibe el enlace de un viaje compartido?', a: 'El pasajero puede compartir su viaje con un enlace. Mientras el viaje dura, quien tenga ese enlace ve tu nombre de pila, tu placa, tu número de socio y tu ubicación. El enlace deja de mostrar el viaje cuando termina o se cancela.' },
   { q: '¿Por qué la pantalla se queda encendida?', a: 'Mientras estás en línea o en un viaje la pantalla no se apaga, para que no pierdas pedidos. Al ponerte fuera de línea vuelve a la normalidad.' },
 ] as const;
 
