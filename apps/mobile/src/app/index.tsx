@@ -1,6 +1,6 @@
 import { Camera, type CameraRef, Marker, type LngLat } from '@maplibre/maplibre-react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Link, Redirect, router, useFocusEffect, useIsFocused } from 'expo-router';
+import { Redirect, router, useFocusEffect, useIsFocused } from 'expo-router';
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, AppState, Image, Linking, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -277,13 +277,6 @@ function PassengerHome() {
           }
         >
         {notice}
-        {!mapError && __DEV__ && (
-          <Link href="/dev-components" style={styles.link}>
-            <Text variant="body14Medium" muted>
-              Componentes (dev)
-            </Text>
-          </Link>
-        )}
         {!mapError && (pickup || needsConfirm) && (
           <View style={styles.pickup} accessible accessibilityLabel={origin ? `Recogida: ${origin.name}` : needsConfirm ? 'Recogida sin confirmar' : 'Buscando dirección de recogida'}>
             <MaterialCommunityIcons name="map-marker-outline" size={theme.size.icon} color={theme.colors.textMuted} />
@@ -462,7 +455,6 @@ const styles = StyleSheet.create({
   pickup: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs, minHeight: theme.spacing.xl },
   profile: { position: 'absolute', right: theme.spacing.sm },
   wordmark: { position: 'absolute', left: theme.spacing.md, width: theme.size.wordmarkWidth, height: theme.size.wordmarkHeight },
-  link: { alignSelf: 'center', paddingVertical: theme.spacing.sm, minHeight: theme.size.touchMin },
   flex: { flex: 1 },
   search: {
     flexDirection: 'row',

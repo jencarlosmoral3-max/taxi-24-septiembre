@@ -97,6 +97,19 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
     <MapScreen
       center={pos}
       zoom={ZOOM}
+      footer={
+        <>
+      <View style={styles.row}>
+        <Button label="Navegar" variant="secondary" style={styles.flex} onPress={() => openNavigation(dropoff.lat, dropoff.lng)} />
+        <Button label="SOS" variant="danger" style={styles.flex} accessibilityLabel="SOS, enviar alerta de emergencia" onPress={askSos} />
+      </View>
+      <Button
+        label="Finalizar viaje"
+        loading={busy}
+        onPress={() => confirmAction('¿Finalizar el viaje?', 'Pasarás a cobrar al pasajero.', 'Finalizar', () => run(() => completeRide(rideId), { to: 'completed', rideId }))}
+      />
+        </>
+      }
       pins={[{ lngLat: [dropoff.lng, dropoff.lat], kind: 'dropoff', label: `Destino: ${dropoff.name}` }]}
       route={geometry ? [pos, ...geometry] : [pos, [dropoff.lng, dropoff.lat]]}
       camera={
@@ -133,15 +146,6 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
         Destino: {dropoff.name}
       </Text>
       {sosStatus}
-      <View style={styles.row}>
-        <Button label="Navegar" variant="secondary" style={styles.flex} onPress={() => openNavigation(dropoff.lat, dropoff.lng)} />
-        <Button label="SOS" variant="danger" style={styles.flex} accessibilityLabel="SOS, enviar alerta de emergencia" onPress={askSos} />
-      </View>
-      <Button
-        label="Finalizar viaje"
-        loading={busy}
-        onPress={() => confirmAction('¿Finalizar el viaje?', 'Pasarás a cobrar al pasajero.', 'Finalizar', () => run(() => completeRide(rideId), { to: 'completed', rideId }))}
-      />
     </MapScreen>
   );
 }

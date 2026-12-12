@@ -72,7 +72,7 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
   const pickup = { name: ride.originText };
   const rating = passenger?.rating ?? 0;
   const here = ride.status === 'driver_arrived';
-  const panel = (
+  const body = (
     <>
       <Text variant="body14Medium" muted accessibilityLiveRegion="polite">
         {here ? 'Avisamos al pasajero que llegaste' : 'Ve a recoger a'}
@@ -92,17 +92,6 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
         </View>
       </View>
       {sosStatus}
-      <View style={styles.row}>
-        {at && <Button label="Navegar" variant="secondary" style={styles.action} onPress={() => openNavigation(at.lat, at.lng)} />}
-        <Button label="Llamar" variant="secondary" style={styles.action} onPress={call} disabled={busy} />
-        <Button label="SOS" variant="danger" style={styles.action} accessibilityLabel="SOS, enviar alerta de emergencia" onPress={askSos} />
-      </View>
-      {here ? <Button label="Iniciar viaje" onPress={() => setSheet(true)} /> : <Button label="Llegué" loading={busy} onPress={() => run(() => driverArrived(ride.id), { to: 'driver_arrived', rideId: ride.id })} />}
-      <Pressable accessibilityRole="button" accessibilityLabel="Cancelar viaje" disabled={busy} onPress={ask} style={styles.cancel}>
-        <Text variant="body16Medium" color={theme.colors.danger}>
-          Cancelar viaje
-        </Text>
-      </Pressable>
       <BottomSheet visible={sheet} onClose={() => setSheet(false)} title="PIN del pasajero">
         <Text muted>Pídele al pasajero el PIN de 4 dígitos que ve en su pantalla.</Text>
         {esDemo() && <Text variant="body14" muted>PIN de prueba: {PIN_DEMO}</Text>}
@@ -125,10 +114,26 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
       </BottomSheet>
     </>
   );
-  if (!at) return <NoMapPanel origin={pickup.name}>{panel}</NoMapPanel>;
+  // Acciones fijas abajo: con letra grande la hoja se desplaza, pero SOS y la acción principal siempre se ven.
+  const footer = (
+    <>
+      <View style={styles.row}>
+        {at && <Button label="Navegar" variant="secondary" style={styles.action} onPress={() => openNavigation(at.lat, at.lng)} />}
+        <Button label="Llamar" variant="secondary" style={styles.action} onPress={call} disabled={busy} />
+        <Button label="SOS" variant="danger" style={styles.action} accessibilityLabel="SOS, enviar alerta de emergencia" onPress={askSos} />
+      </View>
+      {here ? <Button label="Iniciar viaje" onPress={() => setSheet(true)} /> : <Button label="Llegué" loading={busy} onPress={() => run(() => driverArrived(ride.id), { to: 'driver_arrived', rideId: ride.id })} />}
+      <Pressable accessibilityRole="button" accessibilityLabel="Cancelar viaje" disabled={busy} onPress={ask} style={styles.cancel}>
+        <Text variant="body16Medium" color={theme.colors.danger}>
+          Cancelar viaje
+        </Text>
+      </Pressable>
+    </>
+  );
+  if (!at) return <NoMapPanel origin={pickup.name}>{body}{footer}</NoMapPanel>;
   return (
-    <MapScreen center={[at.lng, at.lat]} zoom={15} route={road ?? undefined} pins={[{ lngLat: [at.lng, at.lat], kind: 'pickup', label: `Recogida: ${pickup.name}` }]}>
-      {panel}
+    <MapScreen center={[at.lng, at.lat]} zoom={15} route={road ?? undefined} pins={[{ lngLat: [at.lng, at.lat], kind: 'pickup', label: `Recogida: ${pickup.name}` }]} footer={footer} sheetKey={ride.status}>
+      {body}
     </MapScreen>
   );
 }
