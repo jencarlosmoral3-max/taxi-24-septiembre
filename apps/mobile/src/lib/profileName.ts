@@ -6,6 +6,7 @@ import { useProfileSetup } from '@/store/profileSetup';
 import { esDemo } from './demo';
 import { getMyName } from './driver';
 import { useSession } from './auth';
+import { localNameFor } from './profileNameCore';
 import { RideError } from './rideCore';
 import { supabase } from './supabase';
 
@@ -28,7 +29,7 @@ export async function fillMyName(uid: string, name: string): Promise<void> {
 export function ProfileNameSync(): null {
   const uid = useSession()?.user.id;
   const qc = useQueryClient();
-  const local = useProfileSetup((s) => s.name);
+  const local = useProfileSetup((s) => localNameFor(uid, s.nameUid, s.name));
   const server = useMyName(uid).data;
   const done = useRef<string | null>(null);
   useEffect(() => {

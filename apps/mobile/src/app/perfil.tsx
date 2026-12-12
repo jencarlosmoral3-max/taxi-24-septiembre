@@ -14,6 +14,7 @@ import { useDriverApplication, useDriverLocal, useDriverPhase } from '@/lib/useD
 import { supabase } from '@/lib/supabase';
 import { useAppMode, type AppMode } from '@/store/appMode';
 import { useMyName } from '@/lib/profileName';
+import { localNameFor } from '@/lib/profileNameCore';
 import { useProfileSetup } from '@/store/profileSetup';
 import { theme } from '@/theme/theme';
 
@@ -44,7 +45,7 @@ export default function Perfil() {
   const { mode, setMode } = useAppMode();
   const online = useDriverLocal((s) => s.online);
   const phase = useDriverPhase().phase;
-  const setupName = useProfileSetup((s) => s.name);
+  const setupName = useProfileSetup((s) => localNameFor(session?.user.id, s.nameUid, s.name));
   const serverName = useMyName(session?.user.id).data; // una sola fuente: el servidor; el dispositivo y Google solo si aún no hay
   const name = serverName || setupName || (session?.user.user_metadata?.full_name as string | undefined) || 'Pasajero';
 
