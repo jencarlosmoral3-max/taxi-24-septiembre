@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/messagesCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { codesFor, cooldownLeft, isFreshIncoming, latestIncoming, MESSAGE_TEXT, outReducer, retryable, statusLine, textOf } from '../messagesCore.ts';
+import { codesFor, incomingLine, isFreshIncoming, isRepeatCode, latestIncoming, MESSAGE_TEXT, outReducer, retryable, savedPending, statusLine, textOf } from '../messagesCore.ts';
 import { rideErrorMessage } from '../rideCore.ts';
 
 // Códigos cerrados por rol y textos
@@ -40,16 +40,42 @@ s = outReducer(s, { type: 'sent', id: '1' });
 assert.deepEqual(statusLine(s), { text: 'Enviado: Estoy en la puerta', kind: 'info' });
 s = outReducer(s, { type: 'remove', id: '1' });
 assert.equal(statusLine(s), null);
-for (let i = 0; i < 6; i++) s = outReducer(s, { type: 'add', id: String(i), code: 'outside' });
-assert.equal(s.length, 3); // tope de la bandeja
+// La bandeja es un solo elemento: un envío nuevo descarta el fallido anterior
+s = outReducer([], { type: 'add', id: 'x', code: 'outside' });
+s = outReducer(s, { type: 'failed', id: 'x', error: 'Sin conexión.', canRetry: true });
+s = outReducer(s, { type: 'add', id: 'y', code: 'traffic' });
+assert.deepEqual(s, [{ id: 'y', code: 'traffic', status: 'sending' }]);
+s = outReducer(s, { type: 'sent', id: 'otro' }); // id ajeno: sin efecto
+assert.equal(s[0].status, 'sending');
 
-// Reintento y enfriamiento
+// Relectura con el mismo id: el servidor sí lo guardó aunque la respuesta se perdiera
+const guardado = [r('y', 'yo', 'traffic', '2026-01-01T10:00:00Z')];
+assert.equal(savedPending(s, guardado), 'y'); // enviando
+s = outReducer(s, { type: 'failed', id: 'y', error: 'Sin conexión.', canRetry: true });
+assert.equal(savedPending(s, guardado), 'y'); // fallido
+assert.equal(savedPending(s, [r('z', 'yo', 'traffic', '2026-01-01T10:00:00Z')]), null); // otro id
+assert.equal(savedPending(s, undefined), null);
+s = outReducer(s, { type: 'sent', id: 'y' });
+assert.equal(savedPending(s, guardado), null); // ya enviado
+assert.equal(savedPending([], guardado), null);
+
+// Antigüedad del mensaje recibido
+const t0 = Date.parse('2026-01-01T10:00:00Z');
+const m1 = r('m', 'otro', 'arriving', '2026-01-01T10:00:00Z');
+assert.equal(incomingLine('Conductor', m1, t0 + 30_000), 'Conductor: Ya estoy llegando · ahora');
+assert.equal(incomingLine('Conductor', m1, t0 + 60_000), 'Conductor: Ya estoy llegando · ahora'); // 60 s exactos: aún "ahora"
+assert.equal(incomingLine('Pasajero', r('m', 'otro', 'at_door', m1.created_at), t0 + 125_000), 'Pasajero: Estoy en la puerta · hace 2 min');
+assert.equal(incomingLine('Conductor', m1, t0 - 5000), 'Conductor: Ya estoy llegando · ahora'); // reloj del teléfono atrasado
+
+// Mensaje repetido con el mismo código: se anuncia aparte
+assert.equal(isRepeatCode(m1, r('n', 'otro', 'arriving', '2026-01-01T10:05:00Z')), true);
+assert.equal(isRepeatCode(m1, r('n', 'otro', 'outside', '2026-01-01T10:05:00Z')), false);
+assert.equal(isRepeatCode(null, m1), false);
+
+// Reintento
 assert.equal(retryable(null), true);
 assert.equal(retryable('message_rate_limited'), true);
 for (const c of ['invalid_transition', 'not_allowed', 'too_many_messages', 'invalid_code', 'ride_not_found']) assert.equal(retryable(c), false);
-assert.equal(cooldownLeft(null, 1000), 0);
-assert.equal(cooldownLeft(1000, 3000), 3000);
-assert.equal(cooldownLeft(1000, 9000), 0);
 
 // Textos de error del servidor
 assert.match(rideErrorMessage({ message: 'message_rate_limited' }), /segundos/);

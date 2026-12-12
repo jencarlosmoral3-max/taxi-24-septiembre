@@ -1,6 +1,8 @@
 // Parte pura de los mensajes rápidos (sin react-native): códigos por rol, textos, bandeja de envío y último mensaje recibido.
 // La corre el check de Node: node --experimental-strip-types src/lib/__checks__/messagesCore.check.mjs
 
+import { staleMinutes } from './rideCore.ts';
+
 export type MsgRole = 'passenger' | 'driver';
 
 // El servidor guarda solo el código; los textos viven aquí y en supabase/functions/push/lib.ts.
@@ -36,7 +38,7 @@ export function latestIncoming(rows: MsgRow[] | undefined, me: string | undefine
 // Un error se reintenta (mismo client_id) solo si no es una negativa del servidor: red, tiempo agotado, error genérico o límite de 5 s.
 export const retryable = (code: string | null): boolean => code === null || code === 'message_rate_limited';
 
-// Bandeja de envío: cada entrada es un intento con su client_id. El reintento reutiliza el id (el servidor es idempotente).
+// Bandeja de envío: un solo elemento, el último intento con su client_id. El reintento reutiliza el id (el servidor es idempotente).
 export type OutItem = { id: string; code: string; status: 'sending' | 'sent' | 'failed'; error?: string; canRetry?: boolean };
 export type OutAction =
   | { type: 'add'; id: string; code: string }
@@ -49,7 +51,7 @@ export function outReducer(s: OutItem[], a: OutAction): OutItem[] {
   const set = (id: string, to: (x: OutItem) => OutItem) => s.map((x) => (x.id === id ? to(x) : x));
   switch (a.type) {
     case 'add':
-      return [...s.filter((x) => x.id !== a.id), { id: a.id, code: a.code, status: 'sending' } as OutItem].slice(-3);
+      return [{ id: a.id, code: a.code, status: 'sending' }]; // un envío nuevo descarta el fallido anterior
     case 'retry':
       return set(a.id, (x) => ({ id: x.id, code: x.code, status: 'sending' }));
     case 'sent':
@@ -71,8 +73,20 @@ export function statusLine(s: OutItem[]): { text: string; kind: 'info' | 'error'
   return { text: `No se envió: ${t}. ${x.error ?? ''}`.trim(), kind: 'error' };
 }
 
-// Deshabilita los botones mientras dure el límite de 5 s tras el último envío propio.
-export const cooldownLeft = (lastSentAt: number | null, now: number): number => (lastSentAt === null ? 0 : Math.max(0, SEND_COOLDOWN_MS - (now - lastSentAt)));
+// Si la relectura trae el id del intento pendiente (enviando o fallido), el servidor sí lo guardó aunque la respuesta se perdiera.
+export const savedPending = (out: OutItem[], rows: MsgRow[] | undefined): string | null => {
+  const x = out[0];
+  return x && x.status !== 'sent' && rows?.some((r) => r.id === x.id) ? x.id : null;
+};
+
+// "Conductor: Ya estoy llegando · hace 2 min" (staleMinutes: null = menos de 1 min).
+export function incomingLine(who: string, row: MsgRow, now: number): string {
+  const m = staleMinutes(Date.parse(row.created_at), now);
+  return `${who}: ${textOf(row.code) ?? ''} · ${m === null ? 'ahora' : `hace ${m} min`}`;
+}
 
 // Aviso dentro de la app (vibración): solo cuando llega un mensaje distinto al que ya estaba en pantalla. La primera lectura fija la línea base.
+// Mismo código que el mensaje anterior de la otra parte: el lector de pantalla no lo anunciaría solo (el texto no cambió).
+export const isRepeatCode = (prev: MsgRow | null | undefined, latest: MsgRow): boolean => !!prev && prev.code === latest.code;
+
 export const isFreshIncoming = (baseline: string | null | undefined, latest: MsgRow | null): boolean => baseline !== undefined && !!latest && latest.id !== baseline;
