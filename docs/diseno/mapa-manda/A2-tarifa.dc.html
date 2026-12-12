@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Ofrece tu tarifa</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+
+body{margin:0;background:#191919}
+*{box-sizing:border-box}
+.vy{font-family:Poppins,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
+.vy button{font-family:inherit}
+@keyframes vy-sheet{from{transform:translateY(28px);opacity:0}}
+@keyframes vy-rise{from{transform:translateY(16px);opacity:0}}
+@keyframes vy-fade{from{opacity:0}}
+@keyframes vy-ping{0%{transform:scale(.4);opacity:.55}100%{transform:scale(1);opacity:0}}
+@keyframes vy-spot{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.035);opacity:.55}}
+@keyframes vy-drain{to{transform:scaleX(0)}}
+@keyframes vy-dots{0%,20%{opacity:.25}50%{opacity:1}100%{opacity:.25}}
+@keyframes vy-tick{0%,88%,100%{transform:scale(1)}94%{transform:scale(1.12)}}
+.a-sheet{animation:vy-sheet 320ms cubic-bezier(.16,1,.3,1) both}
+.a-rise{animation:vy-rise 280ms cubic-bezier(.16,1,.3,1) both}
+.a-fade{animation:vy-fade 220ms ease-out both}
+.a-ping{animation:vy-ping 2000ms cubic-bezier(.2,.6,.4,1) infinite}
+.a-spot{animation:vy-spot 1600ms ease-in-out infinite}
+.a-dots{animation:vy-dots 1200ms ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){
+ .a-sheet,.a-rise,.a-fade,.a-ping,.a-spot,.a-dots,.a-drain,.a-taxi,.a-tick{animation:none!important}
+ .a-ping{opacity:.25;transform:scale(.8)}
+}
+
+</style>
+</helmet>
+<div class="vy" style="position:relative;width:360px;height:640px;overflow:hidden;background:#191919">
+<svg width="360" height="190" viewBox="0 0 360 190" style="position:absolute;left:0;top:0;display:block" aria-hidden="true"><rect width="360" height="190" fill="#1b1b1b"/><rect x="223" y="10" width="108" height="30" rx="14" fill="#1f241f"/><g transform="rotate(-12 180.0 95.0)"><line x1="-90" y1="-175" x2="-90" y2="365" stroke="#2a2a2a" stroke-width="2"/><line x1="-60" y1="-175" x2="-60" y2="365" stroke="#2a2a2a" stroke-width="2"/><line x1="-34" y1="-175" x2="-34" y2="365" stroke="#323232" stroke-width="4"/><line x1="-12" y1="-175" x2="-12" y2="365" stroke="#2a2a2a" stroke-width="2"/><line x1="26" y1="-175" x2="26" y2="365" stroke="#323232" stroke-width="4"/><line x1="48" y1="-175" x2="48" y2="365" stroke="#2a2a2a" stroke-width="2"/><line x1="94" y1="-175" x2="94" y2="365" stroke="#2a2a2a" stroke-width="2"/><line x1="132" y1="-175" x2="132" y2="365" stroke="#2a2a2a" stroke-width="2"/><line x1="170" y1="-175" x2="170" y2="365" stroke="#323232" stroke-width="4"/><line x1="208" y1="-175" x2="208" y2="365" stroke="#2a2a2a" stroke-width="2"/><line x1="234" y1="-175" x2="234" y2="365" stroke="#2a2a2a" stroke-width="2"/><line x1="260" y1="-175" x2="260" y2="365" stroke="#2a2a2a" stroke-width="2"/><line x1="306" y1="-175" x2="306" y2="365" stroke="#2a2a2a" stroke-width="2"/><line x1="344" y1="-175" x2="344" y2="365" stroke="#323232" stroke-width="4"/><line x1="366" y1="-175" x2="366" y2="365" stroke="#323232" stroke-width="4"/><line x1="392" y1="-175" x2="392" y2="365" stroke="#2a2a2a" stroke-width="2"/><line x1="430" y1="-175" x2="430" y2="365" stroke="#323232" stroke-width="4"/><line x1="-90" y1="-175" x2="450" y2="-175" stroke="#323232" stroke-width="4"/><line x1="-90" y1="-139" x2="450" y2="-139" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="-119" x2="450" y2="-119" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="-99" x2="450" y2="-99" stroke="#323232" stroke-width="4"/><line x1="-90" y1="-79" x2="450" y2="-79" stroke="#323232" stroke-width="4"/><line x1="-90" y1="-43" x2="450" y2="-43" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="-19" x2="450" y2="-19" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="1" x2="450" y2="1" stroke="#323232" stroke-width="4"/><line x1="-90" y1="21" x2="450" y2="21" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="65" x2="450" y2="65" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="89" x2="450" y2="89" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="109" x2="450" y2="109" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="129" x2="450" y2="129" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="173" x2="450" y2="173" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="197" x2="450" y2="197" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="233" x2="450" y2="233" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="253" x2="450" y2="253" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="277" x2="450" y2="277" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="321" x2="450" y2="321" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="341" x2="450" y2="341" stroke="#2a2a2a" stroke-width="2"/></g><path d="M-10 118 C 108 95, 216 141, 370 105" fill="none" stroke="#3b3b3b" stroke-width="9" stroke-linecap="round"/><path d="M65 -10 C 108 57, 43 114, 94 200" fill="none" stroke="#363636" stroke-width="7" stroke-linecap="round"/><path d="M70 128 C 110 100, 150 112, 190 84 S 270 60, 300 44" fill="none" stroke="#1b1b1b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M70 128 C 110 100, 150 112, 190 84 S 270 60, 300 44" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><text x="120" y="168" transform="rotate(-4 120 168)" font-family="Poppins,sans-serif" font-size="14" font-weight="500" letter-spacing="1" fill="#9a9a9a" stroke="#1b1b1b" stroke-width="4" paint-order="stroke">AV. BANZER</text></svg><div style="position:absolute;left:70px;top:128px;width:0;height:0"><div style="position:absolute;left:-8.0px;top:-8.0px;width:16px;height:16px;border-radius:50%;background:#F6C200;border:3px solid #191919"></div></div><div style="position:absolute;left:300px;top:44px;width:0;height:0"><div style="position:absolute;left:-14px;top:-14px;width:28px;height:28px;border-radius:14px;background:#fff;display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#191919" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;display:block" ><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></div></div><button aria-label="Volver" style="position:absolute;left:12px;top:12px;width:48px;height:48px;border-radius:24px;border:0;background:#242424;color:#fff;display:flex;align-items:center;justify-content:center;padding:0"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;display:block" ><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></button><div class="a-sheet" style="position:absolute;left:0;right:0;bottom:0;background:#242424;border-radius:20px 20px 0 0;top:170px;padding:16px 16px 0;display:flex;flex-direction:column">
+<div style="display:flex;gap:4px;padding:4px;border-radius:16px;background:#2E2E2E;height:56px;margin-bottom:0"><button style="flex:1;height:48px;border:0;border-radius:12px;background:#F6C200;color:#191919;display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:600"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#191919" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;display:block" ><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>Taxi</button><button style="flex:1;height:48px;border:0;border-radius:12px;background:transparent;color:#fff;display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:500"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;display:block" ><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>Moto</button></div>
+<div style="margin-top:14px;display:flex;align-items:stretch;gap:12px">
+<div style="display:flex;flex-direction:column;align-items:center;padding:7px 0"><div style="width:10px;height:10px;border-radius:5px;background:#F6C200"></div><div style="flex:1;width:2px;background:#3A3A3A;margin:3px 0"></div><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;display:block" ><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></div>
+<div style="flex:1;min-width:0;font-size:16px;line-height:24px;font-weight:500"><div>Plaza 24 de Septiembre</div><div style="margin-top:4px">Ventura Mall</div></div>
+<div style="align-self:center;text-align:right;font-size:14px;line-height:20px;color:#A6A6A6">3,0 km<br>7 min</div></div>
+<div style="margin-top:18px;text-align:center">
+<div style="font-size:14px;line-height:20px;color:#A6A6A6">Tu tarifa</div>
+<div style="margin-top:6px;display:flex;align-items:center;justify-content:space-between">
+<button aria-label="Bajar 1 boliviano" style="width:48px;height:48px;border:0;border-radius:24px;background:#2E2E2E;color:#fff;display:flex;align-items:center;justify-content:center;padding:0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;display:block" ><path d="M5 12h14"/></svg></button>
+<div style="font-size:56px;line-height:64px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-1px">Bs 14</div>
+<button aria-label="Subir 1 boliviano" style="width:48px;height:48px;border:0;border-radius:24px;background:#2E2E2E;color:#fff;display:flex;align-items:center;justify-content:center;padding:0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;display:block" ><path d="M5 12h14"/><path d="M12 5v14"/></svg></button></div>
+<div style="margin-top:4px;font-size:14px;line-height:20px;color:#A6A6A6">Sugerida: Bs 14</div></div>
+<div style="margin-top:14px;height:48px;display:flex;align-items:center;justify-content:space-between;font-size:16px;font-weight:500"><span>Pasajeros</span>
+<div style="display:flex;align-items:center;gap:4px"><button aria-label="Menos pasajeros" style="width:48px;height:48px;border:0;background:transparent;color:#fff;display:flex;align-items:center;justify-content:center;padding:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;display:block" ><path d="M5 12h14"/></svg></button><span style="width:28px;text-align:center;font-size:20px;font-weight:600">1</span><button aria-label="Más pasajeros" style="width:48px;height:48px;border:0;background:transparent;color:#fff;display:flex;align-items:center;justify-content:center;padding:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;display:block" ><path d="M5 12h14"/><path d="M12 5v14"/></svg></button></div></div>
+<button style="margin:6px 0 16px;height:56px;border:0;border-radius:14px;background:#F6C200;color:#191919;font-size:18px;font-weight:600">Buscar conductor</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":640}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
