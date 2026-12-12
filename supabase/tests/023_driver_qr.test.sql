@@ -1,5 +1,5 @@
 begin;
-select plan(101);
+select plan(102);
 
 -- Ids hex (g1=a2, h1=b2, i1=c2, j1=d3, k1=e2, l1=f2, m1=a3, n1=b3 en el código). a1 pasajero (completado hace 1 h con c1), b1 pasajero sin viaje con c1, c1 conductor aprobado dueño del QR,
 -- d2 otro conductor (oferta en un pedido de a1), e1 conductor pendiente, f1 anónimo con fila de conductor aprobado, g1 admin,
@@ -34,6 +34,10 @@ declare n int; begin execute q; get diagnostics n = row_count; return n; end $$;
 create function pg_temp.seen(p text) returns int language sql as $$ select count(*)::int from storage.objects where bucket_id = 'driver-qr' and name = p $$;
 grant execute on function pg_temp.id(text), pg_temp.login(uuid, boolean, jsonb), pg_temp.as_anon(), pg_temp.put(text, text), pg_temp.g(text),
   pg_temp.affected(text), pg_temp.seen(text) to public;
+
+-- Storage real asigna storage.objects.version en cada subida; el test lo imita para los inserts directos.
+create function public.t_qr_version() returns trigger language plpgsql as $$ begin new.version := coalesce(new.version, 'v0'); return new; end $$;
+create trigger t_qr_version before insert on storage.objects for each row execute function public.t_qr_version();
 
 -- Viajes: c1 conductor de todos salvo el de d2 (requested con oferta de d2).
 create function pg_temp.mkride(rid text, pax text, drv text, st public.ride_status, done interval default null) returns void language plpgsql as $$
@@ -116,6 +120,10 @@ select throws_ok($$select public.set_my_qr(null)$$, 'P0001', 'invalid_input', 's
 select is((select count(*)::int from public.get_my_qr()), 0, 'antes de subir get_my_qr no devuelve nada');
 select lives_ok(format($$select public.set_my_qr(%L)$$, pg_temp.p('c1', 1)), 'set_my_qr del objeto 1');
 select is((select path from public.get_my_qr()), pg_temp.p('c1', 1), 'get_my_qr devuelve la ruta vigente');
+reset role;
+update storage.objects set version = null where bucket_id = 'driver-qr' and name = pg_temp.p('c1', 3);
+select pg_temp.login(pg_temp.id('c1'));
+select throws_ok(format($$select public.set_my_qr(%L)$$, pg_temp.p('c1', 3)), 'P0001', 'file_not_found', 'un objeto sin versión no se fija (falla en cerrado)');
 select pg_temp.login(pg_temp.id('e1'));
 select throws_ok(format($$select public.set_my_qr(%L)$$, pg_temp.p('e1', 1)), '42501', 'not_allowed', 'pendiente no fija QR');
 select pg_temp.login(pg_temp.id('a1'));

@@ -8,7 +8,7 @@ import { AppState } from 'react-native';
 
 import { useSession } from './auth';
 import { esDemo } from './demo';
-import { isDemoQr, DEMO_QR_PREFIX, MAX_QR_BYTES, paymentFailure, prunePayments, qrMeta, qrPath, qrUploadErrorCode, staleQrObjects, type PaymentMethod } from './qrCore';
+import { isDemoQr, DEMO_QR_PREFIX, MAX_QR_BYTES, paymentFailure, prunePayments, qrMeta, singleFlight, qrPath, qrUploadErrorCode, staleQrObjects, type PaymentMethod } from './qrCore';
 import { queryClient } from './queryClient';
 import { RideError, rideErrorCode, uuidv4 } from './rideCore';
 import { unwrap } from './rides';
@@ -70,9 +70,9 @@ export function usePrefetchMyQr(enabled: boolean) {
 }
 
 // Borra mis objetos de driver-qr salvo `keep` (el tope por conductor es 3: SQL no puede borrar objetos de Storage). Mejor esfuerzo.
-// Devuelve false si no pudo limpiar. keep = null: no se sabe cuál es el vigente, no se borra nada.
+// Devuelve false si no limpió. keep = null: no se sabe cuál es el vigente, no se borra nada.
 async function pruneQr(uid: string, keep: (string | null)[] | null): Promise<boolean> {
-  if (!keep) return true;
+  if (!keep) return false; // no se sabe qué borrar: no se limpió, y un 403 posterior puede ser el tope
   try {
     const { data, error } = await supabase.storage.from(BUCKET).list(uid, { limit: 100 });
     if (error) return false;
@@ -143,43 +143,30 @@ export async function shareQr(dataUri: string): Promise<boolean> {
 }
 
 // --- Cobro declarado ---
-let flushing = false;
-let rerun = false;
 let listening = false;
-// Reenvía los cobros pendientes. Un rechazo definitivo los descarta; la red o el servidor los dejan para el próximo intento.
-// Si entra algo mientras hay una ronda en curso, se hace otra al terminar. Devuelve true si el servidor aceptó alguno (para releer ganancias).
-export async function flushPayments(): Promise<boolean> {
-  if (flushing) {
-    rerun = true;
-    return false;
-  }
-  flushing = true;
+// Una ronda: reenvía los cobros pendientes. Un rechazo definitivo los descarta; la red o el servidor los dejan para el próximo intento.
+async function flushRound(): Promise<boolean> {
   let sent = false;
-  try {
-    do {
-      rerun = false;
-      const store = usePendingPayments.getState();
-      const live = prunePayments(store.items, Date.now());
-      if (Object.keys(live).length !== Object.keys(store.items).length) store.set(live);
-      for (const [rideId, p] of Object.entries(live)) {
-        try {
-          await unwrap(supabase.rpc('confirm_payment', { p_ride_id: rideId, p_method: p.method }));
-          sent = true;
-        } catch (e) {
-          if (paymentFailure(rideErrorCode(e)) === 'retry') continue;
-        }
-        const { items, set } = usePendingPayments.getState();
-        if (items[rideId]?.method === p.method) {
-          const { [rideId]: _done, ...rest } = items; // si el conductor cambió de respuesta mientras tanto, queda la nueva
-          set(rest);
-        }
-      }
-    } while (rerun);
-  } finally {
-    flushing = false;
+  const store = usePendingPayments.getState();
+  const live = prunePayments(store.items, Date.now());
+  if (Object.keys(live).length !== Object.keys(store.items).length) store.set(live);
+  for (const [rideId, p] of Object.entries(live)) {
+    try {
+      await unwrap(supabase.rpc('confirm_payment', { p_ride_id: rideId, p_method: p.method }));
+      sent = true;
+    } catch (e) {
+      if (paymentFailure(rideErrorCode(e)) === 'retry') continue;
+    }
+    const { items, set } = usePendingPayments.getState();
+    if (items[rideId]?.method === p.method) {
+      const { [rideId]: _done, ...rest } = items; // si el conductor cambió de respuesta mientras tanto, queda la nueva
+      set(rest);
+    }
   }
   return sent;
 }
+// Quien llama durante una ronda recibe su misma promesa (y se encadena otra ronda): true si el servidor aceptó alguno.
+export const flushPayments = singleFlight(flushRound);
 
 // Un solo oyente: al volver la app a primer plano se reenvían los cobros pendientes.
 function ensureFlushOnActive() {

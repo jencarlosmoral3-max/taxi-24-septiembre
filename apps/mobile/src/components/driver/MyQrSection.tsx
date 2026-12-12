@@ -37,13 +37,14 @@ export function MyQrSection() {
     } catch (e) {
       setLast(a);
       setError(rideErrorMessage(e));
+      void qc.invalidateQueries({ queryKey: myQrKey(uid) }); // el servidor pudo fijar el QR aunque la respuesta no llegara
     } finally {
       setBusy(null);
     }
   };
   const choose = async () => {
     try {
-      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85, allowsEditing: true, aspect: [1, 1] }) // recorte cuadrado: el QR entero, sin bordes;
+      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85, allowsEditing: true, aspect: [1, 1] }); // recorte cuadrado: el QR entero, sin bordes
       const a = res.canceled ? undefined : res.assets[0];
       if (a?.uri) void save(a);
     } catch {
@@ -66,6 +67,7 @@ export function MyQrSection() {
             void qc.invalidateQueries({ queryKey: myQrKey(uid) });
           } catch (e) {
             setError(rideErrorMessage(e));
+            void qc.invalidateQueries({ queryKey: myQrKey(uid) });
           } finally {
             setBusy(null);
           }

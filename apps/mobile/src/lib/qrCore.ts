@@ -29,28 +29,46 @@ export function qrUploadErrorCode(e: unknown): string {
 // `keep` = null significa "no sé cuál es el vigente" (la lectura falló): no se borra nada, nunca se toma el error por "no hay vigente".
 export const staleQrObjects = (uid: string, names: string[], keep: (string | null)[] | null) => (keep ? names.map((n) => `${uid}/${n}`).filter((p) => !keep.includes(p)) : []);
 
-// Espejo de la regla del servidor (private.can_read_driver_qr): el objeto actual debe ser el que el dueño fijó con set_my_qr (id y versión).
-export type QrObject = { id: string | null; version: string | null };
-export const sameQrObject = (pinned: QrObject | null, current: QrObject | null) =>
-  !!pinned && !!current && !!pinned.id && pinned.id === current.id && pinned.version === current.version;
-
 // Estado del QR del conductor en pantalla: 'none' solo cuando el servidor confirmó que no hay; error y carga NO son "sin QR".
 export type QrState = 'loading' | 'error' | 'none' | 'ready';
 export const qrState = (q: { isPending: boolean; isError: boolean; data: unknown }): QrState => (q.data ? 'ready' : q.isError ? 'error' : q.isPending ? 'loading' : 'none');
 // "Recibí por QR" se ofrece salvo que esté confirmado que no hay QR.
 export const canDeclareQr = (st: QrState) => st !== 'none';
 
-// Lado de la imagen del QR en el cobro (dp) para que quepan, sin desplazar, el monto y los dos botones fijos.
-// Reservado: margen superior (insets.top + 40) e inferior (insets.bottom + 16), 2 botones de 56 + 16, textos (20 + 32 + 20) * fontScale,
-// 3 separaciones de 12 y 32 de margen blanco. A 360x640 con barra de 3 botones (insets 24 y 48) y letra 1,3: 640 - 418 = 222 dp.
-export function qrSide(width: number, height: number, fontScale: number, insetsTop: number, insetsBottom: number): number {
-  const reserved = insetsTop + 40 + insetsBottom + 16 + 128 + 72 * Math.max(1, fontScale) + 36 + 32;
-  return Math.floor(Math.max(120, Math.min(width - 40 - 32, 300, height - reserved)));
-}
+// Lado de la imagen del QR en el cobro (dp). Lo mide la pantalla (onLayout): `free` = altura libre del contenedor menos lo que ocupa todo el contenido
+// con el lado actual (puede ser negativo). Nuevo lado = actual + libre, entre el mínimo legible y el tope (ancho disponible, 300).
+export const QR_MIN = 120;
+export const qrCap = (width: number, screenPadding: number) => Math.min(width - 2 * screenPadding - 32, 300); // 32 = margen blanco del papel
+export const fitQr = (current: number, free: number, cap: number) => Math.floor(Math.max(QR_MIN, Math.min(cap, current + free)));
 
 // Modo demo: el QR ficticio no es una imagen ni una ruta del servidor.
 export const DEMO_QR_PREFIX = 'demo:';
 export const isDemoQr = (path: string) => path.startsWith(DEMO_QR_PREFIX);
+
+// Una sola ronda en vuelo: quien llama mientras tanto recibe la misma promesa y pide otra ronda al terminar la actual (true si alguna envió algo).
+export function singleFlight(round: () => Promise<boolean>): () => Promise<boolean> {
+  let cur: Promise<boolean> | null = null;
+  let again = false;
+  return () => {
+    if (cur) {
+      again = true;
+      return cur;
+    }
+    cur = (async () => {
+      let sent = false;
+      try {
+        do {
+          again = false;
+          if (await round()) sent = true;
+        } while (again);
+      } finally {
+        cur = null;
+      }
+      return sent;
+    })();
+    return cur;
+  };
+}
 
 // --- Cola de cobros declarados (se reenvían sin bloquear al conductor) ---
 export type PendingPayment = { method: PaymentMethod; at: number };

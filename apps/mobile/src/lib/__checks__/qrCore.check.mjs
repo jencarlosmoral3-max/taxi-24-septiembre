@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/qrCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { canDeclareQr, qrSide, qrState, sameQrObject, DEMO_QR_PREFIX, isDemoQr, isPaymentMethod, MAX_QR_BYTES, PAYMENT_KEEP_MS, paymentFailure, prunePayments, QR_PATH_RE, qrMeta, qrPath, qrUploadErrorCode, splitByMethod, staleQrObjects } from '../qrCore.ts';
+import { canDeclareQr, fitQr, qrCap, qrState, singleFlight, DEMO_QR_PREFIX, isDemoQr, isPaymentMethod, MAX_QR_BYTES, PAYMENT_KEEP_MS, paymentFailure, prunePayments, QR_PATH_RE, qrMeta, qrPath, qrUploadErrorCode, splitByMethod, staleQrObjects } from '../qrCore.ts';
 import { rideErrorMessage, GENERIC_ERROR, uuidv4 } from '../rideCore.ts';
 
 const UID = '00000000-0000-4000-8000-0000000000c1';
@@ -35,14 +35,6 @@ assert.deepEqual(staleQrObjects(UID, ['a.png', 'b.png'], null), [], 'lectura fal
 assert.equal(isDemoQr(`${DEMO_QR_PREFIX}x`), true);
 assert.equal(isDemoQr(`${UID}/${id}.png`), false);
 
-// Versión del objeto: solo vale el mismo id y la misma versión que se fijaron (espejo del servidor).
-const pin = { id: 'o1', version: 'v1' };
-assert.ok(sameQrObject(pin, { id: 'o1', version: 'v1' }));
-assert.ok(!sameQrObject(pin, { id: 'o1', version: 'v2' }), 'upsert: otra versión');
-assert.ok(!sameQrObject(pin, { id: 'o2', version: 'v1' }), 'borrar y resubir: otro id');
-assert.ok(!sameQrObject(pin, null) && !sameQrObject(null, pin) && !sameQrObject({ id: null, version: null }, { id: null, version: null }));
-assert.ok(sameQrObject({ id: 'o1', version: null }, { id: 'o1', version: null }));
-
 // Estado del QR en el cobro: solo "none" es un null confirmado; carga y error no son "sin QR".
 assert.equal(qrState({ isPending: true, isError: false, data: undefined }), 'loading');
 assert.equal(qrState({ isPending: false, isError: true, data: undefined }), 'error');
@@ -50,13 +42,30 @@ assert.equal(qrState({ isPending: false, isError: false, data: null }), 'none');
 assert.equal(qrState({ isPending: false, isError: true, data: { path: 'x' } }), 'ready', 'un dato en caché gana al error de una relectura');
 assert.deepEqual(['loading', 'error', 'none', 'ready'].map(canDeclareQr), [true, true, false, true]);
 
-// Tamaño del QR: 360x640, barra de 3 botones (insets 24 y 48), letra 1,3 -> 222 dp; sin letra grande y pantalla alta, tope de ancho/300.
-assert.equal(qrSide(360, 640, 1.3, 24, 48), 222);
-assert.equal(qrSide(360, 800, 1, 24, 48), 288);
-assert.equal(qrSide(600, 1200, 1, 24, 48), 300);
-assert.equal(qrSide(360, 300, 2, 24, 48), 120, 'nunca por debajo del mínimo');
-const reservado = 24 + 40 + 48 + 16 + 128 + 72 * 1.3 + 36 + 32;
-assert.ok(qrSide(360, 640, 1.3, 24, 48) + reservado <= 640 + 0.001, 'monto y botones caben sin desplazar');
+// Tamaño del QR: crece con el espacio libre medido, se encoge si falta, con mínimo y tope.
+assert.equal(qrCap(360, 20), 288);
+assert.equal(qrCap(800, 20), 300);
+assert.equal(fitQr(160, 62, 288), 222);
+assert.equal(fitQr(222, -30, 288), 192);
+assert.equal(fitQr(250, 100, 288), 288, 'tope');
+assert.equal(fitQr(130, -100, 288), 120, 'mínimo legible');
+assert.equal(fitQr(fitQr(160, 62, 288), 0, 288), 222, 'estable: sin espacio sobrante no cambia');
+
+// Una ronda en vuelo: el segundo llamador espera la misma promesa, pide otra ronda y ve lo que enviaron todas.
+let rondas = 0;
+let suelta;
+const flush = singleFlight(() => new Promise((res) => { rondas++; if (rondas === 1) suelta = () => res(false); else res(true); }));
+const p1 = flush();
+const p2 = flush();
+assert.equal(p1, p2, 'misma promesa');
+suelta();
+assert.equal(await p2, true, 'el que esperó ve el envío de la segunda ronda');
+assert.equal(rondas, 2);
+assert.equal(await flush(), true);
+assert.equal(rondas, 3, 'terminada la ronda se puede lanzar otra');
+const falla = singleFlight(async () => { throw new Error('x'); });
+await assert.rejects(falla());
+await assert.rejects(falla(), /x/, 'tras un fallo no queda colgada');
 
 // Cobro declarado.
 assert.ok(isPaymentMethod('cash') && isPaymentMethod('qr'));

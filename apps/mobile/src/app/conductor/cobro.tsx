@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, PixelRatio, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, RatingStars, Text, TextField } from '@/components';
@@ -7,7 +7,7 @@ import { QrView } from '@/components/QrView';
 import { useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
 import { formatMoney } from '@/lib/money';
 import { declarePayment, flushPayments, useMyQr } from '@/lib/qr';
-import { canDeclareQr, qrSide, qrState, type PaymentMethod } from '@/lib/qrCore';
+import { canDeclareQr, fitQr, qrCap, qrState, type PaymentMethod } from '@/lib/qrCore';
 import { rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
 import { useSlow } from '@/lib/useSlow';
 import { rateRide } from '@/lib/rides';
@@ -30,8 +30,15 @@ function CobroView({ rideId, passengerId, offered }: { rideId: string; passenger
   const myQr = useMyQr();
   const qr = myQr.data;
   const st = qrState(myQr);
-  const { width, height } = useWindowDimensions();
-  const qrSize = qrSide(width, height, PixelRatio.getFontScale(), insets.top, insets.bottom); // cálculo en qrCore: cabe sin desplazar
+  const { width } = useWindowDimensions();
+  // El lado del QR se mide: altura libre del contenedor menos lo que ocupa el resto (textos, avisos, letra grande), sin constantes que se desactualicen.
+  const cap = qrCap(width, theme.size.screenPadding);
+  const [qrSize, setQrSize] = useState(Math.min(cap, 160));
+  const box = useRef({ view: 0, inner: 0 });
+  const fit = () => {
+    const { view, inner } = box.current;
+    if (view && inner) setQrSize((s) => fitQr(s, view - 2 * theme.spacing.md - inner, cap));
+  };
   const unsent = usePendingPayments((s) => rideId in s.items);
   const unsentSlow = useSlow(unsent); // el aviso solo si el envío tarda o falló
   useEffect(() => void flushPayments(), []); // reenvía cobros que quedaron sin red
@@ -68,7 +75,8 @@ function CobroView({ rideId, passengerId, offered }: { rideId: string; passenger
     <KeyboardAvoidingView behavior="padding" style={styles.flex}>
       {!paid ? (
         <>
-          <ScrollView contentContainerStyle={styles.collect} showsVerticalScrollIndicator={false}>
+          <ScrollView contentContainerStyle={styles.collect} showsVerticalScrollIndicator={false} onLayout={(e) => { box.current.view = e.nativeEvent.layout.height; fit(); }}>
+            <View style={styles.inner} onLayout={(e) => { box.current.inner = e.nativeEvent.layout.height; fit(); }}>
             <Text muted>Viaje terminado</Text>
             <Text variant="title24" accessibilityRole="header" style={styles.text}>
               Cobra {formatMoney(offered)}
@@ -97,6 +105,7 @@ function CobroView({ rideId, passengerId, offered }: { rideId: string; passenger
                 </Text>
               </>
             )}
+            </View>
           </ScrollView>
           {canDeclareQr(st) && <Button label="Recibí por QR" variant="success" onPress={() => declare('qr')} />}
           <Button label="Recibí en efectivo" variant={canDeclareQr(st) ? 'secondary' : 'success'} onPress={() => declare('cash')} />
@@ -134,7 +143,8 @@ function CobroView({ rideId, passengerId, offered }: { rideId: string; passenger
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.colors.bg, paddingHorizontal: theme.size.screenPadding },
   flex: { flex: 1, gap: theme.spacing.md },
-  collect: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', gap: theme.spacing.sm, paddingVertical: theme.spacing.md },
+  collect: { flexGrow: 1, justifyContent: 'center', paddingVertical: theme.spacing.md },
+  inner: { alignItems: 'center', gap: theme.spacing.sm },
   text: { textAlign: 'center' },
   rate: { gap: theme.spacing.md },
 });

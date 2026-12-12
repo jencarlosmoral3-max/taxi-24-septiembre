@@ -93,7 +93,7 @@ begin
     raise exception 'invalid_input' using errcode = 'P0001';
   end if;
   select o.id, o.version into v_oid, v_ver from storage.objects o where o.bucket_id = 'driver-qr' and o.name = p_path;
-  if v_oid is null then
+  if v_oid is null or v_ver is null then -- sin versión no hay con qué detectar un cambio de contenido: falla en cerrado
     raise exception 'file_not_found' using errcode = 'P0001';
   end if;
   select path into v_old from private.driver_qr where driver_id = v_uid for update;

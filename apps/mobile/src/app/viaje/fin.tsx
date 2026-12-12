@@ -37,7 +37,7 @@ export default function Fin() {
     setSharing(true);
     try {
       // Se relee la ruta justo antes: si el conductor cambió o quitó su QR, no se comparte uno viejo.
-      const path = (await qrPath.refetch()).data;
+      const path = (await qrPath.refetch({ throwOnError: true })).data; // si la relectura falla salta al catch: no se comparte
       if (!path) return Alert.alert('El QR ya no está disponible', 'Pídele a tu conductor que te lo muestre o paga en efectivo.');
       if (!(await shareQr(await getQrImage(path)))) Alert.alert('No se pudo abrir el menú de compartir', 'Escanea el QR desde otro teléfono o paga en efectivo.');
     } catch (e) {

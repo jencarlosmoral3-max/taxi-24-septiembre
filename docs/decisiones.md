@@ -269,3 +269,9 @@ Orden de despliegue: 1) función `delete-account` (acepta la respuesta vieja y l
 - **Por qué:** el PR #72 se mergeó 3 segundos antes de que GitHub registrara los checks de su último commit (solo documentación; el CI de `main` terminó en verde).
 - **Riesgo:** en una urgencia con el CI caído no se puede mergear.
 - **Cómo revertir:** `gh api -X DELETE repos/jencarlosmoral3-max/taxi-24-septiembre/branches/main/protection/enforce_admins`.
+
+Riesgos aceptados del cobro con QR (revisión de seguridad, 2026-12-12):
+- **URL firmada ya emitida:** una URL firmada creada dentro de la ventana (pasajero con viaje reciente, admin, dueño) sigue sirviendo la imagen mientras el objeto exista, aunque el viaje pase de las 24 h o el conductor deje de estar aprobado. RLS no la corta; solo la corta borrar el objeto. Es la misma imagen que el pasajero ya vio.
+- **Tope de 3 objetos:** se puede saltar con subidas concurrentes o con URLs firmadas de subida creadas antes de llegar al tope (la política cuenta al insertar). Los objetos extra no son legibles por pasajeros: solo cuenta el vigente. Es abuso de espacio, no de datos.
+- **Tipo de archivo:** el bucket valida el mime en la subida, pero un copy posterior no vuelve a validarlo. Un objeto no es legible por pasajeros si no es el vigente con su id y versión, y la app solo dibuja imágenes.
+- **Sin versión:** `set_my_qr` rechaza un objeto sin `version` (falla en cerrado).
