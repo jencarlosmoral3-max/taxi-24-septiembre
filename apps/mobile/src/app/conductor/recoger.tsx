@@ -132,7 +132,7 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
       </Pressable>
     </>
   );
-  if (!at) return <NoMapPanel origin={pickup.name}>{body}{footer}</NoMapPanel>;
+  if (!at) return <NoMapPanel origin={pickup.name} footer={footer}>{body}</NoMapPanel>;
   return (
     <MapScreen center={[at.lng, at.lat]} zoom={15} route={road ?? undefined} pins={[{ lngLat: [at.lng, at.lat], kind: 'pickup', label: `Recogida: ${pickup.name}` }]} footer={footer} sheetKey={ride.status}>
       {body}
