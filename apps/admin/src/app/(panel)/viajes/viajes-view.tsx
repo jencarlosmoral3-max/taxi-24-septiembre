@@ -1,7 +1,7 @@
 "use client";
 
 import type { Database } from "@vyro/db-types";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { centavos, fechaHora, fechaIso } from "@/lib/format";
 import { ESTADO_VIAJE_LABEL, TIPO_LABEL, VIAJE_EN_VIVO, ZONA_LABEL, type Enums } from "@/lib/labels";
 import { mensajeError, supabase } from "@/lib/supabase";
@@ -15,29 +15,113 @@ const chipEstado = (e: Enums["ride_status"]) =>
 
 const tarifa = (v: Viaje) => centavos(v.final_fare_cents ?? v.offered_fare_cents);
 
+const MOTIVO_MIN = 10;
+const MOTIVO_MAX = 500;
+
+// Cierre manual de un viaje atascado: queda como cancelado por el conductor, no suma a ganancias y no se puede deshacer.
+function CerrarViaje({ viaje, onCerrado, onCancelar }: { viaje: Viaje; onCerrado: () => void; onCancelar: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [motivo, setMotivo] = useState("");
+  const [errorMotivo, setErrorMotivo] = useState(false);
+  const [error, setError] = useState<string>();
+  const [ocupado, setOcupado] = useState(false);
+  const id = useId();
+  const largo = motivo.trim().length;
+
+  useEffect(() => {
+    ref.current?.showModal(); // modal nativo: atrapa el foco, Esc cierra y el resto de la página queda inerte
+  }, []);
+
+  async function confirmar(e: React.FormEvent) {
+    e.preventDefault();
+    if (ocupado) return;
+    if (largo < MOTIVO_MIN || largo > MOTIVO_MAX) return setErrorMotivo(true);
+    setOcupado(true);
+    setError(undefined);
+    const { error } = await supabase().rpc("admin_close_ride", { p_ride_id: viaje.id, p_reason: motivo.trim() });
+    setOcupado(false);
+    if (error) {
+      setError(mensajeError(error));
+      if (error.message === "invalid_transition" || error.message === "ride_not_found") onCerrado(); // el viaje ya cambió: se relee la lista
+      return;
+    }
+    onCerrado();
+  }
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={`${id}-t`}
+      aria-describedby={`${id}-d`}
+      onCancel={(e) => { e.preventDefault(); if (!ocupado) onCancelar(); }}
+      className="m-auto w-[min(92vw,32rem)] rounded-card border border-border bg-surface p-6 text-text backdrop:bg-black/60"
+    >
+      <form onSubmit={confirmar} noValidate>
+        <h2 id={`${id}-t`} className="text-lg font-semibold">Cerrar viaje</h2>
+        <p className="mt-1 text-sm text-text-muted">{viaje.passenger_name ?? "Pasajero"} · {viaje.origin_text ?? "Origen"} → {viaje.destination_text ?? "Destino"}</p>
+        <p id={`${id}-d`} className="mt-4 text-sm">
+          El pasajero y el conductor recibirán un aviso de que el sindicato cerró este viaje. No cuenta como ganancia y <strong>no se puede deshacer</strong>.
+          El motivo queda en la auditoría y ellos no lo ven.
+        </p>
+        <label htmlFor={`${id}-m`} className="label mt-4">Motivo del cierre</label>
+        <textarea
+          id={`${id}-m`}
+          rows={4}
+          maxLength={MOTIVO_MAX}
+          value={motivo}
+          onChange={(e) => { setMotivo(e.target.value); setErrorMotivo(false); }}
+          aria-invalid={errorMotivo}
+          aria-describedby={`${id}-h`}
+          autoFocus
+          className="field py-3"
+          placeholder="Ej.: el conductor perdió el teléfono y el viaje quedó abierto"
+        />
+        <p id={`${id}-h`} role={errorMotivo ? "alert" : undefined} className={`mt-2 text-sm ${errorMotivo ? "msg-error" : "text-text-muted"}`}>
+          {errorMotivo ? `Escribe un motivo de ${MOTIVO_MIN} a ${MOTIVO_MAX} caracteres.` : `De ${MOTIVO_MIN} a ${MOTIVO_MAX} caracteres (${largo}/${MOTIVO_MAX}).`}
+        </p>
+        {error && <p role="alert" className="msg-error mt-3 text-sm">{error}</p>}
+        <div className="mt-5 flex flex-wrap justify-end gap-3">
+          <button type="button" className="btn-secondary" disabled={ocupado} onClick={onCancelar}>Volver</button>
+          <button type="submit" className="btn-danger" disabled={ocupado}>{ocupado ? "Cerrando…" : "Cerrar viaje"}</button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
 // shortcut: sin mapa en vivo (el RPC no expone posiciones); lista de viajes activos, refresco cada 15 s. Mapa real: fase posterior.
 function EnVivo() {
   const [activos, setActivos] = useState<Viaje[] | null>(null);
   const [error, setError] = useState<string>();
+  const [cerrando, setCerrando] = useState<Viaje>();
+  const botonRef = useRef<HTMLElement | null>(null);
 
+  const cargar = useCallback(async () => {
+    const { data, error } = await supabase().rpc("admin_list_rides", { p_status: VIAJE_EN_VIVO, p_limit: 200 });
+    if (error) setError(mensajeError(error));
+    else {
+      setError(undefined);
+      setActivos(data);
+    }
+  }, []);
   useEffect(() => {
-    const cargar = async () => {
-      const { data, error } = await supabase().rpc("admin_list_rides", { p_status: VIAJE_EN_VIVO, p_limit: 200 });
-      if (error) setError(mensajeError(error));
-      else {
-        setError(undefined);
-        setActivos(data);
-      }
-    };
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial: el setState ocurre tras el await
     void cargar();
     const t = setInterval(cargar, 15_000);
     return () => clearInterval(t);
-  }, []);
+  }, [cargar]);
+
+  const cerrado = (id: string) => {
+    setActivos((l) => l && l.filter((v) => v.id !== id)); // ya no está activo: se quita sin esperar la relectura
+    setCerrando(undefined);
+    document.getElementById("activos")?.focus(); // el botón desapareció con la tarjeta
+    void cargar();
+  };
 
   if (!activos) return error ? <p role="alert" className="msg-error">{error}</p> : <p role="status">Cargando viajes…</p>;
   return (
     <section aria-labelledby="activos">
-      <h2 id="activos" className="mb-3 text-base font-semibold">Viajes activos ({activos.length})</h2>
+      <h2 id="activos" tabIndex={-1} className="mb-3 text-base font-semibold">Viajes activos ({activos.length})</h2>
       {error && <p role="alert" className="msg-error mb-3 text-sm">{error}</p>}
       {activos.length === 0 && <p className="card text-text-muted">No hay viajes en curso.</p>}
       <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -50,10 +134,21 @@ function EnVivo() {
             <p className="mt-1 text-text-muted">{v.origin_text ?? "Origen"} → {v.destination_text ?? "Destino"}</p>
             <p className="mt-1 text-xs text-text-muted">{TIPO_LABEL[v.service_kind]} · {ZONA_LABEL[v.fare_zone]}</p>
             <p className="mt-1 text-xs text-text-muted">Conductor: {v.driver_name ?? "—"} · {fechaHora(v.created_at)}</p>
-            <span className={`chip mt-2 ${chipEstado(v.status)}`}>{ESTADO_VIAJE_LABEL[v.status]}</span>
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <span className={`chip ${chipEstado(v.status)}`}>{ESTADO_VIAJE_LABEL[v.status]}</span>
+              <button
+                type="button"
+                className="btn-secondary"
+                aria-label={`Cerrar el viaje de ${v.passenger_name ?? "pasajero"}`}
+                onClick={(e) => { botonRef.current = e.currentTarget; setCerrando(v); }}
+              >
+                Cerrar viaje
+              </button>
+            </div>
           </li>
         ))}
       </ul>
+      {cerrando && <CerrarViaje viaje={cerrando} onCerrado={() => cerrado(cerrando.id)} onCancelar={() => { setCerrando(undefined); botonRef.current?.focus(); }} />}
     </section>
   );
 }

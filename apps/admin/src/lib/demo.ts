@@ -1,5 +1,6 @@
 import type { Database } from "@vyro/db-types";
 import { asset, hoyBo } from "./format";
+import { VIAJE_EN_VIVO } from "./labels";
 
 type Fn = Database["public"]["Functions"];
 type Tablas = Database["public"]["Tables"];
@@ -158,6 +159,16 @@ function rpc(nombre: string, a: Args = {}) {
         });
       } else if (String(a.p_reason ?? "").trim().length < 10) return fallo("reason_required");
       e.solicitudes.splice(i, 1);
+      return ok(null);
+    }
+    case "admin_close_ride": {
+      const v = e.viajes.find((x) => x.id === a.p_ride_id);
+      if (!v) return fallo("ride_not_found");
+      const motivo = String(a.p_reason ?? "").trim();
+      if (motivo.length < 10) return fallo("reason_required");
+      if (motivo.length > 500) return fallo("invalid_input");
+      if (!VIAJE_EN_VIVO.includes(v.status)) return fallo("invalid_transition");
+      v.status = "cancelled_driver"; // como el servidor: nunca completed
       return ok(null);
     }
     case "admin_list_rides": {
