@@ -386,6 +386,7 @@ function Header({ insets }: { insets: { top: number } }) {
     <>
       <Image
         source={require('../../assets/images/vyro-wordmark-light.png')}
+        accessibilityRole="image"
         accessibilityLabel="Vyro"
         resizeMode="contain"
         style={[styles.wordmark, { top: insets.top + theme.spacing.xs + (theme.size.touchMin - theme.size.wordmarkHeight) / 2 }]}
