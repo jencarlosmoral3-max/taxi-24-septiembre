@@ -8,7 +8,7 @@
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
-    "check": "for f in src/lib/__checks__/*.check.mjs; do node --experimental-strip-types \"$f\" || exit 1; done"
+    "check": "for f in src/lib/__checks__/*.check.mjs; do node --experimental-strip-types \"$f\" || exit 1; done; for f in plugins/__checks__/*.check.mjs; do node --experimental-strip-types \"$f\" || exit 1; done"
   },
   "dependencies": {
     "@expo-google-fonts/poppins": "^0.4.1",
