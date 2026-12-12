@@ -19,12 +19,13 @@ const MOTIVO_MIN = 10;
 const MOTIVO_MAX = 500;
 
 // Cierre manual de un viaje atascado: queda como cancelado por el conductor, no suma a ganancias y no se puede deshacer.
-function CerrarViaje({ viaje, onCerrado, onCancelar }: { viaje: Viaje; onCerrado: () => void; onCancelar: () => void }) {
+function CerrarViaje({ viaje, onCerrado, onCambio, onCancelar }: { viaje: Viaje; onCerrado: () => void; onCambio: () => void; onCancelar: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [motivo, setMotivo] = useState("");
   const [errorMotivo, setErrorMotivo] = useState(false);
   const [error, setError] = useState<string>();
   const [ocupado, setOcupado] = useState(false);
+  const [cambio, setCambio] = useState(false); // el viaje ya cambió: no se puede reenviar, solo cerrar el diálogo
   const id = useId();
   const largo = motivo.trim().length;
 
@@ -34,7 +35,7 @@ function CerrarViaje({ viaje, onCerrado, onCancelar }: { viaje: Viaje; onCerrado
 
   async function confirmar(e: React.FormEvent) {
     e.preventDefault();
-    if (ocupado) return;
+    if (ocupado || cambio) return;
     if (largo < MOTIVO_MIN || largo > MOTIVO_MAX) return setErrorMotivo(true);
     setOcupado(true);
     setError(undefined);
@@ -42,7 +43,10 @@ function CerrarViaje({ viaje, onCerrado, onCancelar }: { viaje: Viaje; onCerrado
     setOcupado(false);
     if (error) {
       setError(mensajeError(error));
-      if (error.message === "invalid_transition" || error.message === "ride_not_found") onCerrado(); // el viaje ya cambió: se relee la lista
+      if (error.message === "invalid_transition" || error.message === "ride_not_found") {
+        setCambio(true); // el diálogo queda abierto con el error visible; la lista se relee por detrás
+        onCambio();
+      }
       return;
     }
     onCerrado();
@@ -54,6 +58,7 @@ function CerrarViaje({ viaje, onCerrado, onCancelar }: { viaje: Viaje; onCerrado
       aria-labelledby={`${id}-t`}
       aria-describedby={`${id}-d`}
       onCancel={(e) => { e.preventDefault(); if (!ocupado) onCancelar(); }}
+      onClose={onCancelar} // un segundo Esc cierra el <dialog> sin pasar por cancel: el estado no puede quedar abierto
       className="m-auto w-[min(92vw,32rem)] rounded-card border border-border bg-surface p-6 text-text backdrop:bg-black/60"
     >
       <form onSubmit={confirmar} noValidate>
@@ -81,8 +86,8 @@ function CerrarViaje({ viaje, onCerrado, onCancelar }: { viaje: Viaje; onCerrado
         </p>
         {error && <p role="alert" className="msg-error mt-3 text-sm">{error}</p>}
         <div className="mt-5 flex flex-wrap justify-end gap-3">
-          <button type="button" className="btn-secondary" disabled={ocupado} onClick={onCancelar}>Volver</button>
-          <button type="submit" className="btn-danger" disabled={ocupado}>{ocupado ? "Cerrando…" : "Cerrar viaje"}</button>
+          <button type="button" className="btn-secondary" disabled={ocupado} onClick={onCancelar}>{cambio ? "Cerrar" : "Volver"}</button>
+          {!cambio && <button type="submit" className="btn-danger" disabled={ocupado}>{ocupado ? "Cerrando…" : "Cerrar viaje"}</button>}
         </div>
       </form>
     </dialog>
@@ -111,12 +116,19 @@ function EnVivo() {
     return () => clearInterval(t);
   }, [cargar]);
 
+  const salir = (id: string) => setCerrando((c) => (c?.id === id ? undefined : c)); // compara el id: un cierre tardío no cierra el diálogo de otro viaje
   const cerrado = (id: string) => {
     setActivos((l) => l && l.filter((v) => v.id !== id)); // ya no está activo: se quita sin esperar la relectura
-    setCerrando(undefined);
-    document.getElementById("activos")?.focus(); // el botón desapareció con la tarjeta
+    salir(id);
     void cargar();
   };
+  // El foco vuelve cuando el <dialog> ya se desmontó (antes la página sigue inerte y focus() no hace nada); si el botón desapareció, al título.
+  useEffect(() => {
+    const b = botonRef.current;
+    if (cerrando || !b) return;
+    (b.isConnected ? b : document.getElementById("activos"))?.focus();
+    botonRef.current = null;
+  }, [cerrando]);
 
   if (!activos) return error ? <p role="alert" className="msg-error">{error}</p> : <p role="status">Cargando viajes…</p>;
   return (
@@ -139,7 +151,7 @@ function EnVivo() {
               <button
                 type="button"
                 className="btn-secondary"
-                aria-label={`Cerrar el viaje de ${v.passenger_name ?? "pasajero"}`}
+                aria-label={`Cerrar viaje de ${v.passenger_name ?? "pasajero"}`}
                 onClick={(e) => { botonRef.current = e.currentTarget; setCerrando(v); }}
               >
                 Cerrar viaje
@@ -148,7 +160,7 @@ function EnVivo() {
           </li>
         ))}
       </ul>
-      {cerrando && <CerrarViaje viaje={cerrando} onCerrado={() => cerrado(cerrando.id)} onCancelar={() => { setCerrando(undefined); botonRef.current?.focus(); }} />}
+      {cerrando && <CerrarViaje key={cerrando.id} viaje={cerrando} onCerrado={() => cerrado(cerrando.id)} onCambio={() => void cargar()} onCancelar={() => salir(cerrando.id)} />}
     </section>
   );
 }
