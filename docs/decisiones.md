@@ -225,3 +225,10 @@ Aprobado por: CTO en sesión (2026-12-11). Plan: [`plan-produccion-final.md`](pl
 | Un conductor sin viaje puede reanclar su GPS si su última posición tiene más de 5 min | Un teléfono apagado quedaba invisible si reaparecía lejos | Falsear la ubicación permite saltar de ciudad una vez cada 5 min | Volver al límite de 120 km/h sin excepción en `upsert_driver_location` |
 
 Costo: ninguno.
+
+### Despliegue de la etapa 1 (2026-12-12)
+- **Qué:** Edge Function `push` v4 y migración `20261211000000_backend_firme` (versión remota `20261212000000`) en el proyecto `mrhwceepvcjcdntvnsgs`.
+- **Aprobado por:** CTO, OK por adelantado del 2026-12-11. Condiciones cumplidas: CI verde (PR #69), 933 pgTAP, `/security-review` sin hallazgos, review Opus SHIP, cambios solo aditivos. Codex: no verificado (sin cuota hasta el 2027-01-03).
+- **Evidencia:** ensayo con `rollback` sin errores; huella de las 15 funciones igual a la del repo; ambos cron en `succeeded`; 401 en `push` sin secreto.
+- **No verificado:** SOS real en el teléfono del admin.
+- **Cómo revertir:** migración correctiva con las definiciones anteriores de las RPC y `cron.unschedule('vyro-push-sos')`; redesplegar `push` desde 7fb2900.
