@@ -41,7 +41,7 @@ export default function Historial() {
         </View>
       )}
       {list.map((t) => {
-        const st = tripStatus(t.status);
+        const st = tripStatus(t.status, t.cancel_reason);
         const date = formatDateTime(tripDate(t), false);
         return (
           <Pressable

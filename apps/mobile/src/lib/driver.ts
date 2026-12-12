@@ -70,6 +70,11 @@ export async function getNearbyRequests(): Promise<NearbyRequest[]> {
 export const makeOffer = (rideId: string, priceCents: number): Promise<string> =>
   unwrap(supabase.rpc('make_offer', { p_ride_id: rideId, p_price_cents: priceCents }));
 
+// Retira la oferta. Si el pasajero ya la aceptó el servidor responde offer_accepted: el viaje ya es del conductor.
+export async function withdrawOffer(offerId: string): Promise<void> {
+  await unwrap(supabase.rpc('withdraw_offer', { p_offer_id: offerId }));
+}
+
 export async function driverArrived(rideId: string): Promise<void> {
   await unwrap(supabase.rpc('driver_arrived', { p_ride_id: rideId }));
 }

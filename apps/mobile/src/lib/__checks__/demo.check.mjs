@@ -111,6 +111,31 @@ assert.deepEqual(parseStartResult(await okRpc('start_ride', { p_ride_id: p2, p_p
 await okRpc('cancel_ride', { p_ride_id: p2, p_reason: 'x' });
 assert.equal((await filas(clienteDemo.from('rides').select('status').eq('id', p2).maybeSingle())).status, 'cancelled_driver');
 
+// Retirar oferta: activa se retira y libera al conductor; aceptada responde offer_accepted; ajena no existe
+await okRpc('upsert_driver_location', { p_lng: -63.19, p_lat: -17.78, p_is_online: true });
+const p3 = (await okRpc('get_nearby_requests'))[0].ride_id;
+const ofertaId = await okRpc('make_offer', { p_ride_id: p3, p_price_cents: 1500 });
+assert.equal((await clienteDemo.rpc('withdraw_offer', { p_offer_id: ofertaId }).abortSignal(new AbortController().signal)).error, null); // useMyOffer/abortSignal
+assert.equal(await filas(clienteDemo.from('ride_offers').select('*').eq('driver_id', uid).eq('status', 'active').limit(1).maybeSingle()), null);
+await okRpc('withdraw_offer', { p_offer_id: ofertaId }); // idempotente
+avanza(6);
+assert.equal(await propio(), null); // retirada: el pasajero ficticio no la acepta
+await falla('withdraw_offer', { p_offer_id: 'no-existe' }, 'offer_not_found');
+const p4 = (await okRpc('get_nearby_requests'))[0].ride_id;
+const ofertaB = await okRpc('make_offer', { p_ride_id: p4, p_price_cents: 1500 });
+avanza(6);
+await falla('withdraw_offer', { p_offer_id: ofertaB }, 'offer_accepted');
+assert.equal((await propio()).id, p4);
+await okRpc('cancel_ride', { p_ride_id: p4, p_reason: 'x' });
+// RPC de administrador
+const sosLista = await okRpc('admin_list_sos', { p_only_open: false });
+assert.equal(sosLista.length, 1);
+assert.equal(sosLista[0].handled_at, null);
+assert.equal((await okRpc('admin_get_sos_contact', { p_sos_id: sosLista[0].id }))[0].phone, '59100000003');
+await falla('admin_resolve_sos', { p_sos_id: 'x' }, 'sos_not_found');
+await okRpc('admin_resolve_sos', { p_sos_id: sosLista[0].id });
+assert.ok((await okRpc('admin_list_sos', { p_only_open: false }))[0].handled_at);
+
 // --- Geo, canal, RPC desconocida ---
 const lugares = (await clienteDemo.functions.invoke('geo', { body: { op: 'search', q: 'viru' } })).data.places;
 assert.deepEqual(lugares.map((l) => l.name), ['Aeropuerto Viru Viru']);

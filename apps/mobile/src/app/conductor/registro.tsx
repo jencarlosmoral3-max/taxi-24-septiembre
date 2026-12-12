@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -10,7 +10,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, DateField, Text, TextField } from '@/components';
 import { PHOTO_LABELS, PhotoSlot } from '@/components/driver/PhotoSlot';
 import { useSession } from '@/lib/auth';
-import { getMyName, pruneDriverDocs, submitDriverApplication, uploadDriverDoc } from '@/lib/driver';
+import { myNameKey, useMyName } from '@/lib/profileName';
+import { pruneDriverDocs, submitDriverApplication, uploadDriverDoc } from '@/lib/driver';
 import { buildApplication, docPath, pendingApplication, fromYmd, MAX_PHOTO_BYTES, applicationState, photoMeta, photoStep, toYmd, type DriverApplication, type Ownership, type PhotoKey } from '@/lib/driverCore';
 import type { VehicleKind } from '@/lib/labels';
 import { rideErrorCode, rideErrorMessage, uuidv4 } from '@/lib/rideCore';
@@ -115,7 +116,7 @@ function withDraft(base: { form: Form; photos: Photos; dates: Dates }, d: Driver
 export default function Registro() {
   const uid = useSession()?.user.id;
   const app = useDriverApplication();
-  const name = useQuery({ queryKey: ['my-name', uid], enabled: !!uid, staleTime: Infinity, queryFn: () => getMyName(uid!) });
+  const name = useMyName(uid);
   const insets = useSafeAreaInsets();
   const hydrated = useDriverDraft((d) => d.hydrated);
   const loadingAll = app.isPending || name.isPending || !hydrated;
@@ -278,6 +279,7 @@ function RegistroForm({ base, ignoreDraft }: { base: { form: Form; photos: Photo
       await submitDriverApplication(buildApplication(f, paths, dates));
       submitted.current = true;
       useDriverDraft.getState().clear();
+      void qc.invalidateQueries({ queryKey: myNameKey(uid) }); // el envío puede haber guardado el nombre en el perfil
       qc.setQueryData<DriverApplication | null>(driverAppKey(uid), pendingApplication(f, dates)); // "pendiente" lee el caché: sin esto, con datos viejos mostraría el formulario o volvería al inicio
       void qc.invalidateQueries({ queryKey: driverAppKey(uid) });
       router.replace('/conductor/pendiente');
