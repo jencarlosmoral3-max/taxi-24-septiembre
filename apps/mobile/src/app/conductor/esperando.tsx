@@ -36,20 +36,26 @@ function EsperandoView({ offerId, rideId, offered, expiresAt }: { offerId: strin
     inflight.current = true;
     setBusy(true);
     const offerKey = ['driver-offer', uid];
+    let unknown = false; // sin código de negocio no se sabe si el servidor llegó a retirarla
     try {
       await withdrawOffer(offerId);
       await qc.cancelQueries({ queryKey: offerKey }); // una lectura en vuelo de antes del retiro no debe devolver la oferta
       qc.setQueryData<MyOffer | null>(offerKey, (o) => (o && o.id === offerId ? null : o)); // solo esta oferta
       ignore(rideId); // el pedido que dejó no vuelve a aparecer como nuevo
     } catch (e) {
-      // offer_accepted: el viaje ya es suyo, no se oculta; la relectura y la guarda lo llevan a recoger. Sin red: la oferta sigue activa y se dice.
+      // offer_accepted: el viaje ya es suyo, no se oculta; la relectura y la guarda lo llevan a recoger. Sin código (red): no se sabe, la relectura lo aclara.
       const code = rideErrorCode(e);
-      Alert.alert(code === 'offer_accepted' ? 'El pasajero aceptó tu oferta' : 'No se pudo retirar la oferta', code ? rideErrorMessage(e) : `${rideErrorMessage(e)} Tu oferta sigue activa.`);
+      unknown = !code;
+      if (code === 'offer_accepted') Alert.alert('El pasajero aceptó tu oferta', rideErrorMessage(e));
+      else if (code) Alert.alert('No se pudo retirar la oferta', rideErrorMessage(e));
+      else Alert.alert('No se pudo retirar la oferta', 'No pudimos confirmar si se retiró tu oferta. Revisa tu conexión e inténtalo de nuevo.');
     } finally {
       inflight.current = false;
       setBusy(false);
       void qc.refetchQueries({ queryKey: driverRideKey(uid) }); // sin esperar: con red lenta el botón no queda en carga
-      void qc.refetchQueries({ queryKey: offerKey });
+      void qc.refetchQueries({ queryKey: offerKey }).then(() => {
+        if (unknown && qc.getQueryData<MyOffer | null>(offerKey) === null) ignore(rideId); // sí se retiró: el pedido no vuelve como nuevo
+      });
     }
   }, [offerId, rideId, uid, qc, ignore]);
   const ask = useCallback(
