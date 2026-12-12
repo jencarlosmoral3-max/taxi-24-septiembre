@@ -257,6 +257,12 @@ function rpc(nombre: string, a: Args = {}) {
         const v = viajeDe(e, a.p_ride_id);
         return ok([{ phone: '59100000002', full_name: v.rol === 'pasajero' ? 'Conductor Demo' : 'Pasajero Demo' }]);
       }
+      case 'create_trip_share':
+        viajeDe(e, a.p_ride_id);
+        return ok('demo'); // shareTrip no arma ningún link en demo; esto solo evita un error si algo lo llama
+      case 'revoke_trip_shares':
+        viajeDe(e, a.p_ride_id);
+        return ok(null);
       case 'trigger_sos':
         return ok(`demo-sos-${String(a.p_client_event_id)}`);
       case 'rate_ride': {

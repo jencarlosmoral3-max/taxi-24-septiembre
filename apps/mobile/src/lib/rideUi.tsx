@@ -15,6 +15,7 @@ import { useRoute } from '@/lib/geo';
 import { KIND_LABEL, VEHICLE_NOUN, type VehicleKind } from '@/lib/labels';
 import { rideErrorMessage, uuidv4 } from '@/lib/rideCore';
 import { triggerSos } from '@/lib/rides';
+import { tripLink } from '@/lib/tripShare';
 import { placeOf, useActiveRide, type RideStatus, type TripDriver } from '@/lib/useRide';
 import { useTripDraft, type Place } from '@/store/tripDraft';
 import { theme } from '@/theme/theme';
@@ -72,9 +73,11 @@ export function useHardwareBack(onBack: () => void) {
 
 const carText = (d: TripDriver) => `${KIND_LABEL[d.kind]} ${[d.brand, d.model, d.color].filter(Boolean).join(' ')}`.trim();
 
-// Comparte los datos del viaje (conductor, vehiculo, placa, nº interno, destino) por cualquier app.
-export function shareTrip(driver: TripDriver, destination: string) {
-  const message = `Voy en ${carText(driver)}, placa ${driver.plate}, ${socioTag(driver.unionNumber)}. Conductor: ${driver.name}. Destino: ${destination}.\nViaje por Vyro, Sindicato 24 de Septiembre.`;
+// Comparte los datos del viaje (conductor, vehiculo, placa, nº interno, destino) y, si se pudo crear, el link en vivo; sin red va solo el texto.
+export async function shareTrip(driver: TripDriver, destination: string, rideId?: string) {
+  const text = `Voy en ${carText(driver)}, placa ${driver.plate}, ${socioTag(driver.unionNumber)}. Conductor: ${driver.name}. Destino: ${destination}.\nViaje por Vyro, Sindicato 24 de Septiembre.`;
+  const link = rideId ? await tripLink(rideId) : null;
+  const message = link ? `${text}\nSigue el viaje en vivo: ${link}\nQuien tenga este enlace ve la ubicación del taxi hasta que termine el viaje.` : text;
   Share.share({ message }).catch(() => Alert.alert('No se pudo compartir', 'Inténtalo de nuevo.'));
 }
 

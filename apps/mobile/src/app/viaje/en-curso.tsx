@@ -8,6 +8,7 @@ import { RideMap, shareTrip, SosConfirm, SosSent, useHardwareBack, useRideGuard,
 import { useActiveRide, useTripDriver, DRIVER_PLACEHOLDER } from '@/lib/useRide';
 import { useLongStop } from '@/lib/useLongStop';
 import { useTrustedContact } from '@/lib/useTrustedContact';
+import { stopSharing, useSharedLink } from '@/lib/tripShare';
 import { theme } from '@/theme/theme';
 
 const noop = () => {}; // atras desactivado durante el viaje
@@ -18,6 +19,7 @@ export default function EnCurso() {
   const insets = useSafeAreaInsets();
   const { origin, destination } = useTripPoints();
   const { ride } = useActiveRide();
+  const shared = useSharedLink(ride?.id);
   const driverQ = useTripDriver(ride?.driverId, ride?.vehicleId);
   const driver = driverQ.data ?? DRIVER_PLACEHOLDER;
   const ok = useRideGuard(['in_progress']);
@@ -90,7 +92,8 @@ export default function EnCurso() {
           </>
         )}
         <Button label="SOS" variant="danger" accessibilityLabel="SOS, pedir ayuda" onPress={() => setSos('confirm')} />
-        <Button label="Compartir viaje" variant="secondary" disabled={!driverQ.data} onPress={() => shareTrip(driver, destName)} />
+        <Button label="Compartir viaje" variant="secondary" disabled={!driverQ.data} onPress={() => shareTrip(driver, destName, ride.id)} />
+        {shared && <Button label="Dejar de compartir" variant="secondary" onPress={() => stopSharing(ride.id)} />}
       </View>
 
       <Modal visible={sos !== 'closed'} transparent animationType="fade" onRequestClose={() => {
