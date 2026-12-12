@@ -41,6 +41,7 @@ export const PIN_DEMO = '4821';
 const UID = '00000000-0000-4000-8000-0000000000d0';
 const PAX = '00000000-0000-4000-8000-0000000000d9';
 const PHONE = '59100000001';
+const DEMO_SOS_ID = '00000000-0000-4000-8000-0000000000f1';
 const VEH_PROPIO = 'demo-veh-propio';
 const PLAZA: Pt = { lat: -17.7833, lng: -63.1821 };
 const SESION = { access_token: 'demo', user: { id: UID, is_anonymous: false, aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' } } as unknown as Session;
@@ -84,10 +85,10 @@ type Viaje = {
   assigned: number | null; completed: number | null; cancelled: number | null; subidas: number; fallos: number;
 };
 type Pedido = { id: string; origin: Pt; dest: Pt; origin_text: string; dest_text: string; fare: number; passengers: number; comment: string | null };
-type Oferta = { id: string; price: number; created: number; expires: number; status: 'active' | 'accepted'; pedido: Pedido };
+type Oferta = { id: string; price: number; created: number; expires: number; status: 'active' | 'accepted' | 'withdrawn'; pedido: Pedido };
 type Estado = {
   viajes: Viaje[]; ofertas: Oferta[]; stars: Record<string, number>; contacto: { name: string; phone: string } | null;
-  pos: Pt; online: boolean; lote: number; n: number; pedidos: Map<string, Pedido>;
+  pos: Pt; online: boolean; lote: number; n: number; pedidos: Map<string, Pedido>; sosAtendido: boolean;
 };
 
 function nuevoEstado(): Estado {
@@ -110,7 +111,7 @@ function nuevoEstado(): Estado {
       base('demo-viaje-c3', 'conductor', 5, 0, 100, 'completed', 3200, null),
     ],
     ofertas: [], stars: {}, contacto: { name: 'Contacto Demo', phone: '59100000003' },
-    pos: PLAZA, online: false, lote: 0, n: 0, pedidos: new Map(),
+    pos: PLAZA, online: false, lote: 0, n: 0, pedidos: new Map(), sosAtendido: false,
   };
 }
 const est = () => (estado ??= nuevoEstado());
@@ -297,6 +298,21 @@ function rpc(nombre: string, a: Args = {}) {
         e.pedidos.clear();
         return ok(id);
       }
+      case 'withdraw_offer': {
+        const o = e.ofertas.find((x) => x.id === a.p_offer_id) ?? falla('offer_not_found');
+        if (o.status === 'accepted') falla('offer_accepted'); // el pasajero ficticio ya la aceptó
+        o.status = 'withdrawn';
+        return ok(null);
+      }
+      // --- Administrador (la sesión demo no es admin: solo para que la RPC exista si algún día se muestra) ---
+      case 'admin_list_sos':
+        return ok([{ id: DEMO_SOS_ID, created_at: iso(t - 300_000), handled_at: e.sosAtendido ? iso(t) : null, ride_id: null, reporter_name: 'Usuario Demo', passenger_name: null, driver_name: null, service_kind: null, origin_text: null, destination_text: null, lat: PLAZA.lat, lng: PLAZA.lng }]);
+      case 'admin_get_sos_contact':
+        return ok(e.contacto ? [e.contacto] : []);
+      case 'admin_resolve_sos':
+        if (a.p_sos_id !== DEMO_SOS_ID) falla('sos_not_found');
+        e.sosAtendido = true;
+        return ok(null);
       case 'driver_arrived': {
         const v = viajeDe(e, a.p_ride_id);
         if (v.rol !== 'conductor' || v.status !== 'assigned') falla('invalid_transition');

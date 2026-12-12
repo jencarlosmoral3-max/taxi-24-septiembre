@@ -15,7 +15,7 @@ import { getMyDriverApplication, getNearbyRequests, setDriverLocation } from './
 import { applicationState, heartbeatFailure, locationIntervalMs, offerRemainingMs, summarizeEarnings, type EarnedRide, type NearbyRequest } from './driverCore';
 import { esDemo } from './demo';
 import { useBroadcast } from './realtime';
-import { RideError, conflictOutcome, rideErrorCode, rideErrorMessage, parsePoint, type LatLng } from './rideCore';
+import { RideError, conflictOutcome, driverEndText, rideErrorCode, rideErrorMessage, parsePoint, type LatLng } from './rideCore';
 import { supabase } from './supabase';
 import { alertDriverError } from './unionContact';
 import { useRideSession, useRideSessionHydrated } from './useRide';
@@ -28,7 +28,7 @@ type RideStatus = Enums<'ride_status'>;
 export type GpsLost = 'off' | 'nosignal' | null;
 let watchFailed = false; // el watch en primer plano fallo: el aviso se mantiene hasta que llegue una posicion
 export type DriverPos = LatLng & { heading: number | null };
-type Local = { background: boolean; setBackground: (v: boolean) => void; gpsFailing: boolean; setGpsFailing: (v: boolean) => void; gpsLost: GpsLost; setGpsLost: (v: GpsLost) => void; posAt: number; cancelNoticeAt: number | null; setCancelNotice: (show: boolean) => void; online: boolean; setOnline: (on: boolean) => void; ignored: string[]; ignore: (id: string) => void; pos: DriverPos | null; setPos: (p: DriverPos) => void; wipe: () => void };
+type Local = { background: boolean; setBackground: (v: boolean) => void; gpsFailing: boolean; setGpsFailing: (v: boolean) => void; gpsLost: GpsLost; setGpsLost: (v: GpsLost) => void; posAt: number; cancelNoticeAt: number | null; cancelNoticeText: string; setCancelNotice: (text: string | null) => void; online: boolean; setOnline: (on: boolean) => void; ignored: string[]; ignore: (id: string) => void; pos: DriverPos | null; setPos: (p: DriverPos) => void; wipe: () => void };
 export const useDriverLocal = create<Local>((set) => ({
   background: false, // servicio en primer plano de Android activo: la ubicacion sigue con la app en segundo plano
   setBackground: (background) => set({ background }),
@@ -36,8 +36,9 @@ export const useDriverLocal = create<Local>((set) => ({
   setGpsFailing: (gpsFailing) => set({ gpsFailing }),
   gpsLost: null, // sin posiciones del GPS por mas de 60 s
   setGpsLost: (gpsLost) => set({ gpsLost }),
-  cancelNoticeAt: null, // el pasajero cancelo: hora del aviso en el home (se oculta a los 10 s)
-  setCancelNotice: (show) => set({ cancelNoticeAt: show ? Date.now() : null }),
+  cancelNoticeAt: null, // el viaje termino sin el conductor (cancelo el pasajero o lo cerro el sindicato): hora del aviso en el home (se oculta a los 10 s)
+  cancelNoticeText: '',
+  setCancelNotice: (text) => set({ cancelNoticeAt: text ? Date.now() : null, cancelNoticeText: text ?? '' }),
   pos: null, // ultima posicion del telefono (la usa el mapa del viaje)
   posAt: 0,
   setPos: (pos) => {
@@ -48,7 +49,7 @@ export const useDriverLocal = create<Local>((set) => ({
   setOnline: (online) => set(online ? { online } : { online, ignored: [] }),
   ignored: [],
   ignore: (id) => set((s) => ({ ignored: [...s.ignored, id].slice(-50) })),
-  wipe: () => set({ background: false, online: false, ignored: [], pos: null, posAt: 0, gpsFailing: false, gpsLost: null, cancelNoticeAt: null }),
+  wipe: () => set({ background: false, online: false, ignored: [], pos: null, posAt: 0, gpsFailing: false, gpsLost: null, cancelNoticeAt: null, cancelNoticeText: '' }),
 }));
 
 export const driverAppKey = (uid: string | undefined) => ['driver-app', uid] as const;
@@ -79,10 +80,11 @@ export type DriverRide = {
   destination: LatLng | null;
   fareCents: number; // lo que se cobra: la oferta aceptada (final) o, mientras tanto, la ofrecida
   completedAt: number | null;
+  cancelReason: string | null; // código fijo de un cierre (admin_closed, auto_closed) o texto libre de una cancelación
 };
 const OPEN: RideStatus[] = ['assigned', 'driver_arrived', 'in_progress'];
 const RATE_WINDOW_MS = 30 * 60_000;
-const RIDE_COLS = 'id,status,passenger_id,origin,destination,origin_text,destination_text,offered_fare_cents,final_fare_cents,completed_at';
+const RIDE_COLS = 'id,status,passenger_id,origin,destination,origin_text,destination_text,offered_fare_cents,final_fare_cents,completed_at,cancel_reason';
 const isCurrent = (r: DriverRide, dismissed: string[], now = Date.now()) =>
   OPEN.includes(r.status) || (r.status === 'completed' && !dismissed.includes(r.id) && now - (r.completedAt ?? 0) < RATE_WINDOW_MS);
 export const driverRideKey = (uid: string | undefined) => ['driver-ride', uid] as const;
@@ -122,12 +124,13 @@ export function useDriverRide(poll = false) {
         destination: parsePoint(data.destination),
         fareCents: data.final_fare_cents ?? data.offered_fare_cents,
         completedAt: data.completed_at ? Date.parse(data.completed_at) : null,
+        cancelReason: data.cancel_reason,
       };
     },
   });
   const d = q.data;
   const ride = hydrated && d && isCurrent(d, dismissed) ? d : null;
-  return { ride, rawStatus: d?.status ?? null, rawId: d?.id ?? null, loading: (q.isPending || !hydrated) && !!uid, error: q.error, failed: q.isError && d === undefined, refetch: q.refetch, fetching: q.isFetching };
+  return { ride, rawStatus: d?.status ?? null, rawReason: d?.cancelReason ?? null, rawId: d?.id ?? null, loading: (q.isPending || !hydrated) && !!uid, error: q.error, failed: q.isError && d === undefined, refetch: q.refetch, fetching: q.isFetching };
 }
 
 export function usePassenger(passengerId: string | undefined) {
@@ -197,8 +200,7 @@ export function useDriverPhase(): PhaseInfo {
   const appLoading = useDriverApplication().isLoading;
   const online = useDriverLocal((s) => s.online);
   const ignored = useDriverLocal((s) => s.ignored);
-  // "Cancelar oferta" solo deja de esperar: no hay RPC para retirarla y sigue vigente hasta vencer (si la aceptan, el viaje se asigna igual).
-  const offer = liveOffer && !ignored.includes(liveOffer.rideId) ? liveOffer : null;
+  const offer = liveOffer;
   const nearby = useNearbyRequests(online && !ride && !offer);
   // Se sigue mostrando el pedido que el conductor esta leyendo mientras siga en la lista (no salta al mas nuevo).
   const [shownId, setShownId] = useState<string | null>(null);
@@ -209,7 +211,7 @@ export function useDriverPhase(): PhaseInfo {
   useEffect(() => {
     if (!requestId || requestId === vibratedFor) return;
     vibratedFor = requestId;
-    useDriverLocal.getState().setCancelNotice(false);
+    useDriverLocal.getState().setCancelNotice(null);
     if (AppState.currentState === 'active') Vibration.vibrate([0, 400, 200, 400]);
   }, [requestId]);
   const gpsFailing = useDriverLocal((s) => s.gpsFailing);
@@ -445,7 +447,7 @@ export function DriverSync(): null {
   const uid = useSession()?.user.id;
   const qc = useQueryClient();
   const online = useDriverLocal((s) => s.online);
-  const { ride, rawStatus, rawId } = useDriverRide(true);
+  const { ride, rawStatus, rawReason, rawId } = useDriverRide(true);
   const approved = useApplicationState().state === 'approved';
   const inRide = !!ride && OPEN.includes(ride.status);
   const refresh = () => {
@@ -455,10 +457,11 @@ export function DriverSync(): null {
   const prev = useRef<{ id: string | null; status: RideStatus | null }>({ id: null, status: null });
   useEffect(() => {
     const p = prev.current;
-    if (p.id === rawId && p.status && OPEN.includes(p.status) && rawStatus === 'cancelled_passenger') useDriverLocal.getState().setCancelNotice(true);
-    else if (rawId && rawId !== p.id && rawStatus && OPEN.includes(rawStatus)) useDriverLocal.getState().setCancelNotice(false); // otro viaje asignado
+    const text = p.id === rawId && p.status && OPEN.includes(p.status) ? driverEndText(rawStatus, rawReason) : null;
+    if (text) useDriverLocal.getState().setCancelNotice(text);
+    else if (rawId && rawId !== p.id && rawStatus && OPEN.includes(rawStatus)) useDriverLocal.getState().setCancelNotice(null); // otro viaje asignado
     prev.current = { id: rawId, status: rawStatus };
-  }, [rawId, rawStatus]);
+  }, [rawId, rawStatus, rawReason]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => focusManager.setFocused(s === 'active'));
@@ -665,7 +668,7 @@ export function useDriverAction() {
             const failed = qc.getQueryState(driverRideKey(uid))?.status === 'error';
             const cur = qc.getQueryData<DriverRide | null>(driverRideKey(uid));
             const out = conflictOutcome(cur, opts.rideId, opts.to, failed);
-            if (out === 'cancelled') useDriverLocal.getState().setCancelNotice(true);
+            if (out === 'cancelled') useDriverLocal.getState().setCancelNotice(driverEndText(cur?.status, cur?.cancelReason) ?? 'El pasajero canceló el viaje.');
             else if (out === 'warn') Alert.alert('No se pudo completar', rideErrorMessage(e));
           });
         }
