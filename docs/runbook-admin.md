@@ -24,6 +24,15 @@ delete from auth.sessions where user_id = (select id from auth.users where email
 ```
 El `update` debe imprimir `UPDATE 1`; si imprime `UPDATE 0`, el rol **no** se quitó. Borrar las sesiones corta el refresh, pero el access token vigente sigue siendo admin hasta que vence (`jwt_expiry`, 3600 s en local; revisar el valor del proyecto remoto). Si esa ventana no es aceptable, `is_admin()` debe consultar la DB (pendiente A-01, junto con MFA).
 
+## Atender un pedido de baja de cuenta (sin la app)
+Play exige que la persona pueda pedir que se borre su cuenta sin usar la app (la página `/eliminar-cuenta` lo indica).
+1. Verifica que quien escribe es la titular: responde desde el correo de la cuenta o confirma el teléfono de contacto registrado. Si no puedes, no borres.
+2. Panel > **Bajas**: busca por el teléfono de contacto o el correo **exactos** (no hay búsqueda parcial a propósito).
+3. **Eliminar cuenta**: escribe el teléfono (o el correo si no tiene) para confirmar y un motivo de 3 a 300 caracteres con cómo verificaste. No se puede deshacer.
+4. Resultados: «Cuenta eliminada» con los archivos borrados. Si dice que algunos no se pudieron borrar, repite la baja con la misma cuenta: es idempotente y reintenta solo los archivos pendientes. Errores: «viaje en curso» (espera o ciérralo desde Viajes), «otro administrador» o «tu propia cuenta» (no se permiten por esta vía: quita primero el rol, sección Quitar).
+5. Queda en `private.admin_audit` (`account_deleted_by_admin`: quién, a quién y motivo; más la fila `account_deleted` con las rutas de archivos). Responde a la persona que su cuenta fue eliminada.
+Despliegue: la migración `20261212130000` y la función `delete-account` (ahora acepta `{user_id, reason}` y CORS) deben estar en el remoto antes de usar la pantalla.
+
 ## No hacer
 - No dar admin por la API cliente ni por `user_metadata`.
 - No borrar usuarios de `auth.users` (dashboard o `admin.deleteUser`): falla con "Database error deleting user" porque `profiles` y los viajes referencian al usuario con `on delete restrict`. Es a propósito: las cuentas se anonimizan, no se borran. No "arreglarlo" quitando la FK.

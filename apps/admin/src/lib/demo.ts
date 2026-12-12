@@ -8,6 +8,7 @@ type Enums = Database["public"]["Enums"];
 type Conductor = Fn["admin_list_drivers"]["Returns"][number];
 type Viaje = Fn["admin_list_rides"]["Returns"][number];
 type Sos = Fn["admin_list_sos"]["Returns"][number];
+type Cuenta = Fn["admin_find_account"]["Returns"][number];
 type Err = { message: string } | null;
 type Fila = Record<string, unknown>;
 
@@ -108,7 +109,13 @@ function estadoInicial() {
     { driver_id: "drv-2", path: "demo/drv-2/qr.png", updated_at: hace(90) },
     { driver_id: "drv-5", path: null as unknown as string, updated_at: hace(6000) },
   ];
-  return { solicitudes, conductores, viajes, sos, tablas, qrs };
+  // Cuentas ficticias para probar la baja: teléfono o correo exactos (59170000201, demo.pasajero@ejemplo.test, 59170000202, 59170000203).
+  const cuentas: Cuenta[] = [
+    { id: "cta-1", full_name: "Pasajero Demo Ficticio", phone: "59170000201", email: "demo.pasajero@ejemplo.test", is_driver: false, is_admin: false, deleted: false },
+    { id: "cta-2", full_name: "Conductor Demo Ficticio", phone: "59170000202", email: "demo.conductor@ejemplo.test", is_driver: true, is_admin: false, deleted: false },
+    { id: "cta-3", full_name: "Admin Demo Ficticio", phone: "59170000203", email: "demo.admin@ejemplo.test", is_driver: false, is_admin: true, deleted: false },
+  ];
+  return { solicitudes, conductores, viajes, sos, tablas, qrs, cuentas };
 }
 
 let estado: ReturnType<typeof estadoInicial> | undefined;
@@ -132,6 +139,11 @@ function rpc(nombre: string, a: Args = {}) {
     case "admin_get_sos_contact": {
       const s = e.sos.find((x) => x.id === a.p_sos_id);
       return s ? ok([s.contacto]) : fallo("sos_not_found");
+    }
+    case "admin_find_account": {
+      const q = String(a.p_query ?? "").trim().toLowerCase();
+      const d = q.replace(/\D/g, "");
+      return ok(e.cuentas.filter((c) => (q.includes("@") ? c.email === q : d.length >= 8 && [c.phone, c.phone?.slice(3)].includes(d))));
     }
     case "admin_driver_qrs":
       return ok(e.qrs);
@@ -215,6 +227,17 @@ export const clienteDemo = {
   rpc: (n: string, a?: Args) => Promise.resolve(rpc(n, a)),
   from: (t: keyof Tablas & string) => new Consulta(t),
   // El QR de la demo es un dibujo marcado DEMO que ninguna cámara lee.
+  // Imita delete-account: mismas validaciones que el servidor y los mismos códigos de error en la Response de error.context.
+  functions: {
+    invoke: async (_n: string, o: { body: { user_id: string; reason: string } }) => {
+      const c = E().cuentas.find((x) => x.id === o.body.user_id);
+      const motivo = o.body.reason.trim();
+      const codigo = !c ? "target_not_found" : c.is_admin ? "target_is_admin" : motivo.length < 3 || motivo.length > 300 ? "reason_invalid" : undefined;
+      if (codigo) return { data: null, error: { message: codigo, context: new Response(JSON.stringify({ error: codigo })) } };
+      if (!c!.deleted) Object.assign(c!, { deleted: true, full_name: null, phone: null, email: null });
+      return ok({ ok: true, storage_removed: c!.is_driver ? 2 : 0, storage_failed: 0 });
+    },
+  },
   storage: { from: (b: string) => ({ createSignedUrl: async () => ok({ signedUrl: asset(b === "driver-qr" ? "/qr-ejemplo.svg" : "/documento-ejemplo.svg") }) }) },
   auth: {
     getSession: async () => ok({ session: { access_token: "demo", user: { email: "modo prueba" } } }),

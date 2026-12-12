@@ -15,6 +15,7 @@ const links: { href: string; label: string; icon: IconName }[] = [
   { href: "/padron", label: "Padrón", icon: "padron" },
   { href: "/viajes", label: "Viajes", icon: "viajes" },
   { href: "/sos", label: "SOS", icon: "sos" },
+  { href: "/baja", label: "Bajas", icon: "baja" },
   { href: "/configuracion", label: "Configuración", icon: "configuracion" },
 ];
 

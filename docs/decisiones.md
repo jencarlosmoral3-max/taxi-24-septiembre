@@ -275,3 +275,12 @@ Riesgos aceptados del cobro con QR (revisión de seguridad, 2026-12-12):
 - **Tope de 3 objetos:** se puede saltar con subidas concurrentes o con URLs firmadas de subida creadas antes de llegar al tope (la política cuenta al insertar). Los objetos extra no son legibles por pasajeros: solo cuenta el vigente. Es abuso de espacio, no de datos.
 - **Tipo de archivo:** el bucket valida el mime en la subida, pero un copy posterior no vuelve a validarlo. Un objeto no es legible por pasajeros si no es el vigente con su id y versión, y la app solo dibuja imágenes.
 - **Sin versión:** `set_my_qr` rechaza un objeto sin `version` (falla en cerrado).
+
+### Baja de cuenta por el sindicato (2026-12-12)
+- **Qué:** `private.delete_account(uid)` guarda el cuerpo de la baja; `delete_my_account()` es un envoltorio sin cambios visibles. Nueva `admin_delete_account(p_user, p_reason)` (admin no anónimo, motivo 3 a 300, no a sí mismo ni a otro admin, idempotente, auditada como `account_deleted_by_admin`) y `admin_find_account(p_query)` (teléfono de contacto o correo exactos, máx. 5 filas). `delete-account` acepta `{user_id, reason}` y responde CORS; el panel tiene la sección «Bajas». Cierra el hallazgo F1 de `docs/legales-pendientes.md` (rama `feat/legales`: marcarlo resuelto al mergear).
+- **Por qué:** Play exige un canal de baja sin app y el sindicato no tenía forma de ejecutarla.
+- **Decisión de diseño:** si la cuenta ya está borrada, la RPC devuelve los archivos que sigan en Storage (reintento tras un fallo de Storage) y no audita de nuevo. Un `user_id` presente pero inválido da 400: nunca cae en la baja propia.
+- **Riesgo:** la identidad de quien pide la baja la verifica una persona (runbook-admin); la RPC no puede comprobarla. CORS con `*` en `delete-account`: la autorización es solo el Bearer.
+- **Lo no verificado:** no aplicado al remoto ni desplegado; el panel no se probó contra la función real (solo demo y typecheck/build).
+- **Revertir:** nueva migración que borre `admin_delete_account`, `admin_find_account` y restaure el cuerpo en `delete_my_account`; redeploy de `delete-account` anterior.
+
