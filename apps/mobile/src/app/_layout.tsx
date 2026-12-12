@@ -15,6 +15,7 @@ import { ProfileNameSync } from '@/lib/profileName';
 import { profileDoneFor } from '@/lib/profileNameCore';
 import { PushSync } from '@/lib/push';
 import { queryClient } from '@/lib/queryClient';
+import { initErrorReporting } from '@/lib/errorReporting';
 import { LocationBanner } from '@/components/driver/LocationBanner';
 import { DriverPhaseRedirect } from '@/lib/driverFlow';
 import { DriverSync } from '@/lib/useDriver';
@@ -28,6 +29,7 @@ import { theme } from '@/theme/theme';
 
 export { ErrorBoundary } from 'expo-router';
 
+initErrorReporting();
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
