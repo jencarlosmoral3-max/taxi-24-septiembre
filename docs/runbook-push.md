@@ -38,4 +38,10 @@ Antes de aplicar la migración:
 
 Después de aplicar: disparar un SOS de prueba desde una cuenta de prueba y confirmar que llega al teléfono del admin ("Alerta SOS"). El aviso de SOS vale 30 min, se reintenta cada minuto (pg_cron `vyro-push-sos`, solo si hay pendientes) y el payload no lleva coordenadas ni nombres.
 
+## Mensajes rápidos (migración 20261212110000_ride_messages)
+
+Orden de despliegue OBLIGATORIO: **primero la función `push`** (kind `ride_message` con los textos por código) y **después la migración**. Al revés, la función vieja no conoce el kind, responde "done" y el aviso se marca como enviado sin enviarse.
+
+El push de un mensaje rápido vale 2 min (TTL 120 s), lleva solo el texto del código y lleva `tag` por viaje (`msg:<ride_id>`): un mensaje nuevo reemplaza al anterior en el teléfono. Sin nombres ni direcciones. Los textos viven en `supabase/functions/push/lib.ts` y en la app; la base guarda solo el código. Prueba: pasajero y conductor con viaje en `assigned`, mandar un mensaje con la app del otro en segundo plano.
+
 El script `supabase/tests/race/accept_offer_race.sh` deja datos en la base local: correr `supabase db reset --local` antes de volver a `supabase test db`.
