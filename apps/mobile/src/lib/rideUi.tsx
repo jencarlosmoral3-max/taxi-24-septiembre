@@ -6,7 +6,7 @@ import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useMutation, useMutationState } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AccessibilityInfo, Alert, Animated, BackHandler, Linking, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Alert, Animated, BackHandler, Linking, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Button, Text, VyroMap } from '@/components';
 import { socioTag } from '@/lib/driverCore';
@@ -16,10 +16,12 @@ import { KIND_LABEL, VEHICLE_NOUN, type VehicleKind } from '@/lib/labels';
 import { rideErrorMessage, uuidv4 } from '@/lib/rideCore';
 import { triggerSos } from '@/lib/rides';
 import { placeOf, useActiveRide, type RideStatus, type TripDriver } from '@/lib/useRide';
+import { useReduceMotion } from '@/lib/useReduceMotion';
 import { useTripDraft, type Place } from '@/store/tripDraft';
 import { theme } from '@/theme/theme';
 
 // Si no hay origen en el borrador (p. ej. recarga de la app), las pantallas del viaje usan el centro de Santa Cruz de la Sierra en vez de quedar en blanco.
+export { useReduceMotion }; // vive en su archivo para que los componentes lo usen sin ciclo con este
 const FALLBACK_ORIGIN: Place = { name: 'Mi ubicación', address: 'Santa Cruz de la Sierra', lat: -17.7833, lng: -63.1821 };
 // Origen y destino del viaje: los del viaje (servidor) si existen; si no, el borrador local.
 export function useTripPoints(): { origin: Place; destination: Place | undefined } {
@@ -39,20 +41,6 @@ export function useNow(ms = 1000): number {
     return () => clearInterval(id);
   }, [ms]);
   return now;
-}
-
-export function useReduceMotion(): boolean {
-  const [reduce, setReduce] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    AccessibilityInfo.isReduceMotionEnabled().then((v) => alive && setReduce(v), () => {});
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
-    return () => {
-      alive = false;
-      sub.remove();
-    };
-  }, []);
-  return reduce;
 }
 
 // Atrás de hardware: ejecuta onBack en lugar de salir de la pantalla. Tambien desactiva el gesto de atras de iOS.
