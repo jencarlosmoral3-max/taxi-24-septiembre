@@ -59,6 +59,7 @@ jobs:
           version: 3.4.0
       - run: supabase db start
       - run: supabase test db
+      - run: bash supabase/tests/race/accept_offer_race.sh postgresql://postgres:postgres@127.0.0.1:54322/postgres # concurrencia real, ~40 s
 
   deno-geo:
     runs-on: ubuntu-latest

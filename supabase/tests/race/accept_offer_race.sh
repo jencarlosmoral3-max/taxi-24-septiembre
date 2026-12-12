@@ -19,9 +19,12 @@ SQL
 }
 
 seed_user() { q -c "insert into auth.users (id, instance_id, aud, role) values ('$1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated');
-  insert into public.profiles (id, full_name) values ('$1', 'race $1');"; }
+  insert into public.profiles (id, full_name) values ('$1', 'race $1') on conflict (id) do update set full_name = excluded.full_name;"; }
 seed_driver() { seed_user "$1"; q -c "insert into public.drivers (profile_id, status) values ('$1', 'approved');
-  insert into public.vehicles (driver_id, plate) values ('$1', 'R' || upper(substr(replace('$1', '-', ''), 1, 8)));"; }
+  insert into public.vehicles (driver_id, plate, soat_expires_at, inspection_expires_at)
+    values ('$1', 'R' || upper(substr(replace('$1', '-', ''), 1, 8)), current_date + 365, current_date + 365);
+  insert into public.driver_locations (driver_id, location, is_online, updated_at) values ('$1', 'SRID=4326;POINT(-63.18 -17.78)', true, now());
+  insert into private.contact_phones (profile_id, phone) values ('$1', '5917' || lpad((random() * 9999999)::int::text, 7, '0'));"; }
 seed_ride() { q -c "insert into public.rides (id, passenger_id, origin, destination, offered_fare_cents, expires_at)
   values ('$1', '$2', 'SRID=4326;POINT(-63.18 -17.78)', 'SRID=4326;POINT(-63.19 -17.79)', 1000, now() + interval '10 min');"; }
 seed_offer() { q -c "insert into public.ride_offers (id, ride_id, driver_id, price_cents, expires_at)
@@ -70,4 +73,51 @@ for i in $(seq 1 "${ITER:-10}"); do
   [ "$n" = 2 ] || fail "escenario 3 ronda $i: asignados=$n"
 done
 echo "escenario 3: $(( ${ITER:-10} )) rondas sin deadlock, ambos pedidos asignados"
+echo "== Escenario 4: dos make_offer simultáneos del mismo conductor en dos pedidos (${ITER:-10} rondas) =="
+as_offer() { # $1 uid, $2 ride id, $3 archivo, $4 pausa con locks tomados
+  psql "$URL" -X -At -v ON_ERROR_STOP=0 > "$3" 2>&1 <<SQL
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', '$1', 'role', 'authenticated')::text, true);
+select 'OFFERED ' || public.make_offer('$2', 1000);
+select pg_sleep($4);
+commit;
+SQL
+}
+for i in $(seq 1 "${ITER:-10}"); do
+  PA=$(new); PB=$(new); DA=$(new); RA=$(new); RB=$(new)
+  seed_user "$PA"; seed_user "$PB"; seed_driver "$DA"; seed_ride "$RA" "$PA"; seed_ride "$RB" "$PB"
+  as_offer "$DA" "$RA" "$TMP/4a" 0.3 & as_offer "$DA" "$RB" "$TMP/4b" 0.3 & wait
+  if grep -qi "deadlock" "$TMP/4a" "$TMP/4b"; then cat "$TMP/4a" "$TMP/4b"; fail "deadlock en escenario 4 (ronda $i)"; fi
+  has "$TMP/4a" "OFFERED"; has "$TMP/4b" "OFFERED"
+  n=$(count "select count(*) from public.ride_offers where driver_id = '$DA' and status = 'active'")
+  [ "$n" = 1 ] || fail "escenario 4 ronda $i: ofertas activas=$n (debe ser 1)"
+done
+echo "escenario 4: $(( ${ITER:-10} )) rondas con exactamente una oferta activa por conductor"
+
+echo "== Escenario 5: SOS con el perfil del admin bloqueado: el SOS se guarda (lock_timeout 1 s al encolar el push) =="
+AD=$(new); PS=$(new); EV=$(new)
+q -c "insert into auth.users (id, instance_id, aud, role, raw_app_meta_data) values ('$AD', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', '{\"role\":\"admin\"}');
+  insert into public.profiles (id, full_name) values ('$AD', 'race admin') on conflict (id) do nothing;
+  insert into private.push_tokens (token, user_id, platform) values ('race' || repeat('t', 40) || '$AD', '$AD', 'android');"
+seed_user "$PS"
+psql "$URL" -X -q -v ON_ERROR_STOP=1 > /dev/null <<SQL &
+begin; select 1 from public.profiles where id = '$AD' for update; select pg_sleep(6); commit;
+SQL
+LOCKER=$!
+sleep 1
+start=$(date +%s.%N)
+psql "$URL" -X -At -v ON_ERROR_STOP=0 > "$TMP/5" 2>&1 <<SQL
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', '$PS', 'role', 'authenticated')::text, true);
+select 'SOS ' || public.trigger_sos(-63.18, -17.78, '$EV');
+commit;
+SQL
+secs=$(awk -v a="$start" -v b="$(date +%s.%N)" 'BEGIN { printf "%.2f", b - a }')
+wait "$LOCKER"
+has "$TMP/5" "SOS "
+saved=$(count "select count(*) from public.sos_events where user_id = '$PS' and client_event_id = '$EV'")
+echo "SOS guardado=$saved en ${secs}s con el perfil del admin bloqueado 5 s"
+[ "$saved" = 1 ] && awk -v s="$secs" 'BEGIN { exit !(s < 4) }' || fail "escenario 5"
 echo "OK: exactamente una aceptación gana en los escenarios 1 y 2; sin deadlocks en el 3"

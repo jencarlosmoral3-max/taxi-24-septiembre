@@ -80,6 +80,8 @@ export function texts(kind: string, p: Record<string, unknown>): { title: string
       return { title: "¡Ya eres conductor de Vyro!", body: "Tu solicitud fue aprobada. Ponte en línea para recibir viajes." };
     case "driver_rejected":
       return { title: "Tu solicitud necesita cambios", body: "Abre Vyro para ver qué corregir." };
+    case "sos":
+      return { title: "Alerta SOS", body: "Alguien pidió ayuda. Revisa la alerta en Vyro o en el panel del sindicato." };
     default:
       return null;
   }
@@ -92,17 +94,17 @@ export function buildMessage(token: string, kind: string, p: Record<string, unkn
     message: {
       token,
       notification: { title: t.title, body: t.body },
-      data: { kind, ride_id: String(p.ride_id ?? "") },
+      data: { kind, ride_id: String(p.ride_id ?? ""), ...(kind === "sos" ? { event_id: String(p.event_id ?? "") } : {}) },
       android: {
         priority: "HIGH",
-        ttl: "120s",
-        notification: { channel_id: CHANNEL, sound: "default", visibility: "PRIVATE", tag: String(p.ride_id ?? "") },
+        ttl: kind === "sos" ? "1800s" : "120s", // un SOS vale lo mismo que su plazo de reintento en push_claim (30 min)
+        notification: { channel_id: CHANNEL, sound: "default", visibility: "PRIVATE", tag: String((kind === "sos" ? p.event_id : p.ride_id) ?? "") },
       },
     },
   };
 }
 
-// ok | unregistered (borrar token) | retry (429, 5xx, red o timeout) | done (cualquier otro 4xx: reintentar no sirve)
+// ok | unregistered (borrar token) | retry (401, 403, 429, 5xx, red o timeout) | done (cualquier otro 4xx: reintentar no sirve)
 export type SendResult = "ok" | "unregistered" | "retry" | "done";
 
 export async function sendOne(f: Fetch, sa: ServiceAccount, access: string, body: unknown): Promise<SendResult> {
@@ -120,6 +122,9 @@ export async function sendOne(f: Fetch, sa: ServiceAccount, access: string, body
   if (r.ok) return "ok";
   const txt = await r.text().catch(() => "");
   if (txt.includes("UNREGISTERED")) return "unregistered";
+  // 401/403: credencial rota o caducada, no un aviso malo; reintentar (un SOS no puede quedar como hecho por esto)
+  if (r.status === 401) clearCache();
+  if (r.status === 401 || r.status === 403) return "retry";
   return r.status === 429 || r.status >= 500 ? "retry" : "done";
 }
 

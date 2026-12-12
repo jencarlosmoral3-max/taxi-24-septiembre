@@ -356,6 +356,9 @@ isOneToOne: false
             "accept_offer":
 { Args: { "p_offer_id": string }; Returns: string
                            },
+"admin_close_ride":
+{ Args: { "p_reason": string,"p_ride_id": string }; Returns: undefined
+                           },
 "admin_get_sos_contact":
 { Args: { "p_sos_id": string }; Returns: {
               "name": string,"phone": string
@@ -504,6 +507,9 @@ isOneToOne: false
                            },
 "upsert_driver_location":
 { Args: { "p_heading"?: number,"p_is_online"?: boolean,"p_lat": number,"p_lng": number,"p_speed"?: number }; Returns: undefined
+                           },
+"withdraw_offer":
+{ Args: { "p_offer_id": string }; Returns: undefined
                            }
           }
           Enums: {

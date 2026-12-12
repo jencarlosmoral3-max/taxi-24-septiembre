@@ -1,5 +1,5 @@
 begin;
-select plan(98);
+select plan(97);
 
 -- Usuarios: pasajeros A, B, C, E, X (X sin perfil); conductores D1..D7 (+ D8 pendiente).
 -- D1, D2 cerca; D3 lejos; D4 suspendido; D5 offline; D6 ubicación vieja; D7 ocupado (viaje activo).
@@ -110,9 +110,11 @@ reset role;
 -- Pedido de C con oferta de D1 (para probar la expiración de ofertas ajenas al asignar) y oferta vencida de D2.
 select pg_temp.login(pg_temp.id('c1'));
 select lives_ok($$select pg_temp.put('rc', public.create_ride(-63.18, -17.78, -63.19, -17.79, 'Casa', 'Mercado', 1100))$$, 'C crea su pedido');
-select pg_temp.login(pg_temp.id('d1'));
-select lives_ok(format($$select pg_temp.put('o1c', public.make_offer(%L, 1100))$$, pg_temp.g('rc')), 'D1 oferta también a C');
 reset role;
+-- D1 ya tiene oferta viva en el pedido de A; make_offer la retiraría, así que la de C se inserta directo (caso: ofertas de otros pedidos expiran).
+insert into public.ride_offers (id, ride_id, driver_id, price_cents, expires_at)
+values (pg_temp.id('c3'), pg_temp.g('rc'), pg_temp.id('d1'), 1100, now() + interval '45 s');
+select pg_temp.put('o1c', pg_temp.id('c3'));
 insert into public.ride_offers (id, ride_id, driver_id, price_cents, expires_at)
 values (pg_temp.id('c2'), pg_temp.g('rc'), pg_temp.id('d2'), 1100, now() - interval '1 second');
 
@@ -165,7 +167,7 @@ select lives_ok(format($$select public.cancel_ride(%L, 'me arrepentí')$$, pg_te
 select pg_temp.login(pg_temp.id('d2'));
 select throws_ok(format($$select public.make_offer(%L, 1200)$$, pg_temp.g('rc')), 'P0001', 'ride_not_open', 'oferta sobre pedido no requested rechazada');
 select pg_temp.login(pg_temp.id('c1'));
-select throws_ok(format($$select public.cancel_ride(%L)$$, pg_temp.g('rc')), 'P0001', 'invalid_transition', 'cancelar dos veces rechazado');
+select lives_ok(format($$select public.cancel_ride(%L)$$, pg_temp.g('rc')), 'cancelar dos veces es idempotente (ya quedó cancelado)');
 select pg_temp.login(pg_temp.id('b1'));
 select throws_ok(format($$select public.cancel_ride(%L)$$, pg_temp.g('rc')), '42501', 'not_allowed', 'un tercero no cancela');
 reset role;

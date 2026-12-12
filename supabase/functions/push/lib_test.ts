@@ -35,6 +35,10 @@ Deno.test("buildMessage: textos en español, data y prioridad alta", () => {
   eq(m.android, { priority: "HIGH", ttl: "120s", notification: { channel_id: "pedidos", sound: "default", visibility: "PRIVATE", tag: "r1" } });
   eq(buildMessage("t", "offer_received", { price_cents: 1250 })!.message.notification.body, "Un conductor te ofrece Bs 12.50");
   eq(buildMessage("t", "otro", {}), null);
+  const s = buildMessage("t", "sos", { event_id: "e1", ride_id: null })!.message;
+  eq(s.notification, { title: "Alerta SOS", body: "Alguien pidió ayuda. Revisa la alerta en Vyro o en el panel del sindicato." });
+  eq(s.data, { kind: "sos", ride_id: "", event_id: "e1" });
+  eq([s.android.priority, s.android.ttl, s.android.notification.tag], ["HIGH", "1800s", "e1"]);
   const a = buildMessage("t", "driver_approved", {})!.message;
   eq([a.notification.title, a.notification.body, a.data.kind], ["¡Ya eres conductor de Vyro!", "Tu solicitud fue aprobada. Ponte en línea para recibir viajes.", "driver_approved"]);
   const r = buildMessage("t", "driver_rejected", {})!.message;
@@ -102,6 +106,19 @@ Deno.test("handle: un 404 sin UNREGISTERED no borra el token", async () => {
   const t = mk({ rows: [{ id: 1, kind: "driver_arrived", payload: {}, tokens: ["a"] }], fcm: () => new Response("nope", { status: 404 }) });
   eq(await (await handle(req("s3cret"), await t.mkDeps())).json(), { sent: 0, dropped: 0 });
   eq(t.rpcs.some(([f]) => f === "push_drop_token"), false);
+});
+
+Deno.test("handle: 401 limpia el access token y 401/403 dejan el sos pendiente (nunca hecho)", async () => {
+  for (const status of [401, 403]) {
+    const t = mk({ rows: [{ id: 1, kind: "sos", payload: { event_id: "e" }, tokens: ["a"] }], fcm: () => new Response("x", { status }) });
+    const d = await t.mkDeps();
+    eq(await (await handle(req("s3cret"), d)).json(), { sent: 0, dropped: 0 });
+    eq(t.rpcs.some(([f]) => f === "push_done"), false);
+    eq(t.rpcs.some(([f]) => f === "push_drop_token"), false);
+    // tras un 401 el siguiente despacho pide un access token nuevo; tras un 403 se reutiliza
+    await handle(req("s3cret"), d);
+    eq(t.calls.filter((c) => c.url.includes("oauth2")).length, status === 401 ? 2 : 1);
+  }
 });
 
 Deno.test("handle: error de red deja la fila pendiente", async () => {
