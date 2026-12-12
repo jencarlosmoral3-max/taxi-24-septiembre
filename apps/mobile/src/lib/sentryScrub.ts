@@ -14,22 +14,24 @@ const isSensitiveKey = (key: string) => {
 
 // Texto libre: patrones reconocibles.
 const PATTERNS: [RegExp, string][] = [
-  [/(https?:\/\/[^\s?#"']+)\?[^\s#"']*/gi, '$1?[query]'], // consultas de URL (filtros con teléfono, coordenadas, tokens)
+  [/([a-z][\w+.-]*:\/\/[^\s?#"']+)\?[^\s#"']*/gi, '$1?[query]'], // consultas de URL (filtros con teléfono, coordenadas, tokens)
   [/#t=[^\s&"']*/gi, '#t=[token]'], // fragmento del viaje en vivo
   [/#[^\s"']*(access_token|refresh_token|token)=[^\s"']*/gi, '#[token]'], // retorno de OAuth
-  [/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[email]'],
+  [/[\w.+-]{1,64}@[\w-]{1,63}(\.[\w-]{1,63})*\.[A-Za-z]{2,24}/g, '[email]'],
   [/eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/g, '[token]'], // JWT (sesión de Supabase)
   [/ExponentPushToken\[[^\]]*\]/g, '[token]'],
   [/\bbearer\s+\S+/gi, 'Bearer [token]'],
   [/\bpin\b\s*[:=]\s*\S+/gi, 'pin=[redacted]'],
   [/(?<![\w.-])-?\d{1,3}\.\d{4,}\s*[,;]\s*-?\d{1,3}\.\d{4,}(?![\w-])/g, '[coords]'], // par lat,lng
-  [/(?<![\w.-])-?\d{1,3}\.\d{5,}(?![\w-])/g, '[coord]'], // coordenada suelta
+  [/(?<![\w.-])-?\d{1,3}\.\d{4,}(?![\w-])/g, '[coord]'], // coordenada suelta
   [/(?<![\w-])\+?\d[\d\s-]{5,}\d(?![\w-])/g, '[phone]'], // teléfonos (no toca UUID: sus tramos van pegados a - y letras)
   [/(?<![\w.-])[A-Za-z0-9_:-]{40,}(?![\w.-])/g, '[token]'], // claves largas (token FCM, anon key, etc.)
 ];
 
+// Tope antes de los patrones: acota el costo de las regex sobre textos enormes (un mensaje de error de 80 KB).
+const MAX_STRING = 4096;
 export function scrubString(s: string): string {
-  return PATTERNS.reduce((acc, [re, to]) => acc.replace(re, to), s);
+  return PATTERNS.reduce((acc, [re, to]) => acc.replace(re, to), s.length > MAX_STRING ? s.slice(0, MAX_STRING) + '[truncado]' : s);
 }
 
 const MAX_DEPTH = 8;
@@ -54,6 +56,8 @@ export function scrubEvent<T>(event: T): T {
   // `name` suelto se redacta siempre (puede ser una persona), salvo el nombre del SDK y del SO/runtime/app, que no son personales.
   const o = event as Plain;
   if (o.sdk) e.sdk = o.sdk;
+  // release (`bo.vyro.app@1.0.0+1042`), dist y environment no son personales y el patrón de correo los confunde.
+  for (const k of ['release', 'dist', 'environment']) if (typeof o[k] === 'string') e[k] = o[k];
   const octx = o.contexts as Record<string, Plain> | undefined;
   const ectx = e.contexts as Record<string, Plain> | undefined;
   for (const c of ['os', 'runtime', 'app']) if (octx?.[c] && ectx?.[c] && typeof octx[c].name === 'string') ectx[c].name = octx[c].name;

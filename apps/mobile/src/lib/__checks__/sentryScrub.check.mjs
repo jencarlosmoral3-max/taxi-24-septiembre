@@ -17,7 +17,7 @@ assert.equal(clean('ExponentPushToken[AbCdEf123_x-y] listo'), '[token] listo');
 assert.equal(clean('FCM ' + 'a1b2c3d4e5:APA91b' + 'x'.repeat(60)), 'FCM [token]');
 assert.equal(clean('en -17.783327, -63.182140 hoy'), 'en [coords] hoy');
 assert.equal(clean('lat -17.78332 solo'), 'lat [coord] solo');
-assert.equal(clean('vyro://viaje/en-vivo?x=1#t=abcDEF123_-9'), 'vyro://viaje/en-vivo?x=1#t=[token]');
+assert.equal(clean('vyro://viaje/en-vivo?x=1#t=abcDEF123_-9'), 'vyro://viaje/en-vivo?[query]#t=[token]');
 assert.equal(clean('https://x.web.app/v/abc#t=SECRETO'), 'https://x.web.app/v/abc#t=[token]');
 assert.equal(clean('GET https://p.supabase.co/rest/v1/profiles?phone=eq.%2B59171234567&select=*'), 'GET https://p.supabase.co/rest/v1/profiles?[query]');
 assert.equal(clean('pin=1234 mal'), 'pin=[redacted] mal');
@@ -32,6 +32,9 @@ assert.equal(clean('versión 1.0.0 (1042)'), 'versión 1.0.0 (1042)');
 const ev = scrubEvent({
   message: 'fallo para ana@x.com',
   sdk: { name: 'sentry.javascript.react-native', version: '8.28.1' },
+  release: 'bo.vyro.app@1.0.0+1042',
+  dist: '1042',
+  environment: 'production',
   user: { id: 'u1', email: 'ana@x.com', ip_address: '1.2.3.4' },
   server_name: 'Pixel de Ana',
   extra: { ride: { pickup: 'Av. Banzer 123' } },
@@ -41,6 +44,9 @@ const ev = scrubEvent({
   exception: { values: [{ type: 'Error', value: 'rpc falló: +59171234567', stacktrace: { frames: [{ filename: 'app:///index.android.bundle', function: 'f', lineno: 1, colno: 2, vars: { nombre: 'Ana' } }] } }] },
 });
 assert.equal(ev.user, undefined);
+assert.equal(ev.release, 'bo.vyro.app@1.0.0+1042');
+assert.equal(ev.dist, '1042');
+assert.equal(ev.environment, 'production');
 assert.equal(ev.sdk.name, 'sentry.javascript.react-native');
 assert.equal(ev.server_name, undefined);
 assert.equal(ev.extra, undefined);
@@ -71,4 +77,14 @@ assert.equal(scrubBreadcrumb({ category: 'app.lifecycle', message: 'x@y.com' }).
 // Profundidad: no explota con objetos circulares ni muy hondos
 const deep = {}; let cur = deep; for (let i = 0; i < 30; i++) { cur.a = {}; cur = cur.a; }
 assert.doesNotThrow(() => scrubEvent({ extra2: deep }));
+// Rendimiento: 80 KB patológicos (muchos '@' y puntos) deben limpiarse en menos de 50 ms.
+for (const big of ['a@'.repeat(40000), 'a.'.repeat(40000), '1 '.repeat(40000), 'x'.repeat(80000)]) {
+  const t0 = performance.now();
+  scrubString(big);
+  const ms = performance.now() - t0;
+  assert.ok(ms < 50, `scrubString tardó ${ms.toFixed(1)} ms`);
+}
+assert.equal(clean('rpc ' + 'z'.repeat(5000)).endsWith('[truncado]') || clean('rpc ' + 'z'.repeat(5000)).length < 4200, true);
+assert.equal(clean('smtp://u@h.com/x?pw=1'), 'smtp://[email]/x?[query]');
+assert.equal(clean('lat -17.7833 solo'), 'lat [coord] solo');
 console.log('sentryScrub.check OK');
