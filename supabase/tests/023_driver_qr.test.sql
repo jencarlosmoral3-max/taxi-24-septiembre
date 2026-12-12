@@ -1,5 +1,5 @@
 begin;
-select plan(94);
+select plan(101);
 
 -- Ids hex (g1=a2, h1=b2, i1=c2, j1=d3, k1=e2, l1=f2, m1=a3, n1=b3 en el código). a1 pasajero (completado hace 1 h con c1), b1 pasajero sin viaje con c1, c1 conductor aprobado dueño del QR,
 -- d2 otro conductor (oferta en un pedido de a1), e1 conductor pendiente, f1 anónimo con fila de conductor aprobado, g1 admin,
@@ -186,6 +186,28 @@ select pg_temp.login(pg_temp.id('c1'));
 select is(pg_temp.affected(format($$delete from storage.objects where bucket_id = 'driver-qr' and name = %L$$, pg_temp.p('c1', 1))), 1, 'el dueño borra el viejo');
 select pg_temp.login(pg_temp.id('f1'), true);
 select is(pg_temp.affected(format($$delete from storage.objects where bucket_id = 'driver-qr' and name = %L$$, pg_temp.p('d2', 1))), 0, 'anónimo no borra');
+reset role;
+
+-- Integridad del QR vigente (7): el contenido del objeto fijado no puede cambiar sin pasar por set_my_qr.
+-- (a) upsert sobre el mismo nombre: Storage cambia storage.objects.version
+update storage.objects set version = 'otra-version' where bucket_id = 'driver-qr' and name = pg_temp.p('c1', 2, 'jpg');
+select pg_temp.login(pg_temp.id('a1'));
+select is(pg_temp.seen(pg_temp.p('c1', 2, 'jpg')), 0, 'upsert tras fijar el QR: el pasajero ya no lo lee (versión distinta)');
+select is(public.get_ride_qr(pg_temp.id('a0')), null, 'ni get_ride_qr');
+select pg_temp.login(pg_temp.id('c1'));
+select is(pg_temp.seen(pg_temp.p('c1', 2, 'jpg')), 1, 'el dueño sí sigue viéndolo');
+select lives_ok(format($$select public.set_my_qr(%L)$$, pg_temp.p('c1', 2, 'jpg')), 'fijar de nuevo toma la versión actual');
+select pg_temp.login(pg_temp.id('a1'));
+select is(pg_temp.seen(pg_temp.p('c1', 2, 'jpg')), 1, 'y el pasajero lo vuelve a leer');
+-- (b) borrar y resubir con el mismo nombre: cambia el id del objeto
+reset role;
+select set_config('storage.allow_delete_query', 'true', true);
+delete from storage.objects where bucket_id = 'driver-qr' and name = pg_temp.p('c1', 2, 'jpg');
+insert into storage.objects (bucket_id, name, version) values ('driver-qr', pg_temp.p('c1', 2, 'jpg'), 'otra-version'); -- misma versión, otro id
+select pg_temp.login(pg_temp.id('a1'));
+select is(pg_temp.seen(pg_temp.p('c1', 2, 'jpg')), 0, 'borrar y resubir el mismo nombre: el pasajero ya no lo lee');
+select pg_temp.login(pg_temp.id('c1'));
+select lives_ok(format($$select public.set_my_qr(%L)$$, pg_temp.p('c1', 2, 'jpg')), 'fijar de nuevo lo habilita');
 reset role;
 
 -- Dejar de estar aprobado o quitar el QR corta la lectura (4)
