@@ -9,6 +9,10 @@ export const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0
 // El redireccionador de fase del conductor no debe sacar a un admin de la alerta SOS que acaba de abrir.
 export const isSosRoute = (path: string) => path.startsWith('/sos/');
 
+// La respuesta de arranque en frío se abre solo con la ruta ya asentada: antes, los replace de las guardas (registro, '/' -> /conductor) pisarían el push.
+export const startupRouteSettled = (mode: PushMode, pathname: string): boolean =>
+  !['/registro', '/login', '/onboarding', '/phone'].includes(pathname) && !(mode === 'driver' && pathname === '/');
+
 export function parseKind(data: unknown): PushKind | null {
   const k = (data as { kind?: unknown } | null)?.kind;
   return typeof k === 'string' && (KINDS as string[]).includes(k) ? (k as PushKind) : null;

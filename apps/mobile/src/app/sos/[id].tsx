@@ -63,7 +63,8 @@ function SosDetail({ id }: { id: string }) {
   const pos = a.lat != null && a.lng != null ? ([a.lng, a.lat] as [number, number]) : null;
   const call = (phone: string) => openUrl(`tel:+${phone.replace(/\D/g, '')}`);
   // Vehículo y placa: cargando, error con Reintentar o dato (sin conductor asignado queda '—').
-  const vehicleErr = ride.isError || driverQ.isError;
+  const rideFailed = ride.isError && !ride.data; // una relectura fallida con datos ya cargados no tapa el dato
+  const vehicleErr = rideFailed || (driverQ.isError && !driver);
   const vehicleLoading = !vehicleErr && (ride.isPending || (!!ride.data?.driverId && driverQ.isPending));
   const vehicle = driver ? [driver.brand, driver.model, driver.color].filter(Boolean).join(' ') || '—' : '—';
   const c = contact.data;
@@ -96,8 +97,8 @@ function SosDetail({ id }: { id: string }) {
             <Field label="Conductor" value={a.driver_name ?? '—'} />
             {vehicleErr ? (
               <>
-                <Text accessibilityRole="alert">{rideErrorMessage(ride.error ?? driverQ.error)}</Text>
-                <Button label="Reintentar" variant="secondary" onPress={() => void (ride.isError ? ride.refetch() : driverQ.refetch())} />
+                <Text accessibilityRole="alert">{rideErrorMessage(rideFailed ? ride.error : driverQ.error)}</Text>
+                <Button label="Reintentar" variant="secondary" onPress={() => void (rideFailed ? ride.refetch() : driverQ.refetch())} />
               </>
             ) : vehicleLoading ? (
               <Text muted accessibilityLiveRegion="polite">Cargando vehículo…</Text>

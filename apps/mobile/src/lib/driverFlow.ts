@@ -50,7 +50,7 @@ export function DriverPhaseRedirect(): null {
     path.current = pathname;
   }, [pathname]);
   useEffect(() => {
-    if (!status || !RIDE_PHASES.includes(status) || GUARDED.includes(path.current) || isSosRoute(path.current)) return; // al volver de /sos, las guardas llevan al viaje
+    if (!status || !RIDE_PHASES.includes(status) || GUARDED.includes(path.current) || isSosRoute(path.current)) return; // no sacar al admin de /sos (al volver, solo las pantallas con guard lo llevan al viaje)
     if (router.canDismiss()) router.dismissAll();
     router.replace(ROUTE[status]);
   }, [status]);

@@ -8,7 +8,7 @@ import { Alert, AppState, Platform } from 'react-native';
 
 import { useAppMode } from '@/store/appMode';
 import { useIsAdmin, useSession } from './auth';
-import { createRegistrar, parseKind, routeFor, suppressInForeground } from './pushCore';
+import { createRegistrar, parseKind, routeFor, startupRouteSettled, suppressInForeground } from './pushCore';
 import { esDemo } from './demo';
 import { supabase } from './supabase';
 
@@ -150,13 +150,12 @@ export function PushSync() {
   }, [uid, mode, admin]);
 
   useEffect(() => {
-    // En frío el <Redirect> del index encola su replace después de este efecto y pisaría el push: se espera al siguiente tick.
-    const t = setTimeout(() => open(Notifications.getLastNotificationResponse()), 0); // app abierta desde cerrada al tocar el aviso
-    const sub = Notifications.addNotificationResponseReceivedListener(open);
-    return () => {
-      clearTimeout(t);
-      sub.remove();
-    };
+    const sub = Notifications.addNotificationResponseReceivedListener(open); // con la app abierta: al instante
+    return () => sub.remove();
   }, []);
+  // App abierta desde cerrada al tocar el aviso: solo con la ruta asentada (open() es de una sola vez por aviso, ver handledId).
+  useEffect(() => {
+    if (startupRouteSettled(mode, current)) open(Notifications.getLastNotificationResponse());
+  }, [mode, current]);
   return null;
 }

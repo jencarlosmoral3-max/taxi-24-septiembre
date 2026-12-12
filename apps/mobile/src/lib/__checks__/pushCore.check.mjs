@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/pushCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { createRegistrar, isSosRoute, isUuid, parseKind, routeFor, suppressInForeground } from '../pushCore.ts';
+import { createRegistrar, isSosRoute, startupRouteSettled, isUuid, parseKind, routeFor, suppressInForeground } from '../pushCore.ts';
 
 assert.equal(parseKind({ kind: 'ride_requested', ride_id: 'r' }), 'ride_requested');
 assert.equal(parseKind({ kind: 'otro' }), null);
@@ -29,6 +29,13 @@ assert.equal(isUuid('x'), false);
 assert.equal(isSosRoute('/sos/' + SOS_ID), true);
 assert.equal(isSosRoute('/conductor/recoger'), false);
 assert.equal(isSosRoute('/'), false);
+assert.equal(startupRouteSettled('passenger', '/'), true);
+assert.equal(startupRouteSettled('driver', '/'), false); // el index aún redirige a /conductor
+assert.equal(startupRouteSettled('driver', '/conductor'), true);
+assert.equal(startupRouteSettled('driver', '/conductor/recoger'), true);
+assert.equal(startupRouteSettled('passenger', '/registro'), false);
+assert.equal(startupRouteSettled('driver', '/registro'), false);
+assert.equal(startupRouteSettled('passenger', '/login'), false);
 for (const p of ['/', '/sos/' + SOS_ID, '/viaje/esperando', '/conductor']) assert.equal(suppressInForeground('sos', p), false); // nunca se oculta
 assert.equal(suppressInForeground('offer_received', '/viaje/esperando'), true);
 assert.equal(suppressInForeground('offer_received', '/perfil'), false);
