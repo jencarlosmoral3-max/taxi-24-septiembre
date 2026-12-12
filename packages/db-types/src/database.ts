@@ -417,6 +417,9 @@ isOneToOne: false
 "create_ride":
 { Args: { "p_comment"?: string,"p_dest_lat": number,"p_dest_lng": number,"p_dest_text": string,"p_offered_fare_cents": number,"p_origin_lat": number,"p_origin_lng": number,"p_origin_text": string,"p_passenger_count"?: number,"p_service_kind"?: Database["public"]['Enums']["vehicle_kind"] }; Returns: string
                            },
+"create_trip_share":
+{ Args: { "p_ride_id": string }; Returns: string
+                           },
 "delete_my_account":
 { Args: Record<PropertyKey, never>; Returns: (string)[]
                            },
@@ -453,6 +456,9 @@ isOneToOne: false
 "get_ride_offers":
 { Args: { "p_ride_id": string }; Returns: Json[]
                            },
+"get_shared_trip":
+{ Args: { "p_token": string }; Returns: Json
+                           },
 "make_offer":
 { Args: { "p_price_cents": number,"p_ride_id": string }; Returns: string
                            },
@@ -483,6 +489,9 @@ isOneToOne: false
                            },
 "register_push_token":
 { Args: { "p_platform": string,"p_token": string }; Returns: undefined
+                           },
+"revoke_trip_shares":
+{ Args: { "p_ride_id": string }; Returns: undefined
                            },
 "set_my_phone":
 { Args: { "p_phone": string }; Returns: undefined
