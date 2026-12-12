@@ -9,7 +9,7 @@ import { ActivityIndicator, Alert, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DEMO_BANNER_H, esDemo, onDemoChange } from '@/lib/demo';
-import { SessionProvider, useMyPhone, useSession } from '@/lib/auth';
+import { SessionProvider, useIsAdmin, useMyPhone, useSession } from '@/lib/auth';
 import { limpiarDemoPendiente, signOut } from '@/lib/googleSignIn';
 import { PushSync } from '@/lib/push';
 import { queryClient } from '@/lib/queryClient';
@@ -79,6 +79,7 @@ function Gate() {
   };
   const sessionLoaded = session !== undefined;
   const mode = useAppMode((s) => s.mode);
+  const isAdmin = useIsAdmin();
   const seenOnboarding = useOnboarding((s) => s.seen);
   const modeHydrated = useAppMode((s) => s.hydrated);
   const onboardingHydrated = useOnboarding((s) => s.hydrated);
@@ -178,6 +179,9 @@ function Gate() {
         <Stack.Screen name="conductor/en-curso" />
         <Stack.Screen name="conductor/cobro" />
         <Stack.Screen name="conductor/ganancias" />
+      </Stack.Protected>
+      <Stack.Protected guard={inApp && isAdmin}>
+        <Stack.Screen name="sos/[id]" />
       </Stack.Protected>
       <Stack.Protected guard={__DEV__}>
         <Stack.Screen name="dev-components" />

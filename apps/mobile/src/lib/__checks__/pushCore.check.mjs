@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/pushCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { createRegistrar, parseKind, routeFor, suppressInForeground } from '../pushCore.ts';
+import { createRegistrar, isUuid, parseKind, routeFor, suppressInForeground } from '../pushCore.ts';
 
 assert.equal(parseKind({ kind: 'ride_requested', ride_id: 'r' }), 'ride_requested');
 assert.equal(parseKind({ kind: 'otro' }), null);
@@ -17,6 +17,16 @@ assert.equal(parseKind({ kind: 'driver_approved' }), 'driver_approved');
 assert.equal(routeFor('driver_approved', 'passenger'), '/');
 assert.equal(routeFor('driver_rejected', 'passenger'), '/');
 
+const SOS_ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
+assert.equal(parseKind({ kind: 'sos', event_id: SOS_ID }), 'sos');
+assert.equal(routeFor('sos', 'passenger', { kind: 'sos', event_id: SOS_ID }), `/sos/${SOS_ID}`);
+assert.equal(routeFor('sos', 'driver', { event_id: SOS_ID }), `/sos/${SOS_ID}`);
+assert.equal(routeFor('sos', 'driver', { event_id: '' }), null);
+assert.equal(routeFor('sos', 'driver', { event_id: '../perfil' }), null); // el id llega de un dato externo: solo uuid
+assert.equal(routeFor('sos', 'driver'), null);
+assert.equal(isUuid(SOS_ID), true);
+assert.equal(isUuid('x'), false);
+for (const p of ['/', '/sos/' + SOS_ID, '/viaje/esperando', '/conductor']) assert.equal(suppressInForeground('sos', p), false); // nunca se oculta
 assert.equal(suppressInForeground('offer_received', '/viaje/esperando'), true);
 assert.equal(suppressInForeground('offer_received', '/perfil'), false);
 assert.equal(suppressInForeground(null, '/viaje/esperando'), false);

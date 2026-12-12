@@ -37,6 +37,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
 export const useSession = () => useContext(SessionContext);
 
+// Solo para mostrar u ocultar pantallas: la autorización real es private.require_admin en cada RPC. La demo nunca es admin.
+export const useIsAdmin = () => useSession()?.user.app_metadata?.role === 'admin';
+
 // get_my_phone puede devolver null aunque el tipo generado diga string.
 export function useMyPhone(userId: string | undefined) {
   return useQuery({
