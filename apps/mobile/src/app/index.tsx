@@ -10,7 +10,7 @@ import { Button, MapSheet, PulseDot, RoundButton, Text, VyroMap } from '@/compon
 import { usePressScale } from '@/components/usePressScale';
 import { geoReverseTimed } from '@/lib/geo';
 import { hapticSoft } from '@/lib/haptics';
-import { distanceM } from '@/lib/rideCore';
+import { distanceM, originAfterGesture } from '@/lib/rideCore';
 import { routeFor } from '@/lib/rideUi';
 import { useActiveRide } from '@/lib/useRide';
 import { useOnboarding } from '@/store/onboarding';
@@ -61,6 +61,8 @@ function PassengerHome() {
   const lastCenter = useRef<LngLat | null>(null);
   const pickupRef = useRef<LngLat | null>(null);
   const goAfterConfirm = useRef(false);
+  const prevOrigin = useRef<Place | null>(null); // origen vigente al empezar un gesto: se restaura si el mapa no llegó a moverse
+  const [settling, setSettling] = useState(false); // gesto del usuario en curso: sin geocodificar ni dar por bueno el origen viejo
   const near = (a: LngLat, b: { lat: number; lng: number }) => distanceM({ lat: a[1], lng: a[0] }, b) < 25; // ruido del GPS
 
   const apply = useCallback((p: Location.LocationPermissionResponse) => {
@@ -117,7 +119,7 @@ function PassengerHome() {
   const hasOrigin = !!origin;
   const resolving = !!pickup && !hasOrigin;
   useEffect(() => {
-    if (!pickup || !focused) return;
+    if (!pickup || !focused || settling) return;
     const [lng, lat] = pickup;
     pickupRef.current = pickup;
     const cur = useTripDraft.getState().origin;
@@ -141,7 +143,7 @@ function PassengerHome() {
       live = false;
       clearTimeout(t);
     };
-  }, [pickup?.[0], pickup?.[1], hasOrigin, focused, setOrigin]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pickup?.[0], pickup?.[1], hasOrigin, focused, settling, setOrigin]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Tras confirmar el punto sin GPS, con destino ya elegido se sigue a tarifa cuando la direccion queda lista.
   useEffect(() => {
@@ -234,12 +236,25 @@ function PassengerHome() {
         onDidFinishLoadingMap={() => setMapError(false)}
         onDidFailLoadingMap={() => setMapError(true)}
         onRegionWillChange={(e) => {
-          if (e.nativeEvent.userInteraction) moved.current = true; // desde el inicio del gesto: un fix no arrebata el mapa
+          if (!e.nativeEvent.userInteraction) return;
+          moved.current = true; // desde el inicio del gesto: un fix no arrebata el mapa
+          // El origen deja de valer desde que el dedo toca el mapa, no cuando se detiene: así ningún atajo ni /destino navegan con el punto viejo.
+          const cur = useTripDraft.getState().origin; // idempotente: varios eventos Will antes de soltar no pisan el origen guardado
+          if (cur) {
+            prevOrigin.current = cur;
+            setOrigin(null);
+          }
+          setSettling(true);
         }}
         onRegionDidChange={(e) => {
           const c = e.nativeEvent.center as LngLat;
           lastCenter.current = c;
-          if (e.nativeEvent.userInteraction) setPickup(c);
+          if (!e.nativeEvent.userInteraction) return;
+          const keep = originAfterGesture(prevOrigin.current, { lat: c[1], lng: c[0] });
+          prevOrigin.current = null;
+          if (keep) setOrigin(keep); // el gesto no movió el centro: no se queda sin origen para siempre
+          setPickup(c);
+          setSettling(false);
         }}
       >
         <Camera ref={camera} initialViewState={{ center: fix ?? SANTA_CRUZ, zoom: fix ? 16 : 14, padding: PADDING }} />

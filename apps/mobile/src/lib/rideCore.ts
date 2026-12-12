@@ -155,6 +155,12 @@ export function distanceM(a: LatLng, b: LatLng): number {
   return 12742000 * Math.asin(Math.sqrt(h));
 }
 
+// Al soltar el mapa tras un gesto: el origen sigue valido solo si el centro casi no se movio (ruido del GPS); si no, se vuelve a resolver.
+export const NEAR_M = 25;
+export function originAfterGesture<T extends LatLng>(prev: T | null, center: LatLng): T | null {
+  return prev && distanceM(prev, center) < NEAR_M ? prev : null;
+}
+
 // PostgREST devuelve `geography` como GeoJSON o como EWKB en hex segun la version; se aceptan ambos. shortcut: solo Point.
 export function parsePoint(v: unknown): LatLng | null {
   if (v && typeof v === 'object' && (v as { type?: string }).type === 'Point') {

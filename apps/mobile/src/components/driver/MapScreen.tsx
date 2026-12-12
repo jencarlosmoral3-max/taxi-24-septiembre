@@ -20,16 +20,17 @@ type Props = {
   footer?: ReactNode; // acción principal fija abajo de la hoja
   sheetKey?: string; // al cambiar la hoja vuelve a entrar
   above?: ReactNode; // controles sobre la hoja
+  onUserMove?: () => void; // el usuario movió el mapa con el dedo
   children: ReactNode;
 };
 
 // Mapa a pantalla completa con un panel inferior; patron comun del home, recoger y en curso.
-export function MapScreen({ center, zoom, pins = [], route, camera, mapChildren, top, footer, sheetKey, above, children }: Props) {
+export function MapScreen({ center, zoom, pins = [], route, camera, mapChildren, top, footer, sheetKey, above, onUserMove, children }: Props) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   return (
     <View style={styles.root}>
-      <VyroMap style={styles.map}>
+      <VyroMap style={styles.map} onRegionWillChange={(e) => e.nativeEvent.userInteraction && onUserMove?.()}>
         {camera ?? <Camera initialViewState={{ center, zoom, padding: { bottom: height * 0.4 } }} />}
         {route && (
           <GeoJSONSource id="ruta" data={{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route } }}>

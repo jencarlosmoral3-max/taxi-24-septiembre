@@ -1,8 +1,8 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Marker } from '@maplibre/maplibre-react-native';
+import { Camera, type CameraRef, Marker } from '@maplibre/maplibre-react-native';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Button, Dots, OnlineToggle, PulseDot, RoundButton, Text } from '@/components';
 import { CancelNotice } from '@/components/driver/CancelNotice';
@@ -13,13 +13,14 @@ import { useDriverDraft } from '@/store/driverDraft';
 import { driverTag } from '@/lib/driverCore';
 import { useDriverPhaseGuardInfo } from '@/lib/driverFlow';
 import { formatMoney } from '@/lib/money';
-import { rideErrorMessage } from '@/lib/rideCore';
+import { distanceM, rideErrorMessage } from '@/lib/rideCore';
 import { goOnline, showBatteryTipOnce, useApplicationState, useDriverLocal, useEarnings } from '@/lib/useDriver';
 import { hapticSoft } from '@/lib/haptics';
 import { alertDriverError } from '@/lib/unionContact';
 import { theme } from '@/theme/theme';
 
 const SANTA_CRUZ: [number, number] = [-63.1821, -17.7833];
+const FOLLOW_M = 150; // la cámara solo se mueve cuando el conductor se aleja esto de donde la dejó
 
 const profileButton = <RoundButton icon="account-outline" label="Perfil" onPress={() => router.push('/perfil')} />;
 
@@ -35,6 +36,19 @@ export default function ConductorHome() {
   const today = earnings.summary?.today ?? { cents: 0, trips: 0 };
   const trips = `${today.trips} ${today.trips === 1 ? 'viaje' : 'viajes'}`;
   const [going, setGoing] = useState(false);
+  const { height } = useWindowDimensions();
+  const cam = useRef<CameraRef>(null);
+  const camAt = useRef<{ lat: number; lng: number } | null>(null); // última posición a la que se centró la cámara
+  const userMoved = useRef(false);
+  // Centra al recibir la primera posición y la sigue cuando se aleja; si el usuario movió el mapa, deja de seguirla.
+  useEffect(() => {
+    if (!pos || (camAt.current && (userMoved.current || distanceM(camAt.current, pos) < FOLLOW_M))) return;
+    const first = !camAt.current;
+    camAt.current = pos;
+    const to = { center: [pos.lng, pos.lat] as [number, number], zoom: 15, padding: { bottom: height * 0.4 } };
+    if (first) cam.current?.jumpTo(to);
+    else cam.current?.easeTo({ ...to, duration: 600 });
+  }, [pos, height]);
   const uid = useSession()?.user.id;
   const draftReady = useDriverDraft((d) => d.hydrated);
   // Android mato la app con la camara del registro abierta: se vuelve al registro para recuperar la foto.
@@ -159,8 +173,10 @@ export default function ConductorHome() {
 
   return (
     <MapScreen
-      center={pos ? [pos.lng, pos.lat] : SANTA_CRUZ}
+      center={SANTA_CRUZ}
       zoom={14}
+      camera={<Camera ref={cam} initialViewState={{ center: pos ? [pos.lng, pos.lat] : SANTA_CRUZ, zoom: pos ? 15 : 14, padding: { bottom: height * 0.4 } }} />}
+      onUserMove={() => (userMoved.current = true)}
       top={profileButton}
       footer={footer}
       sheetKey={`${application}`}
