@@ -90,6 +90,19 @@ assert.deepEqual(s.week, { cents: 7499, trips: 4 });
 assert.equal(s.days[1].label, 'Ayer');
 assert.equal(s.days[6].label, 'Hace 6 días');
 assert.deepEqual(s.todayRides.map((x) => x.id), ['b', 'a']); // el mas reciente primero
+// Desglose por forma de cobro: mismos viajes que los totales; sin método = sin registrar.
+const sm = summarizeEarnings([
+  { id: 'a', from: 'x', to: 'y', cents: 1500, at: at(0, 8), method: 'cash' },
+  { id: 'b', from: 'x', to: 'y', cents: 2000, at: at(0, 12), method: 'qr' },
+  { id: 'c', from: 'x', to: 'y', cents: 3000, at: at(1, 23) },
+  { id: 'd', from: 'x', to: 'y', cents: 999, at: at(7, 1), method: 'cash' }, // fuera de la semana
+], now);
+assert.deepEqual(sm.todaySplit, { cash: { cents: 1500, trips: 1 }, qr: { cents: 2000, trips: 1 }, none: { cents: 0, trips: 0 } });
+assert.deepEqual(sm.weekSplit, { cash: { cents: 1500, trips: 1 }, qr: { cents: 2000, trips: 1 }, none: { cents: 3000, trips: 1 } });
+for (const [range, split] of [['today', sm.todaySplit], ['week', sm.weekSplit]]) {
+  assert.equal(split.cash.cents + split.qr.cents + split.none.cents, sm[range].cents, `${range}: el desglose suma el total`);
+  assert.equal(split.cash.trips + split.qr.trips + split.none.trips, sm[range].trips);
+}
 
 const s30 = summarizeEarnings([{ id: 'e', from: 'x', to: 'y', cents: 777, at: at(7, 23) }, { id: 'f', from: 'x', to: 'y', cents: 5, at: at(30, 1) }], now, 30);
 assert.deepEqual(s30.week, { cents: 777, trips: 1 }); // 30 dias: entra el de hace 7, no el de hace 30

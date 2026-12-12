@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/demo.check.mjs
 import assert from 'node:assert/strict';
 
-import { _reloj, activarDemo, clienteDemo, desactivarDemo, esDemo, onDemoChange, PIN_DEMO } from '../demo.ts';
+import { _reloj, activarDemo, clienteDemo, desactivarDemo, esDemo, onDemoChange, PIN_DEMO, QR_DEMO_PATH } from '../demo.ts';
 import { parsePoint, rideErrorCode } from '../rideCore.ts';
 import { parseRequest, parseStartResult } from '../driverCore.ts';
 
@@ -75,13 +75,17 @@ assert.notEqual(ms[1].sender_id, ms[0].sender_id);
 assert.equal((await mensajes('otro')).length, 0);
 avanza(16); // 20 s desde la asignación
 assert.equal((await ultimo()).status, 'driver_arrived');
+assert.equal(await okRpc('get_ride_qr', { p_ride_id: rideId }), null, 'antes de iniciar el viaje el pasajero no ve el QR');
 avanza(10);
 assert.equal((await ultimo()).status, 'in_progress');
+assert.equal(await okRpc('get_ride_qr', { p_ride_id: rideId }), QR_DEMO_PATH, 'en curso sí');
 await falla('send_ride_message', msg(rideId, 'at_door', '00000000-0000-4000-8000-00000000aa03'), 'invalid_transition');
 avanza(20);
 r = await ultimo();
 assert.equal(r.status, 'completed');
 assert.ok(r.final_fare_cents > 0 && r.completed_at);
+assert.equal(await okRpc('get_ride_qr', { p_ride_id: rideId }), QR_DEMO_PATH, 'terminado hace segundos: sigue');
+await falla('confirm_payment', { p_ride_id: rideId, p_method: 'cash' }, 'not_allowed'); // el pasajero no declara el cobro
 await okRpc('rate_ride', { p_ride_id: rideId, p_stars: 5 });
 await falla('rate_ride', { p_ride_id: rideId, p_stars: 4 }, 'already_rated');
 assert.equal((await filas(clienteDemo.from('ratings').select('stars').eq('ride_id', rideId).eq('rater_id', r.passenger_id).maybeSingle())).stars, 5);
@@ -123,6 +127,25 @@ assert.equal(await propio(), null);
 const ganancias = await filas(clienteDemo.from('rides').select('*').eq('driver_id', uid).eq('status', 'completed').gte('completed_at', new Date(t - 31 * 86_400_000).toISOString()).order('completed_at', { ascending: false }).limit(1000));
 assert.equal(ganancias.length, 4);
 assert.equal(ganancias[0].id, viaje);
+// QR de cobro del conductor y cobro declarado (el QR de la demo no es una imagen ni una ruta real)
+assert.ok(QR_DEMO_PATH.startsWith('demo:'));
+assert.equal((await okRpc('get_my_qr'))[0].path, QR_DEMO_PATH);
+await falla('set_my_qr', { p_path: 'u/real.png' }, 'invalid_input');
+await okRpc('set_my_qr', { p_path: 'demo:otro' });
+assert.equal((await okRpc('get_my_qr'))[0].path, 'demo:otro');
+await okRpc('clear_my_qr');
+assert.equal((await okRpc('get_my_qr')).length, 0);
+await okRpc('set_my_qr', { p_path: QR_DEMO_PATH });
+assert.equal(ganancias[0].payment_method, null, 'sin declarar = sin registrar');
+await falla('confirm_payment', { p_ride_id: viaje, p_method: 'tarjeta' }, 'invalid_input');
+await okRpc('confirm_payment', { p_ride_id: viaje, p_method: 'qr' });
+await okRpc('confirm_payment', { p_ride_id: viaje, p_method: 'qr' }); // idempotente
+await okRpc('confirm_payment', { p_ride_id: viaje, p_method: 'cash' }); // corregible
+assert.equal((await filas(clienteDemo.from('rides').select('payment_method').eq('id', viaje).maybeSingle())).payment_method, 'cash');
+await falla('confirm_payment', { p_ride_id: 'nada', p_method: 'cash' }, 'ride_not_found');
+const historial = await filas(clienteDemo.from('rides').select('id,payment_method').eq('driver_id', uid).eq('status', 'completed'));
+assert.deepEqual(historial.map((x) => x.payment_method ?? 'none').sort(), ['cash', 'cash', 'none', 'qr']);
+assert.equal((await clienteDemo.storage.from('driver-qr').download('x')).error.message, 'Función no disponible en modo prueba'); // en demo nunca se descarga una imagen
 // PIN bloqueado tras 5 intentos
 await okRpc('upsert_driver_location', { p_lng: -63.19, p_lat: -17.78, p_is_online: true });
 const p2 = (await okRpc('get_nearby_requests'))[0].ride_id;
@@ -174,6 +197,11 @@ const canalFalso = clienteDemo.channel('t');
 assert.equal(await canalFalso.unsubscribe(), 'ok'); // el removeChannel real lo exige tras salir de la demo
 assert.doesNotThrow(() => canalFalso.teardown());
 assert.equal((await rpc('no_existe')).error.message, 'Función no disponible en modo prueba');
+
+// Pasadas 24 h el pasajero ya no ve el QR y el conductor ya no corrige el cobro
+avanza(25 * 3600);
+assert.equal(await okRpc('get_ride_qr', { p_ride_id: rideId }), null);
+await falla('confirm_payment', { p_ride_id: viaje, p_method: 'qr' }, 'invalid_transition');
 
 // Cerrar sesión apaga la demo y borra el estado
 await clienteDemo.auth.signOut();

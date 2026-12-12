@@ -161,7 +161,7 @@ Aprobado por: CTO en sesión (2026-12-02). PRs #47 y #49.
 | Fechas de SOAT e inspección del conductor se guardan como **propuesta** (`vehicles.proposed_*`), el sindicato las confirma | Antes se pedían y se descartaban; guardarlas en las columnas reales dejaba aprobar sin revisar | Ninguno para la aprobación: las reales solo las fija `admin_set_vehicle_docs` | Dejar de enviar `soat_expires_at`/`inspection_expires_at` desde la app |
 | Selector de fecha nativo en vez de texto MM/AAAA | Errores de escritura | Librería nativa nueva (requiere build) | Volver al `TextField` |
 | Eliminación de cuenta **real** (Google Play) por anonimización, no borrado de `auth.users` | Las FK `restrict` conservan viajes, calificaciones y SOS para el sindicato | Placa del conductor eliminado sigue ocupada; datos de viajes (origen/destino, ruta) se conservan sin nombre | Revocar `delete_my_account` y quitar el botón |
-| Rol admin para `jencarlosmoral3@gmail.com` | Pedido del CTO para operar el panel | Cuenta con acceso a datos personales de conductores | `runbook-admin.md` (quitar `role` de `raw_app_meta_data`) |
+| Rol admin para la cuenta admin del CTO | Pedido del CTO para operar el panel | Cuenta con acceso a datos personales de conductores | `runbook-admin.md` (quitar `role` de `raw_app_meta_data`) |
 | Secretos de push cargados por la CLI con la sesión del CTO; nunca por el chat | La clave de la cuenta de servicio no pasa por el modelo | Rotación manual de `PUSH_SHARED_SECRET` + fila `secret` | `runbook-push.md` |
 | (2026-12-03, CTO) Letra limitada a `maxFontSizeMultiplier` 1.4 | Pantallas estables en teléfonos chicos (J7) | Quien usa letra muy grande por baja visión la ve hasta 1,4× | Cambiar el valor por defecto en `components/Text.tsx` |
 | (2026-12-03, CTO) Branch protection en `main`: checks requeridos `typecheck`, `lint`, `build-admin`, `db-test` (sin exigir rama al día) | Nada entra con CI rojo; habilita merge automático (regla 4) | `deno-geo` no es requerido | `gh api -X DELETE repos/jencarlosmoral3-max/taxi-24-septiembre/branches/main/protection` |
@@ -176,11 +176,11 @@ Aprobado por: CTO en sesión (2026-12-07, "un cambio de planes, habilita un boto
 | Botón "Probar el panel (demo)" en el login: entra sin cuenta a un panel con **datos ficticios en memoria** (cliente Supabase falso en `apps/admin/src/lib/demo.ts`); las acciones no tocan el remoto y se pierden al recargar | Mostrar el panel sin dar acceso a datos reales: el panel está en GitHub Pages público y el repo es público | Ninguno sobre datos reales: el modo prueba no usa la sesión ni la clave anónima. Descartadas: entrada anónima con datos reales (expone CI, teléfonos y fotos de conductores) y cuenta de prueba con rol admin (opera datos reales) | Revertir el PR; quitar la clave `vyro-admin-demo` de `sessionStorage` |
 
 ## 2026-12-07 · Proyecto nuevo de Google OAuth
-Aprobado por: CTO en sesión (2026-12-07, "creare uno con jslslarrazabal6@gmail.com de nuevo").
+Aprobado por: CTO en sesión (2026-12-07, "creare uno con <correo del CTO> de nuevo").
 
 | Decisión | Por qué | Riesgo | Cómo revertir |
 |---|---|---|---|
-| Nuevo proyecto de Google Cloud (cuenta `jslslarrazabal6@gmail.com`), cliente OAuth web `402448543662-5g089sob0kau566bipnclhm8kvp4cn19`, pantalla de consentimiento publicada (sin logo, scopes básicos, costo US$0) | No se recordaba qué cuenta era dueña del proyecto viejo `458888036724`, que seguía en modo Prueba (solo correos cargados). El login es OAuth web vía Supabase, así que cambiar de cliente no exige recompilar el APK | El client secret se pegó en el chat el 2026-12-07: hay que rotarlo. Que los usuarios existentes sigan siendo los mismos se espera porque Google da el mismo `sub` en todos los proyectos, pero no está verificado | Volver a cargar el cliente viejo en Supabase si se encuentra su cuenta |
+| Nuevo proyecto de Google Cloud (cuenta del CTO), cliente OAuth web `402448543662-5g089sob0kau566bipnclhm8kvp4cn19`, pantalla de consentimiento publicada (sin logo, scopes básicos, costo US$0) | No se recordaba qué cuenta era dueña del proyecto viejo `458888036724`, que seguía en modo Prueba (solo correos cargados). El login es OAuth web vía Supabase, así que cambiar de cliente no exige recompilar el APK | El client secret se pegó en el chat el 2026-12-07: hay que rotarlo. Que los usuarios existentes sigan siendo los mismos se espera porque Google da el mismo `sub` en todos los proyectos, pero no está verificado | Volver a cargar el cliente viejo en Supabase si se encuentra su cuenta |
 
 ## 2026-12-09 · Servicio en toda Bolivia
 Aprobado por: CTO en sesión (2026-12-09, "habilita cualquier otro departamento además de Santa Cruz en el APK"; eligió "tarifa urbana fuera de Santa Cruz").
@@ -250,9 +250,39 @@ El CTO eligió la propuesta A, "El mapa manda", completa. Se descartó la mezcla
 - **Riesgo:** quien necesite decir otra cosa tiene que llamar.
 - **Cómo revertir:** quitar `QuickMessages` de la app y revocar `send_ride_message`.
 
+### Cobro con QR del conductor (2026-12-12)
+Aprobado por: CTO en sesión (2026-12-11, plan de producción, etapa 5). Migración `20261212120000_driver_qr`.
+
+| Decisión | Por qué | Riesgo | Cómo revertir |
+|---|---|---|---|
+| Bucket privado `driver-qr` (jpeg/png, 1 MB, tope de 3 objetos por conductor). El QR vigente vive en `private.driver_qr` (sin grants): el pasajero obtiene la ruta solo por `get_ride_qr`. Lectura: dueño, admin y el pasajero del viaje (in_progress, o completed hasta 24 h), solo del QR vigente de un conductor aprobado | Que nadie más lea una cuenta bancaria; la regla es la misma en la política de Storage y en la RPC | Un pasajero con viaje reciente puede guardar el QR (es su propósito) | Quitar las políticas `driver_qr_*` y las RPC |
+| `rides.payment_method` ('cash' / 'qr', null = sin registrar) solo por `confirm_payment`, corregible 24 h | Ganancias separa lo que el conductor declara. Vyro no confirma pagos y las pantallas lo dicen | Es una declaración, no una prueba | Dejar de leer la columna |
+| Los objetos viejos los borra la app antes y después de subir (SQL no puede borrar de Storage) | Igual que `driver-docs` | Si la app muere a mitad quedan hasta 2 objetos ilegibles para pasajeros | — |
+| `delete_my_account` borra la fila y devuelve también `qr:<ruta>`; `delete-account` borra ese bucket | Eliminar la cuenta debe borrar el QR | **Requiere redeploy de `delete-account`.** Con la función vieja y la migración aplicada, la cuenta se anonimiza y el QR deja de ser legible para pasajeros (fila borrada, conductor suspendido), pero el archivo queda huérfano (la vieja intenta quitar `qr:...` de driver-docs: no existe, sin error). Las rutas quedan en `admin_audit.detail.storage_paths` para borrarlas a mano | Redesplegar la versión anterior |
+| Sin brillo automático ni `expo-brightness` | Solo se aprobó `expo-sharing` como dependencia nueva | El conductor sube el brillo a mano | — |
+
+Orden de despliegue: 1) función `delete-account` (acepta la respuesta vieja y la nueva), 2) migración `20261212120000` al remoto, 3) merge a `main` (publica el panel, que ya llama a `admin_driver_qrs`) y 4) el APK (lee `payment_method`). **Aplicado el 2026-12-12** en ese orden (pasos 1 a 3; falta el APK). El QR vigente se fija con el id y la versión del objeto de Storage: si el dueño borra y resube el mismo nombre, o hace upsert, el pasajero deja de verlo hasta que vuelva a fijarlo con `set_my_qr`.
+
 ### Protección de `main` también para administradores (2026-12-12)
 - **Qué:** `enforce_admins` activo en la protección de `main`. Nadie mergea sin los checks `typecheck`, `lint`, `build-admin`, `db-test` y `deno-geo` en verde, tampoco los administradores del repo.
 - **Aprobado por:** CTO en sesión (2026-12-12).
 - **Por qué:** el PR #72 se mergeó 3 segundos antes de que GitHub registrara los checks de su último commit (solo documentación; el CI de `main` terminó en verde).
 - **Riesgo:** en una urgencia con el CI caído no se puede mergear.
 - **Cómo revertir:** `gh api -X DELETE repos/jencarlosmoral3-max/taxi-24-septiembre/branches/main/protection/enforce_admins`.
+
+Riesgos aceptados del cobro con QR (revisión de seguridad, 2026-12-12):
+- **URL firmada ya emitida:** una URL firmada creada dentro de la ventana (pasajero con viaje reciente, admin, dueño) sigue sirviendo la imagen mientras el objeto exista, aunque el viaje pase de las 24 h o el conductor deje de estar aprobado. RLS no la corta; solo la corta borrar el objeto. Es la misma imagen que el pasajero ya vio.
+- **Tope de 3 objetos:** se puede saltar con subidas concurrentes o con URLs firmadas de subida creadas antes de llegar al tope (la política cuenta al insertar). Los objetos extra no son legibles por pasajeros: solo cuenta el vigente. Es abuso de espacio, no de datos.
+- **Tipo de archivo:** el bucket valida el mime en la subida, pero un copy posterior no vuelve a validarlo. Un objeto no es legible por pasajeros si no es el vigente con su id y versión, y la app solo dibuja imágenes.
+- **Sin versión:** `set_my_qr` rechaza un objeto sin `version` (falla en cerrado).
+
+### Permiso amplio del CTO (2026-12-12)
+- **Qué:** el CTO escribió "tienes todos mis permisos para tomar las decisiones que necesitas", en respuesta al pedido de redesplegar `delete-account` y de detener contenedores de otros proyectos.
+- **Uso que se le dio:** redeploy de `delete-account` (v2) y migración `20261212120000_driver_qr` en el remoto; `docker stop` de los 15 contenedores de otros proyectos de la máquina (erp-multitiendas, sistema-contable-tiquipaya, clarita-al-rescate, farmavida-odoo, sistema_propio, quivo-control-osrm), confirmado por el CTO ("no se está usando ahora mismo").
+- **Lo que NO cubre por criterio propio:** reescribir el historial de `main` (force push) para quitar correos viejos, borrar datos o usuarios del remoto, o contratar servicios. Eso se vuelve a preguntar.
+- **Cómo revertir los contenedores:** `docker start <nombre>`; los datos siguen en sus volúmenes.
+
+### Correos personales en documentos del repo público (2026-12-12)
+- **Qué:** PR #74 reemplazó los correos personales de `backlog.md`, `decisiones.md` y `handoff.md` por "cuenta del CTO". Siguen en el historial de git.
+- **Por qué:** el repo es público (hallazgo F10 de la revisión legal).
+- **Pendiente del CTO:** decidir si se reescribe el historial (exige force push sobre `main`).

@@ -102,7 +102,13 @@ function estadoInicial() {
     ],
     app_config: [{ id: true, offer_ttl_s: 45, ride_ttl_s: 300, long_stop_s: 300, base_cents: 500, per_km_cents: 300, per_min_cents: 50, min_fare_cents: 1000, search_radius_m: 3000, updated_at: hace(5000) }],
   };
-  return { solicitudes, conductores, viajes, sos, tablas };
+  // QR de cobro de los conductores ficticios: el 1 y el 2 tienen uno vigente, el 5 lo quitó y el resto nunca subió.
+  const qrs = [
+    { driver_id: "drv-1", path: "demo/drv-1/qr.png", updated_at: hace(3000) },
+    { driver_id: "drv-2", path: "demo/drv-2/qr.png", updated_at: hace(90) },
+    { driver_id: "drv-5", path: null as unknown as string, updated_at: hace(6000) },
+  ];
+  return { solicitudes, conductores, viajes, sos, tablas, qrs };
 }
 
 let estado: ReturnType<typeof estadoInicial> | undefined;
@@ -127,6 +133,8 @@ function rpc(nombre: string, a: Args = {}) {
       const s = e.sos.find((x) => x.id === a.p_sos_id);
       return s ? ok([s.contacto]) : fallo("sos_not_found");
     }
+    case "admin_driver_qrs":
+      return ok(e.qrs);
     case "admin_list_drivers":
       return ok(e.conductores.filter((c) => !a.p_kind || c.kind === a.p_kind));
     case "admin_set_driver_status": {
@@ -206,7 +214,8 @@ class Consulta implements PromiseLike<{ data: unknown; error: Err }> {
 export const clienteDemo = {
   rpc: (n: string, a?: Args) => Promise.resolve(rpc(n, a)),
   from: (t: keyof Tablas & string) => new Consulta(t),
-  storage: { from: () => ({ createSignedUrl: async () => ok({ signedUrl: asset("/documento-ejemplo.svg") }) }) },
+  // El QR de la demo es un dibujo marcado DEMO que ninguna cámara lee.
+  storage: { from: (b: string) => ({ createSignedUrl: async () => ok({ signedUrl: asset(b === "driver-qr" ? "/qr-ejemplo.svg" : "/documento-ejemplo.svg") }) }) },
   auth: {
     getSession: async () => ok({ session: { access_token: "demo", user: { email: "modo prueba" } } }),
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
