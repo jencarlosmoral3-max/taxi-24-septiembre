@@ -71,6 +71,7 @@ export function createRegistrar(send: (token: string, signal: AbortSignal) => Pr
     current: () => token,
     async stop() {
       stopped = true;
+      ctl.abort(); // no se espera a un registro colgado: la baja entra en el tope de 3 s (el token sigue en current(), ver reset)
       await Promise.allSettled([...flights]);
     },
     reset() {

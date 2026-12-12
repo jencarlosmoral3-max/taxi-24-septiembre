@@ -98,6 +98,17 @@ export function rideErrorCode(e: unknown): string | null {
 const CLOSED_STATUS = ['cancelled_passenger', 'cancelled_driver', 'expired'];
 export const conflictIsBenign = (status: string | null | undefined, wanted?: string) => !!status && (CLOSED_STATUS.includes(status) || status === wanted);
 
+// Qué hacer tras releer por un invalid_transition: 'silent' (la pantalla se corrige sola), 'cancelled' (el viaje terminó sin el usuario: aviso de cancelación) o 'warn' (error con texto claro).
+// Un viaje distinto solo es inofensivo si está abierto; cerrado o terminado el usuario volvería al inicio sin explicación.
+const OPEN_STATUS = ['requested', 'assigned', 'driver_arrived', 'in_progress'];
+export type ConflictOutcome = 'silent' | 'cancelled' | 'warn';
+export function conflictOutcome(cur: { id: string; status: string } | null | undefined, rideId?: string, wanted?: string, readFailed = false): ConflictOutcome {
+  if (readFailed || !cur) return 'warn';
+  if (cur.status === 'cancelled_passenger') return 'cancelled';
+  if (rideId && cur.id !== rideId) return OPEN_STATUS.includes(cur.status) ? 'silent' : 'cancelled';
+  return conflictIsBenign(cur.status, wanted) ? 'silent' : 'warn';
+}
+
 export function rideErrorMessage(e: unknown): string {
   if (e instanceof RideError) return e.message;
   const code = rideErrorCode(e);

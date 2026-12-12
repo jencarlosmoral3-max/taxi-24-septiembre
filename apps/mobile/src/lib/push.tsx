@@ -52,7 +52,6 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined;
 function registerWithRetry(attempt = 0) {
   clearTimeout(retryTimer);
   register().catch((e) => {
-    if (e?.name === 'AbortError') return; // cierre de sesión: no se reintenta
     console.warn('[push] registro fallido (¿build sin GOOGLE_SERVICES_JSON?)', e);
     if (attempt < RETRY_MS.length) retryTimer = setTimeout(() => registerWithRetry(attempt + 1), RETRY_MS[attempt]);
   });

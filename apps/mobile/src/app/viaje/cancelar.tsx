@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Chip, Text } from '@/components';
 import { useSession } from '@/lib/auth';
-import { conflictIsBenign, rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
+import { conflictOutcome, rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
 import { useRideGuard } from '@/lib/rideUi';
 import { cancelRide } from '@/lib/rides';
 import { rideKey, useActiveRide, useRefreshRide, type ActiveRide } from '@/lib/useRide';
@@ -26,20 +26,20 @@ export default function Cancelar() {
   const qc = useQueryClient();
   const uid = useSession()?.user.id;
   const cancel = useMutation({
-    mutationFn: (r: string) => cancelRide(ride!.id, r),
-    onSuccess: () => {
+    // El id va como variable: las opciones se reemplazan en cada render y `ride` puede ser ya el viaje nuevo.
+    mutationFn: ({ id, reason: r }: { id: string; reason: string }) => cancelRide(id, r),
+    onSuccess: (_, { id }) => {
       // Se conoce el resultado: el cache lo refleja ya y la guarda de ruta lleva a inicio sin esperar la red.
-      qc.setQueryData<ActiveRide | null>(rideKey(uid), (r) => (r ? { ...r, status: 'cancelled_passenger' } : r));
+      qc.setQueryData<ActiveRide | null>(rideKey(uid), (r) => (r && r.id === id ? { ...r, status: 'cancelled_passenger' } : r));
       void refreshRide();
     },
-    onError: (e) => {
+    onError: (e, { id }) => {
       if (rideErrorCode(e) !== 'invalid_transition') return Alert.alert('No se pudo cancelar', rideErrorMessage(e));
       // Se relee: si el viaje ya esta cerrado la guarda mueve al usuario sin alarmar; si sigue en curso o la relectura falla, se avisa.
       void refreshRide().then(() => {
         const failed = qc.getQueryState(rideKey(uid))?.status === 'error';
         const cur = qc.getQueryData<ActiveRide | null>(rideKey(uid));
-        const other = !!cur && cur.id !== ride?.id; // la relectura trae otro viaje: el que se cancelaba ya no es el actual
-        if (failed || (!other && !conflictIsBenign(cur?.status))) Alert.alert('No se pudo cancelar', rideErrorMessage(e));
+        if (conflictOutcome(cur, id, undefined, failed) === 'warn') Alert.alert('No se pudo cancelar', rideErrorMessage(e));
       });
     },
   });
@@ -63,7 +63,7 @@ export default function Cancelar() {
             Elige un motivo
           </Text>
         )}
-        <Button label="Cancelar viaje" variant="danger" loading={cancel.isPending} disabled={!reason || !ride} onPress={() => reason && cancel.mutate(reason)} />
+        <Button label="Cancelar viaje" variant="danger" loading={cancel.isPending} disabled={!reason || !ride} onPress={() => reason && ride && cancel.mutate({ id: ride.id, reason })} />
         <Button label="Volver" variant="secondary" onPress={() => router.back()} />
       </View>
     </View>

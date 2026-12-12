@@ -69,6 +69,16 @@ rel.t2.rej();
 await assert.rejects(p2);
 await stop3;
 assert.deepEqual(done, ['t1', 't2', 'stop']);
+// stop() aborta los vuelos colgados al inicio y el token a dar de baja sigue disponible
+const sig = [];
+const r5 = createRegistrar((t, s) => new Promise((_, rej) => (sig.push(s), s.addEventListener('abort', () => rej(new Error('abort'))))));
+r5.register('u', 'k').catch(() => {});
+const known5 = r5.current();
+await r5.stop();
+assert.equal(sig[0].aborted, true);
+assert.equal(known5, 'k'); // lo capturado antes de stop(): el vuelo abortado limpia current()
+assert.equal(r5.current(), null);
+
 // reset() aborta los vuelos colgados (cierre de sesión lento) y los nuevos usan una señal fresca
 const signals = [];
 const r4 = createRegistrar((t, signal) => (signals.push(signal), new Promise(() => {})));

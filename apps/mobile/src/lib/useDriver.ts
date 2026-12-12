@@ -15,7 +15,7 @@ import { getMyDriverApplication, getNearbyRequests, setDriverLocation } from './
 import { applicationState, heartbeatFailure, locationIntervalMs, offerRemainingMs, summarizeEarnings, type EarnedRide, type NearbyRequest } from './driverCore';
 import { esDemo } from './demo';
 import { useBroadcast } from './realtime';
-import { RideError, conflictIsBenign, rideErrorCode, rideErrorMessage, parsePoint, type LatLng } from './rideCore';
+import { RideError, conflictOutcome, rideErrorCode, rideErrorMessage, parsePoint, type LatLng } from './rideCore';
 import { supabase } from './supabase';
 import { alertDriverError } from './unionContact';
 import { useRideSession, useRideSessionHydrated } from './useRide';
@@ -664,8 +664,9 @@ export function useDriverAction() {
           void qc.refetchQueries({ queryKey: driverRideKey(uid) }).then(() => {
             const failed = qc.getQueryState(driverRideKey(uid))?.status === 'error';
             const cur = qc.getQueryData<DriverRide | null>(driverRideKey(uid));
-            const other = !!cur && !!opts.rideId && cur.id !== opts.rideId; // la relectura trae otro viaje: el accionado ya no es el actual
-            if (failed || (!other && !conflictIsBenign(cur?.status, opts.to))) Alert.alert('No se pudo completar', rideErrorMessage(e));
+            const out = conflictOutcome(cur, opts.rideId, opts.to, failed);
+            if (out === 'cancelled') useDriverLocal.getState().setCancelNotice(true);
+            else if (out === 'warn') Alert.alert('No se pudo completar', rideErrorMessage(e));
           });
         }
       }
