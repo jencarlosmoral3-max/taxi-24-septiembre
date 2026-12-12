@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Camera, type CameraRef, Marker } from '@maplibre/maplibre-react-native';
-import { router } from 'expo-router';
+import { router, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
@@ -25,6 +25,7 @@ const FOLLOW_M = 150; // la cámara solo se mueve cuando el conductor se aleja e
 const profileButton = <RoundButton icon="account-outline" label="Perfil" onPress={() => router.push('/perfil')} />;
 
 export default function ConductorHome() {
+  const router = useRouter();
   const { ok: idle, loading, rideFailed, rideError, refetchRide, rideFetching, connectionLost } = useDriverPhaseGuardInfo(['idle']);
   const q = useApplicationState();
   const application = q.state;
@@ -55,7 +56,7 @@ export default function ConductorHome() {
   useEffect(() => {
     const d = useDriverDraft.getState();
     if (draftReady && uid && d.capturing && d.uid === uid) router.push('/conductor/registro');
-  }, [draftReady, uid]);
+  }, [draftReady, uid, router]);
   if (!idle) return null;
 
   if (loading || rideFailed) {

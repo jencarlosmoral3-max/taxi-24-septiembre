@@ -2,7 +2,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Camera, GeoJSONSource, Layer, Marker, type LngLat } from '@maplibre/maplibre-react-native';
 import * as Location from 'expo-location';
-import { router, useFocusEffect, useNavigation } from 'expo-router';
+import { router, useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useMutation, useMutationState } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -226,6 +226,7 @@ export function routeFor(s: RideStatus) {
 // Las acciones de las pantallas solo cambian el estado: esta es la unica navegacion entre pasos.
 export function useRideGuard(allowed: RideStatus[]): boolean {
   const { status, loading } = useActiveRide();
+  const router = useRouter();
   const ok = allowed.includes(status);
   // useFocusEffect: corre al enfocar y al cambiar el estado estando enfocada (sin redirigir si no es la pantalla activa).
   useFocusEffect(
@@ -234,7 +235,7 @@ export function useRideGuard(allowed: RideStatus[]): boolean {
       const to = routeFor(status);
       if (to) router.replace(to);
       else router.dismissTo('/');
-    }, [ok, loading, status]),
+    }, [ok, loading, status, router]),
   );
   return ok;
 }

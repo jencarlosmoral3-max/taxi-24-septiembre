@@ -1,4 +1,4 @@
-import { router, useFocusEffect, usePathname, type Href } from 'expo-router';
+import { useFocusEffect, usePathname, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
 import { Alert, BackHandler, Linking } from 'react-native';
 
@@ -23,6 +23,7 @@ export const useDriverPhaseGuard = (accepted: DriverPhase[]): boolean => useDriv
 export function useDriverPhaseGuardInfo(accepted: DriverPhase[]): PhaseInfo & { ok: boolean } {
   const info = useDriverPhase();
   const { phase, loading } = info;
+  const router = useRouter();
   const ok = accepted.includes(phase);
   // Solo con la pantalla enfocada: las de abajo en la pila no redirigen (evita pantallas duplicadas).
   // Mientras el viaje carga por primera vez la fase "idle" es provisional: no se redirige.
@@ -31,7 +32,7 @@ export function useDriverPhaseGuardInfo(accepted: DriverPhase[]): PhaseInfo & { 
       if (ok || loading) return;
       // Siempre replace: las transiciones anteriores reemplazaron el home, asi que la pila termina con un solo home.
       router.replace(ROUTE[phase]);
-    }, [ok, loading, phase]),
+    }, [ok, loading, phase, router]),
   );
   return { ...info, ok };
 }
@@ -43,6 +44,7 @@ const RIDE_PHASES: DriverPhase[] = ['assigned', 'driver_arrived', 'in_progress',
 // Un viaje nuevo (o su cobro) lleva al conductor a su pantalla aunque este en perfil, ganancias, historial o soporte.
 // Solo reacciona al cambio de fase (no encierra al conductor en la pantalla del viaje) y no toca las pantallas con guard.
 export function DriverPhaseRedirect(): null {
+  const router = useRouter();
   const status = useDriverRide().ride?.status as DriverPhase | undefined;
   const pathname = usePathname();
   const path = useRef(pathname);
@@ -53,7 +55,7 @@ export function DriverPhaseRedirect(): null {
     if (!status || !RIDE_PHASES.includes(status) || GUARDED.includes(path.current) || isSosRoute(path.current)) return; // no sacar al admin de /sos (al volver, solo las pantallas con guard lo llevan al viaje)
     if (router.canDismiss()) router.dismissAll();
     router.replace(ROUTE[status]);
-  }, [status]);
+  }, [status, router]);
   return null;
 }
 
