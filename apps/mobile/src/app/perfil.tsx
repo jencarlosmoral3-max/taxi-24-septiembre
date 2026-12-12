@@ -13,6 +13,7 @@ import { signOut } from '@/lib/googleSignIn';
 import { useDriverApplication, useDriverLocal, useDriverPhase } from '@/lib/useDriver';
 import { supabase } from '@/lib/supabase';
 import { useAppMode, type AppMode } from '@/store/appMode';
+import { useMyName } from '@/lib/profileName';
 import { useProfileSetup } from '@/store/profileSetup';
 import { theme } from '@/theme/theme';
 
@@ -44,7 +45,8 @@ export default function Perfil() {
   const online = useDriverLocal((s) => s.online);
   const phase = useDriverPhase().phase;
   const setupName = useProfileSetup((s) => s.name);
-  const name = setupName || (session?.user.user_metadata?.full_name as string | undefined) || 'Pasajero';
+  const serverName = useMyName(session?.user.id).data; // una sola fuente: el servidor; el dispositivo y Google solo si aún no hay
+  const name = serverName || setupName || (session?.user.user_metadata?.full_name as string | undefined) || 'Pasajero';
 
   const pick = (m: AppMode) => {
     if (m === mode) return;

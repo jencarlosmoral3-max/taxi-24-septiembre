@@ -4,6 +4,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text, TextField } from '@/components';
 import { useSession } from '@/lib/auth';
+import { fillMyName, NAME_MAX } from '@/lib/profileName';
+import { rideErrorMessage } from '@/lib/rideCore';
 import { useProfileSetup } from '@/store/profileSetup';
 import { theme } from '@/theme/theme';
 
@@ -13,8 +15,26 @@ export default function Registro() {
   const google = String(meta?.full_name ?? meta?.name ?? '');
   const finish = useProfileSetup((s) => s.finish);
   const [name, setName] = useState(google);
+  const uid = useSession()?.user.id;
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string>();
   const clean = name.trim();
   const valid = clean.length >= 2;
+
+  // Guarda en el servidor (el conductor lo lee ahí). Si falla se dice y se puede reintentar o seguir: ProfileNameSync lo completa al volver la red.
+  const save = async () => {
+    if (!valid || saving || !uid) return;
+    setSaving(true);
+    setError(undefined);
+    try {
+      await fillMyName(uid, clean);
+      finish(clean);
+    } catch (e) {
+      setError(`No pudimos guardar tu nombre. ${rideErrorMessage(e)}`);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <KeyboardAvoidingView
@@ -31,14 +51,15 @@ export default function Registro() {
           onChangeText={setName}
           autoCapitalize="words"
           autoComplete="name"
-          maxLength={60}
+          maxLength={NAME_MAX}
           returnKeyType="done"
-          onSubmitEditing={() => valid && finish(clean)}
+          onSubmitEditing={save}
         />
+        {error && <Text accessibilityRole="alert" color={theme.colors.danger}>{error}</Text>}
       </View>
       <View style={styles.actions}>
-        <Button label="Continuar" disabled={!valid} onPress={() => finish(clean)} />
-        <Button label="Omitir" variant="secondary" onPress={() => finish()} />
+        <Button label={error ? 'Reintentar' : 'Continuar'} disabled={!valid} loading={saving} onPress={save} />
+        <Button label={error ? 'Continuar sin guardar' : 'Omitir'} variant="secondary" disabled={saving} onPress={() => finish(error ? clean : undefined)} />
       </View>
     </KeyboardAvoidingView>
   );

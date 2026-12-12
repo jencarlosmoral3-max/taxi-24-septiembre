@@ -11,6 +11,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { DEMO_BANNER_H, esDemo, onDemoChange } from '@/lib/demo';
 import { SessionProvider, useIsAdmin, useMyPhone, useSession } from '@/lib/auth';
 import { limpiarDemoPendiente, signOut } from '@/lib/googleSignIn';
+import { ProfileNameSync } from '@/lib/profileName';
 import { PushSync } from '@/lib/push';
 import { queryClient } from '@/lib/queryClient';
 import { LocationBanner } from '@/components/driver/LocationBanner';
@@ -135,6 +136,7 @@ function Gate() {
   return (
     <>
     {inApp && !demo && <PushSync />}
+    {inApp && !demo && <ProfileNameSync />}
     {inApp && mode === 'passenger' && <RideSync />}
     {inApp && mode === 'driver' && <DriverSync />}
     {inApp && mode === 'driver' && <LocationBanner />}

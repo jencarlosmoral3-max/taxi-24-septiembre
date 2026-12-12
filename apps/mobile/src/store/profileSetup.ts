@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-// Fase 1 (demo): el nombre solo vive en el dispositivo; no se envia al backend.
+// El nombre del registro vive en el dispositivo solo hasta que se guarda en profiles.full_name (registro.tsx / ProfileNameSync).
 type ProfileSetup = { done: boolean; name: string; hydrated: boolean; finish: (name?: string) => void; reset: () => void };
 
 export const useProfileSetup = create<ProfileSetup>()(
