@@ -57,7 +57,8 @@ function PassengerHome() {
   const setOrigin = useTripDraft((s) => s.setOrigin);
   const setDestination = useTripDraft((s) => s.setDestination);
   const saved = useTripDraft((s) => s.saved);
-  const recent = useTripDraft((s) => s.recents).find((r) => ![saved.home, saved.work].some((p) => p && p.lat === r.lat && p.lng === r.lng)); // un guardado no se repite en recientes
+  // Un guardado o el destino ya elegido no se repiten como reciente.
+  const recent = useTripDraft((s) => s.recents).find((r) => ![saved.home, saved.work, destination].some((p) => p && p.lat === r.lat && p.lng === r.lng));
   const lastCenter = useRef<LngLat | null>(null);
   const pickupRef = useRef<LngLat | null>(null);
   const goAfterConfirm = useRef(false);
@@ -238,6 +239,7 @@ function PassengerHome() {
         onRegionWillChange={(e) => {
           if (!e.nativeEvent.userInteraction) return;
           moved.current = true; // desde el inicio del gesto: un fix no arrebata el mapa
+          goAfterConfirm.current = false; // un gesto nuevo cancela el "seguir a tarifa" pendiente
           // El origen deja de valer desde que el dedo toca el mapa, no cuando se detiene: así ningún atajo ni /destino navegan con el punto viejo.
           const cur = useTripDraft.getState().origin; // idempotente: varios eventos Will antes de soltar no pisan el origen guardado
           if (cur) {
@@ -336,6 +338,7 @@ function PassengerHome() {
                 onPick={(p) => {
                   setDestination(p);
                   if (origin) router.push('/viaje/tarifa');
+                  else goAfterConfirm.current = true; // el punto nuevo aún se resuelve: se sigue solo cuando quede listo
                 }}
               />
             ))}
@@ -347,6 +350,7 @@ function PassengerHome() {
             onPress={() => {
               setDestination(recent);
               if (origin) router.push('/viaje/tarifa');
+              else goAfterConfirm.current = true;
             }}
             style={styles.recent}
           >
