@@ -1,6 +1,6 @@
 import { Camera, type CameraRef, Marker, type LngLat } from '@maplibre/maplibre-react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Redirect, router, useFocusEffect, useIsFocused } from 'expo-router';
+import { Redirect, router, useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, AppState, Image, Linking, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -10,7 +10,7 @@ import { Button, MapSheet, PulseDot, RoundButton, Text, VyroMap } from '@/compon
 import { usePressScale } from '@/components/usePressScale';
 import { geoReverseTimed } from '@/lib/geo';
 import { hapticSoft } from '@/lib/haptics';
-import { distanceM, originAfterGesture } from '@/lib/rideCore';
+import { closesGesture, distanceM, originAfterGesture, pickupAfterRefocus } from '@/lib/rideCore';
 import { routeFor } from '@/lib/rideUi';
 import { useActiveRide } from '@/lib/useRide';
 import { useOnboarding } from '@/store/onboarding';
@@ -32,13 +32,15 @@ export default function Index() {
 function PassengerHome() {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
+  // useRouter (contexto), no el `router` global: tras recrearse la actividad (p. ej. cambio de letra del sistema) el global queda sin enlazar y lanza "imperative router is unavailable".
+  const router = useRouter();
   // Reanudar: al abrir la app (o volver al inicio) con un viaje abierto, ir a la pantalla de su estado.
   const { status } = useActiveRide();
   useFocusEffect(
     useCallback(() => {
       const to = routeFor(status);
       if (to) router.push(to);
-    }, [status]),
+    }, [status, router]),
   );
   const focused = useIsFocused(); // el home sigue montado bajo tarifa/viaje: sin GPS ni geocodificacion fuera de foco
   const camera = useRef<CameraRef>(null);
@@ -63,7 +65,9 @@ function PassengerHome() {
   const pickupRef = useRef<LngLat | null>(null);
   const goAfterConfirm = useRef(false);
   const prevOrigin = useRef<Place | null>(null); // origen vigente al empezar un gesto: se restaura si el mapa no llegó a moverse
+  const gesture = useRef(false); // hay un gesto abierto (Will con userInteraction sin su Did)
   const [settling, setSettling] = useState(false); // gesto del usuario en curso: sin geocodificar ni dar por bueno el origen viejo
+  const ll = (p: LngLat | null) => (p ? { lng: p[0], lat: p[1] } : null);
   const near = (a: LngLat, b: { lat: number; lng: number }) => distanceM({ lat: a[1], lng: a[0] }, b) < 25; // ruido del GPS
 
   const apply = useCallback((p: Location.LocationPermissionResponse) => {
@@ -152,10 +156,39 @@ function PassengerHome() {
       goAfterConfirm.current = false;
       router.push('/viaje/tarifa');
     }
-  }, [focused, origin, destination]);
+  }, [focused, origin, destination, router]);
+
+  // Cierra un gesto abierto sin esperar su DidChange (Centrar, recarga del mapa, pérdida de foco). El origen NO se restaura: no se sabe dónde quedó el mapa.
+  const cutGesture = useRef(false); // el gesto se cortó sin su DidChange: al volver el foco se toma el centro real
+  const endGesture = useCallback(() => {
+    if (!gesture.current) return;
+    gesture.current = false;
+    cutGesture.current = true;
+    prevOrigin.current = null;
+    setSettling(false);
+  }, []);
+  useEffect(() => {
+    if (!focused) {
+      endGesture();
+      return;
+    }
+    const c = pickupAfterRefocus(cutGesture.current, ll(pickupRef.current), ll(lastCenter.current));
+    cutGesture.current = false;
+    if (c) setPickup([c.lng, c.lat]);
+  }, [focused, endGesture]);
+  // Mapa con error o recargado: la cámara vuelve al fix (o a la ciudad), así que el punto se vuelve a fijar ahí o se pide confirmar.
+  useEffect(() => {
+    endGesture();
+    cutGesture.current = false;
+    moved.current = false;
+    centered.current = !!fix;
+    setPickup(fix); // eslint-disable-line react-hooks/set-state-in-effect -- la recarga reinicia la cámara
+  }, [mapError, mapKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const centerOnFix = () => {
     if (!fix) return;
+    endGesture();
+    cutGesture.current = false; // el punto es el fix, no el centro del mapa
     moved.current = false;
     setPickup(fix);
     camera.current?.easeTo({ center: fix, zoom: 16, padding: PADDING, duration: 500 });
@@ -246,14 +279,17 @@ function PassengerHome() {
             prevOrigin.current = cur;
             setOrigin(null);
           }
+          gesture.current = true;
           setSettling(true);
         }}
         onRegionDidChange={(e) => {
           const c = e.nativeEvent.center as LngLat;
           lastCenter.current = c;
-          if (!e.nativeEvent.userInteraction) return;
+          if (!closesGesture(gesture.current, !!e.nativeEvent.userInteraction)) return;
+          gesture.current = false;
           const keep = originAfterGesture(prevOrigin.current, { lat: c[1], lng: c[0] });
           prevOrigin.current = null;
+          cutGesture.current = false;
           if (keep) setOrigin(keep); // el gesto no movió el centro: no se queda sin origen para siempre
           setPickup(c);
           setSettling(false);
