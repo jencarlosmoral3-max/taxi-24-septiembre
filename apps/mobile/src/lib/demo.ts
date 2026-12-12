@@ -353,7 +353,7 @@ function tabla(nombre: string): Fila[] {
       return e.viajes.map((v) => ({
         id: v.id, status: v.status, service_kind: v.kind, offered_fare_cents: v.offered, final_fare_cents: v.final, origin_text: v.origin_text, destination_text: v.dest_text,
         origin: pt(v.origin), destination: pt(v.dest), passenger_count: v.passengers, comment: v.comment, passenger_id: v.passenger_id, driver_id: v.driver_id, vehicle_id: v.vehicle_id,
-        created_at: iso(v.created), expires_at: iso(v.expires), assigned_at: v.assigned ? iso(v.assigned) : null, completed_at: v.completed ? iso(v.completed) : null, cancelled_at: v.cancelled ? iso(v.cancelled) : null,
+        created_at: iso(v.created), expires_at: iso(v.expires), assigned_at: v.assigned ? iso(v.assigned) : null, completed_at: v.completed ? iso(v.completed) : null, cancelled_at: v.cancelled ? iso(v.cancelled) : null, cancel_reason: null,
       }));
     case 'ride_offers':
       return e.ofertas.map((o) => ({ id: o.id, ride_id: o.pedido.id, price_cents: o.price, created_at: iso(o.created), expires_at: iso(o.expires), driver_id: UID, status: o.status }));

@@ -15,7 +15,7 @@ export function useTrips() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('rides')
-        .select('id,status,origin_text,destination_text,final_fare_cents,completed_at,cancelled_at,driver_id,vehicle_id,created_at')
+        .select('id,status,origin_text,destination_text,final_fare_cents,completed_at,cancelled_at,cancel_reason,driver_id,vehicle_id,created_at')
         .eq(mode === 'driver' ? 'driver_id' : 'passenger_id', uid!)
         .in('status', ['completed', 'cancelled_passenger', 'cancelled_driver'])
         .order('created_at', { ascending: false })
