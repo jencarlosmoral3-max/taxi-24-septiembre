@@ -85,8 +85,8 @@ export function incomingLine(who: string, row: MsgRow, now: number): string {
   return `${who}: ${textOf(row.code) ?? ''} · ${m === null ? 'ahora' : `hace ${m} min`}`;
 }
 
-// Aviso dentro de la app (vibración): solo cuando llega un mensaje distinto al que ya estaba en pantalla. La primera lectura fija la línea base.
 // Mismo código que el mensaje anterior de la otra parte: el lector de pantalla no lo anunciaría solo (el texto no cambió).
 export const isRepeatCode = (prev: MsgRow | null | undefined, latest: MsgRow): boolean => !!prev && prev.code === latest.code;
 
+// Aviso dentro de la app (vibración): solo cuando llega un mensaje distinto al que ya estaba en pantalla. La primera lectura fija la línea base.
 export const isFreshIncoming = (baseline: string | null | undefined, latest: MsgRow | null): boolean => baseline !== undefined && !!latest && latest.id !== baseline;

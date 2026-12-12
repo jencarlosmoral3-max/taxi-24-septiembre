@@ -82,7 +82,6 @@ export default function EnCamino() {
 
         {/* El encabezado (llego / distancia) queda fijo; el resto se desplaza en pantallas bajas (360x640). */}
         <ScrollView style={styles.flexShrink} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <QuickMessages role="passenger" rideId={ride.id} />
         <View style={styles.plateBox} accessible accessibilityLabel={`Placa ${driver.plate}. ${car}`}>
           <Text variant="body14" muted>
             Placa
@@ -146,6 +145,7 @@ export default function EnCamino() {
           </View>
         )}
 
+        <QuickMessages role="passenger" rideId={ride.id} />
         <Button label="Compartir viaje" variant="secondary" loading={sharing} disabled={!driverQ.data} onPress={() => share(driver, destination?.name ?? 'Sin destino')} />
         {shared && <Button label="Dejar de compartir" variant="secondary" onPress={() => stopSharing(ride.id)} />}
         </ScrollView>
