@@ -211,3 +211,15 @@ Pedido del CTO en sesión (2026-12-10): "adelante con el apk release" y "si tien
 | Botones Navegar/Llamar/SOS de `conductor/recoger.tsx` con relleno horizontal de 4 dp (estilo `action`) | A 360 dp (J7) "Navegar" se partía en dos líneas: tres botones de ~99 dp con relleno de 24 | Captura `r13-recoger.png` a 360×640 dp en el APK release. Codex `verify-fix`: `partial` por las filas de 2 botones de `en-curso.tsx`; se justifica porque ahí quedan ~106 dp para el texto y en las capturas a 360 dp entran en una línea (`r15`, `r06`). El riesgo queda solo con la letra del sistema al máximo | Revertir el commit |
 | Para probar un APK release en el emulador x86_64 se compila también `x86_64`; el APK que se entrega sigue siendo solo ARM | Sin x86_64 el release se cierra al abrir en el emulador (`libreactnative.so`); un APK de 3 ABIs pesa 108 MB contra 72 MB | Recorrido completo en `quivo_trufi3` con el universal | — |
 | Hallazgos de la auditoría que no se arreglan en este PR: aviso de GPS flotante que tapa títulos, `busy` que probablemente queda pegado en `Button`, "1 viajes" en la etiqueta de ganancias | Son anteriores al demo y cada uno es su propio cambio (PRs chicos de un tema) | `auditoria-ui-demo-movil.md` | — |
+
+## 2026-12-11 · Plan de producción
+Aprobado por: CTO en sesión (2026-12-11). Plan: [`plan-produccion-final.md`](plan-produccion-final.md).
+
+| Decisión | Por qué | Riesgo | Cómo revertir |
+|---|---|---|---|
+| Diferenciales: viaje en vivo por link, mensajes rápidos, cobro con QR del conductor, más mejora visual, animaciones y tours guiados. "Conductor de confianza" queda fuera | El CTO eligió los tres primeros y agregó la mejora visual | El link en vivo será la primera función abierta sin cuenta | Cada uno va en su propio PR |
+| Distribución: prueba cerrada en Play Store y APK firmado | Llegar a usuarios reales sin depender de WhatsApp | La firma cambia: quien tenga el APK actual debe desinstalarlo una vez | — |
+| OK por adelantado a aplicar al remoto migraciones **aditivas** y a redesplegar `push`, con CI, pgTAP, security-review y review Opus en verde | No frenar cada etapa | Un error llega a producción sin una segunda mirada del CTO. Si algo borra o altera datos existentes se pregunta igual | Migración correctiva; redesplegar la versión anterior de la función |
+| El SOS avisa por push a todo admin que tenga la app | Hoy solo se ve con el panel abierto | Sin un admin con la app y los avisos permitidos no llega a nadie: se comprueba al desplegar | Quitar el bloque de `trigger_sos` que encola `sos` |
+
+Costo: ninguno.
