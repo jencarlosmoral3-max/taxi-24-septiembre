@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Ofertas de conductores</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+
+body{margin:0;background:#191919}
+*{box-sizing:border-box}
+.vy{font-family:Poppins,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
+.vy button{font-family:inherit}
+@keyframes vy-sheet{from{transform:translateY(28px);opacity:0}}
+@keyframes vy-rise{from{transform:translateY(16px);opacity:0}}
+@keyframes vy-fade{from{opacity:0}}
+@keyframes vy-ping{0%{transform:scale(.4);opacity:.55}100%{transform:scale(1);opacity:0}}
+@keyframes vy-spot{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.035);opacity:.55}}
+@keyframes vy-drain{to{transform:scaleX(0)}}
+@keyframes vy-dots{0%,20%{opacity:.25}50%{opacity:1}100%{opacity:.25}}
+@keyframes vy-tick{0%,88%,100%{transform:scale(1)}94%{transform:scale(1.12)}}
+.a-sheet{animation:vy-sheet 320ms cubic-bezier(.16,1,.3,1) both}
+.a-rise{animation:vy-rise 280ms cubic-bezier(.16,1,.3,1) both}
+.a-fade{animation:vy-fade 220ms ease-out both}
+.a-ping{animation:vy-ping 2000ms cubic-bezier(.2,.6,.4,1) infinite}
+.a-spot{animation:vy-spot 1600ms ease-in-out infinite}
+.a-dots{animation:vy-dots 1200ms ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){
+ .a-sheet,.a-rise,.a-fade,.a-ping,.a-spot,.a-dots,.a-drain,.a-taxi,.a-tick{animation:none!important}
+ .a-ping{opacity:.25;transform:scale(.8)}
+}
+
+</style>
+</helmet>
+<div class="vy" style="position:relative;width:360px;height:640px;overflow:hidden;background:#191919">
+<svg width="360" height="230" viewBox="0 0 360 230" style="position:absolute;left:0;top:0;display:block" aria-hidden="true"><rect width="360" height="230" fill="#1b1b1b"/><rect x="223" y="12" width="108" height="37" rx="14" fill="#1f241f"/><g transform="rotate(-20 180.0 115.0)"><line x1="-90" y1="-155" x2="-90" y2="385" stroke="#2a2a2a" stroke-width="2"/><line x1="-44" y1="-155" x2="-44" y2="385" stroke="#323232" stroke-width="4"/><line x1="-6" y1="-155" x2="-6" y2="385" stroke="#2a2a2a" stroke-width="2"/><line x1="40" y1="-155" x2="40" y2="385" stroke="#2a2a2a" stroke-width="2"/><line x1="86" y1="-155" x2="86" y2="385" stroke="#2a2a2a" stroke-width="2"/><line x1="132" y1="-155" x2="132" y2="385" stroke="#323232" stroke-width="4"/><line x1="154" y1="-155" x2="154" y2="385" stroke="#2a2a2a" stroke-width="2"/><line x1="180" y1="-155" x2="180" y2="385" stroke="#2a2a2a" stroke-width="2"/><line x1="202" y1="-155" x2="202" y2="385" stroke="#2a2a2a" stroke-width="2"/><line x1="240" y1="-155" x2="240" y2="385" stroke="#323232" stroke-width="4"/><line x1="286" y1="-155" x2="286" y2="385" stroke="#2a2a2a" stroke-width="2"/><line x1="332" y1="-155" x2="332" y2="385" stroke="#2a2a2a" stroke-width="2"/><line x1="378" y1="-155" x2="378" y2="385" stroke="#2a2a2a" stroke-width="2"/><line x1="400" y1="-155" x2="400" y2="385" stroke="#2a2a2a" stroke-width="2"/><line x1="426" y1="-155" x2="426" y2="385" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="-155" x2="450" y2="-155" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="-111" x2="450" y2="-111" stroke="#323232" stroke-width="4"/><line x1="-90" y1="-67" x2="450" y2="-67" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="-37" x2="450" y2="-37" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="-17" x2="450" y2="-17" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="13" x2="450" y2="13" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="57" x2="450" y2="57" stroke="#323232" stroke-width="4"/><line x1="-90" y1="77" x2="450" y2="77" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="107" x2="450" y2="107" stroke="#323232" stroke-width="4"/><line x1="-90" y1="151" x2="450" y2="151" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="171" x2="450" y2="171" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="191" x2="450" y2="191" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="221" x2="450" y2="221" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="241" x2="450" y2="241" stroke="#323232" stroke-width="4"/><line x1="-90" y1="261" x2="450" y2="261" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="281" x2="450" y2="281" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="317" x2="450" y2="317" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="361" x2="450" y2="361" stroke="#2a2a2a" stroke-width="2"/></g><path d="M-10 143 C 108 115, 216 170, 370 127" fill="none" stroke="#3b3b3b" stroke-width="9" stroke-linecap="round"/><path d="M65 -10 C 108 69, 43 138, 94 240" fill="none" stroke="#363636" stroke-width="7" stroke-linecap="round"/><circle cx="180" cy="150" r="70" fill="none" stroke="#3d3d3d" stroke-width="6"/><circle cx="180" cy="150" r="150" fill="none" stroke="#3d3d3d" stroke-width="9"/><circle cx="180" cy="150" r="250" fill="none" stroke="#3d3d3d" stroke-width="6"/><text x="20" y="214" transform="rotate(-6 20 214)" font-family="Poppins,sans-serif" font-size="14" font-weight="500" letter-spacing="1" fill="#9a9a9a" stroke="#1b1b1b" stroke-width="4" paint-order="stroke">2.º ANILLO</text></svg><div style="position:absolute;left:180px;top:128px;width:0;height:0"><div class="a-ping" style="position:absolute;left:-32px;top:-32px;width:64px;height:64px;border-radius:50%;background:#F6C200"></div><div style="position:absolute;left:-8.0px;top:-8.0px;width:16px;height:16px;border-radius:50%;background:#F6C200;border:3px solid #191919"></div></div><div style="position:absolute;left:40px;top:78px;height:30px;padding:0 10px;border-radius:15px;background:#2E2E2E;color:#fff;display:flex;align-items:center;font-size:14px;font-weight:600;white-space:nowrap">Bs 15</div><div style="position:absolute;left:246px;top:52px;height:30px;padding:0 10px;border-radius:15px;background:#2E2E2E;color:#fff;display:flex;align-items:center;font-size:14px;font-weight:600;white-space:nowrap">Bs 17</div><div style="position:absolute;left:74px;top:150px;height:30px;padding:0 10px;border-radius:15px;background:#F6C200;color:#191919;display:flex;align-items:center;font-size:14px;font-weight:600;white-space:nowrap">Bs 14</div><div class="a-sheet" style="position:absolute;left:0;right:0;bottom:0;background:#242424;border-radius:20px 20px 0 0;top:214px;padding:16px 16px 0;display:flex;flex-direction:column">
+<div style="display:flex;align-items:baseline;justify-content:space-between"><div style="font-size:20px;line-height:28px;font-weight:600">3 ofertas</div><div style="font-size:14px;line-height:20px;color:#A6A6A6">Tu tarifa: Bs 14</div></div>
+<div class="a-rise" style="animation-delay:60ms;margin-top:10px">
+<div style="display:flex;justify-content:space-between;align-items:flex-start"><div style="min-width:0"><div style="font-size:18px;line-height:26px;font-weight:600">Conductor Demo Uno</div>
+<div style="display:flex;align-items:center;gap:4px;font-size:14px;line-height:20px;color:#A6A6A6"><svg width="14" height="14" viewBox="0 0 24 24" fill="#F6C200" aria-hidden="true" style="flex:none;display:block"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span style="color:#fff">4,9</span><span>· Toyota Corolla blanco</span></div></div>
+<div style="text-align:right;flex:none"><div style="font-size:28px;line-height:34px;font-weight:600;font-variant-numeric:tabular-nums">Bs 14</div><div role="img" aria-label="Llega en 3 minutos" style="display:flex;align-items:center;justify-content:flex-end;gap:4px;font-size:14px;line-height:20px;color:#fff;font-weight:500"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;display:block" ><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>3 min</div></div></div>
+<div style="margin-top:2px;font-size:14px;line-height:20px;color:#A6A6A6"><span style="color:#fff;font-weight:600">DEMO-101</span> · Socio DEMO-11</div>
+<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:nowrap"><span style="display:inline-flex;align-items:center;gap:3px;font-size:14px;line-height:20px;color:#fff"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1FA05A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;display:block" ><path d="M20 6 9 17l-5-5"/></svg>SOAT</span><span style="display:inline-flex;align-items:center;gap:3px;font-size:14px;line-height:20px;color:#fff"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1FA05A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;display:block" ><path d="M20 6 9 17l-5-5"/></svg>RUAT</span><span style="display:inline-flex;align-items:center;gap:3px;font-size:14px;line-height:20px;color:#fff"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1FA05A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;display:block" ><path d="M20 6 9 17l-5-5"/></svg>Inspección</span><span style="display:inline-flex;align-items:center;gap:3px;font-size:14px;line-height:20px;color:#fff"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A6A6A6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;display:block" ><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>Propietario</span></div>
+</div>
+<div style="margin-top:10px"><div class="a-rise" style="animation-delay:140ms;height:56px;display:flex;align-items:center;gap:12px;border-top:1px solid #333">
+<div style="flex:1;min-width:0"><div style="font-size:16px;line-height:22px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Conductor Demo Dos</div><div style="font-size:14px;line-height:20px;color:#A6A6A6;white-space:nowrap">★ 4,8 · 5 min</div></div>
+<div style="font-size:20px;font-weight:600;font-variant-numeric:tabular-nums">Bs 15</div></div><div class="a-rise" style="animation-delay:200ms;height:56px;display:flex;align-items:center;gap:12px;border-top:1px solid #333">
+<div style="flex:1;min-width:0"><div style="font-size:16px;line-height:22px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Conductor Demo Tres</div><div style="font-size:14px;line-height:20px;color:#A6A6A6;white-space:nowrap">★ 4,7 · 6 min</div></div>
+<div style="font-size:20px;font-weight:600;font-variant-numeric:tabular-nums">Bs 17</div></div></div>
+<div style="position:relative;margin-top:4px;height:3px;border-radius:2px;background:#333;overflow:hidden"><div class="a-drain" style="position:absolute;inset:0;background:#fff;transform-origin:left;animation:vy-drain 108s linear both"></div></div>
+<button style="margin-top:12px;height:56px;border:0;border-radius:14px;background:#F6C200;color:#191919;font-size:18px;font-weight:600;display:flex;align-items:center;justify-content:space-between;padding:0 20px"><span>Aceptar</span><span style="font-variant-numeric:tabular-nums">Bs 14</span></button>
+<div style="display:flex;align-items:center;justify-content:space-between;height:52px"><button style="height:48px;padding:0 4px;border:0;background:transparent;color:#fff;font-size:16px;font-weight:500">Subir +1 Bs</button><span style="font-size:14px;color:#A6A6A6">Expira en 1:48</span><button style="height:48px;padding:0 4px;border:0;background:transparent;color:#FF3B30;font-size:16px;font-weight:500">Cancelar</button></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":640}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

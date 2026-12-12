@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
@@ -17,6 +17,7 @@ const SEARCH_REASONS = ['Nadie aceptó / tarda mucho', 'Cambié de planes', 'Ped
 const DRIVER_REASONS = ['El conductor tarda mucho', 'Cambié de planes', 'Pedí por error', 'El conductor pidió cancelar', 'Otro'];
 
 export default function Cancelar() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { ride } = useActiveRide();
   const reasons = ride?.status === 'requested' ? SEARCH_REASONS : DRIVER_REASONS;

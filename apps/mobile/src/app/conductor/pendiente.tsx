@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,6 +21,7 @@ const NEXT = [
 ];
 
 export default function Pendiente() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const q = useApplicationState();
   const app = q.data ?? null;
@@ -29,7 +30,7 @@ export default function Pendiente() {
   // dismissTo vuelve al inicio que ya esta en la pila (un Redirect apilaria un segundo inicio).
   useEffect(() => {
     if (leave) router.dismissTo('/conductor');
-  }, [leave]);
+  }, [leave, router]);
   const pad = { paddingTop: insets.top + theme.spacing['3xl'], paddingBottom: insets.bottom + theme.spacing.md };
   if (q.isPending) {
     return (

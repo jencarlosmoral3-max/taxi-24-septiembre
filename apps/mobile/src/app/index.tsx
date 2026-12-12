@@ -1,22 +1,25 @@
 import { Camera, type CameraRef, Marker, type LngLat } from '@maplibre/maplibre-react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Link, Redirect, router, useFocusEffect, useIsFocused } from 'expo-router';
+import { Redirect, useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Animated, AppState, Image, Linking, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, Text, VyroMap } from '@/components';
+import { Button, MapSheet, PulseDot, RoundButton, Text, VyroMap } from '@/components';
+import { usePressScale } from '@/components/usePressScale';
 import { geoReverseTimed } from '@/lib/geo';
-import { distanceM } from '@/lib/rideCore';
+import { hapticSoft } from '@/lib/haptics';
+import { closesGesture, distanceM, originAfterGesture, pickupAfterRefocus } from '@/lib/rideCore';
 import { routeFor } from '@/lib/rideUi';
 import { useActiveRide } from '@/lib/useRide';
 import { useOnboarding } from '@/store/onboarding';
-import { useTripDraft } from '@/store/tripDraft';
+import { SAVED_KINDS, SAVED_LABEL, useTripDraft, type Place, type SavedKind } from '@/store/tripDraft';
 import { useAppMode } from '@/store/appMode';
 import { theme } from '@/theme/theme';
 
 const SANTA_CRUZ: LngLat = [-63.1821, -17.7833];
+const PADDING = { bottom: theme.size.sheetRest }; // el centro del mapa es el centro de lo visible sobre la hoja; cada movimiento de cámara lo repite o lo pierde
 
 type Perm = 'loading' | 'ask' | 'granted' | 'denied';
 
@@ -28,13 +31,16 @@ export default function Index() {
 
 function PassengerHome() {
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  // useRouter (contexto), no el `router` global: tras recrearse la actividad (p. ej. cambio de letra del sistema) el global queda sin enlazar y lanza "imperative router is unavailable".
+  const router = useRouter();
   // Reanudar: al abrir la app (o volver al inicio) con un viaje abierto, ir a la pantalla de su estado.
   const { status } = useActiveRide();
   useFocusEffect(
     useCallback(() => {
       const to = routeFor(status);
       if (to) router.push(to);
-    }, [status]),
+    }, [status, router]),
   );
   const focused = useIsFocused(); // el home sigue montado bajo tarifa/viaje: sin GPS ni geocodificacion fuera de foco
   const camera = useRef<CameraRef>(null);
@@ -51,9 +57,17 @@ function PassengerHome() {
   const destination = useTripDraft((s) => s.destination);
   const origin = useTripDraft((s) => s.origin);
   const setOrigin = useTripDraft((s) => s.setOrigin);
+  const setDestination = useTripDraft((s) => s.setDestination);
+  const saved = useTripDraft((s) => s.saved);
+  // Un guardado o el destino ya elegido no se repiten como reciente.
+  const recent = useTripDraft((s) => s.recents).find((r) => ![saved.home, saved.work, destination].some((p) => p && p.lat === r.lat && p.lng === r.lng));
   const lastCenter = useRef<LngLat | null>(null);
   const pickupRef = useRef<LngLat | null>(null);
   const goAfterConfirm = useRef(false);
+  const prevOrigin = useRef<Place | null>(null); // origen vigente al empezar un gesto: se restaura si el mapa no llegó a moverse
+  const gesture = useRef(false); // hay un gesto abierto (Will con userInteraction sin su Did)
+  const [settling, setSettling] = useState(false); // gesto del usuario en curso: sin geocodificar ni dar por bueno el origen viejo
+  const ll = (p: LngLat | null) => (p ? { lng: p[0], lat: p[1] } : null);
   const near = (a: LngLat, b: { lat: number; lng: number }) => distanceM({ lat: a[1], lng: a[0] }, b) < 25; // ruido del GPS
 
   const apply = useCallback((p: Location.LocationPermissionResponse) => {
@@ -92,7 +106,7 @@ function PassengerHome() {
       if (moved.current || centered.current) return;
       centered.current = true;
       setPickup(c);
-      camera.current?.jumpTo({ center: c, zoom: 16 });
+      camera.current?.jumpTo({ center: c, zoom: 16, padding: PADDING });
     };
     // Centro instantaneo con la ultima posicion conocida (<2 min, <100 m); el watch afina el dato del punto azul.
     Location.getLastKnownPositionAsync({ maxAge: 120_000, requiredAccuracy: 100 }).then((l) => !gone && l && onFix(l.coords), () => {});
@@ -110,7 +124,7 @@ function PassengerHome() {
   const hasOrigin = !!origin;
   const resolving = !!pickup && !hasOrigin;
   useEffect(() => {
-    if (!pickup || !focused) return;
+    if (!pickup || !focused || settling) return;
     const [lng, lat] = pickup;
     pickupRef.current = pickup;
     const cur = useTripDraft.getState().origin;
@@ -134,7 +148,7 @@ function PassengerHome() {
       live = false;
       clearTimeout(t);
     };
-  }, [pickup?.[0], pickup?.[1], hasOrigin, focused, setOrigin]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pickup?.[0], pickup?.[1], hasOrigin, focused, settling, setOrigin]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Tras confirmar el punto sin GPS, con destino ya elegido se sigue a tarifa cuando la direccion queda lista.
   useEffect(() => {
@@ -142,13 +156,42 @@ function PassengerHome() {
       goAfterConfirm.current = false;
       router.push('/viaje/tarifa');
     }
-  }, [focused, origin, destination]);
+  }, [focused, origin, destination, router]);
+
+  // Cierra un gesto abierto sin esperar su DidChange (Centrar, recarga del mapa, pérdida de foco). El origen NO se restaura: no se sabe dónde quedó el mapa.
+  const cutGesture = useRef(false); // el gesto se cortó sin su DidChange: al volver el foco se toma el centro real
+  const endGesture = useCallback(() => {
+    if (!gesture.current) return;
+    gesture.current = false;
+    cutGesture.current = true;
+    prevOrigin.current = null;
+    setSettling(false);
+  }, []);
+  useEffect(() => {
+    if (!focused) {
+      endGesture();
+      return;
+    }
+    const c = pickupAfterRefocus(cutGesture.current, ll(pickupRef.current), ll(lastCenter.current));
+    cutGesture.current = false;
+    if (c) setPickup([c.lng, c.lat]);
+  }, [focused, endGesture]);
+  // Mapa con error o recargado: la cámara vuelve al fix (o a la ciudad), así que el punto se vuelve a fijar ahí o se pide confirmar.
+  useEffect(() => {
+    endGesture();
+    cutGesture.current = false;
+    moved.current = false;
+    centered.current = !!fix;
+    setPickup(fix); // eslint-disable-line react-hooks/set-state-in-effect -- la recarga reinicia la cámara
+  }, [mapError, mapKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const centerOnFix = () => {
     if (!fix) return;
+    endGesture();
+    cutGesture.current = false; // el punto es el fix, no el centro del mapa
     moved.current = false;
     setPickup(fix);
-    camera.current?.easeTo({ center: fix, zoom: 16, duration: 500 });
+    camera.current?.easeTo({ center: fix, zoom: 16, padding: PADDING, duration: 500 });
   };
 
   const request = () => Location.requestForegroundPermissionsAsync().then(apply, () => setPerm('denied'));
@@ -176,38 +219,9 @@ function PassengerHome() {
       />
     );
   }
-  return (
-    <View style={styles.container}>
-      <VyroMap
-        key={mapKey}
-        style={styles.map}
-        onDidFinishLoadingMap={() => setMapError(false)}
-        onDidFailLoadingMap={() => setMapError(true)}
-        onRegionWillChange={(e) => {
-          if (e.nativeEvent.userInteraction) moved.current = true; // desde el inicio del gesto: un fix no arrebata el mapa
-        }}
-        onRegionDidChange={(e) => {
-          const c = e.nativeEvent.center as LngLat;
-          lastCenter.current = c;
-          if (e.nativeEvent.userInteraction) setPickup(c);
-        }}
-      >
-        <Camera ref={camera} initialViewState={{ center: fix ?? SANTA_CRUZ, zoom: fix ? 16 : 14 }} />
-        {fix && (
-          <Marker lngLat={fix}>
-            <View style={styles.dot} accessibilityLabel="Tu ubicación" />
-          </Marker>
-        )}
-      </VyroMap>
-
-      {!mapError && <View accessible accessibilityLabel="Punto de recogida en el centro del mapa" pointerEvents="none" style={styles.pin} />}
-
-      <View style={[styles.signOut, { top: insets.top + theme.spacing.xs }]}>
-        <Button label="Perfil" variant="secondary" onPress={() => router.push('/perfil')} />
-      </View>
-
-      <View style={[styles.top, { top: insets.top + theme.spacing.xs * 2 + theme.size.ctaHeight }]} pointerEvents="box-none">
-    {mapError ? (
+  // Avisos de estado (mapa, ubicación, fijar punto): dentro de la hoja, no sobre el mapa, para no tapar el punto.
+  const notice =
+    mapError ? (
       <Card
         title="No pudimos cargar el mapa"
         body="Revisa tu conexión e inténtalo de nuevo."
@@ -245,44 +259,98 @@ function PassengerHome() {
           <Button label="Abrir ajustes" onPress={() => Linking.openSettings()} />
         )}
       </Card>
-    ) : null}
-      </View>
+    ) : null;
+  const compact = !!notice && !origin; // sin punto aún solo se muestra lo necesario para fijarlo
+  return (
+    <View style={styles.container}>
+      <VyroMap
+        key={mapKey}
+        style={styles.map}
+        attributionPosition={{ top: insets.top + theme.spacing.xs, left: theme.size.wordmarkWidth + theme.spacing.md * 2 }} // junto a la marca, no encima
+        onDidFinishLoadingMap={() => setMapError(false)}
+        onDidFailLoadingMap={() => setMapError(true)}
+        onRegionWillChange={(e) => {
+          if (!e.nativeEvent.userInteraction) return;
+          moved.current = true; // desde el inicio del gesto: un fix no arrebata el mapa
+          goAfterConfirm.current = false; // un gesto nuevo cancela el "seguir a tarifa" pendiente
+          // El origen deja de valer desde que el dedo toca el mapa, no cuando se detiene: así ningún atajo ni /destino navegan con el punto viejo.
+          const cur = useTripDraft.getState().origin; // idempotente: varios eventos Will antes de soltar no pisan el origen guardado
+          if (cur) {
+            prevOrigin.current = cur;
+            setOrigin(null);
+          }
+          gesture.current = true;
+          setSettling(true);
+        }}
+        onRegionDidChange={(e) => {
+          const c = e.nativeEvent.center as LngLat;
+          lastCenter.current = c;
+          if (!closesGesture(gesture.current, !!e.nativeEvent.userInteraction)) return;
+          gesture.current = false;
+          const keep = originAfterGesture(prevOrigin.current, { lat: c[1], lng: c[0] });
+          prevOrigin.current = null;
+          cutGesture.current = false;
+          if (keep) setOrigin(keep); // el gesto no movió el centro: no se queda sin origen para siempre
+          setPickup(c);
+          setSettling(false);
+        }}
+      >
+        <Camera ref={camera} initialViewState={{ center: fix ?? SANTA_CRUZ, zoom: fix ? 16 : 14, padding: PADDING }} />
+        {fix && (
+          <Marker lngLat={fix}>
+            <View style={styles.dot} accessibilityLabel="Tu ubicación" />
+          </Marker>
+        )}
+      </VyroMap>
 
-      <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, theme.spacing.md) + theme.spacing.md }]}>
-        {fix && !mapError && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Centrar en mi ubicación" onPress={centerOnFix} style={styles.locate}>
-            <MaterialCommunityIcons name="crosshairs-gps" size={theme.size.icon} color={theme.colors.primary} />
-          </Pressable>
-        )}
-        {__DEV__ && (
-          <Link href="/dev-components" style={styles.link}>
-            <Text variant="body14Medium" muted>
-              Componentes (dev)
-            </Text>
-          </Link>
-        )}
+      {!mapError && (
+        <View accessible accessibilityLabel="Punto de recogida en el centro del mapa" pointerEvents="none" style={styles.pin}>
+          <PulseDot color={theme.colors.primary} />
+        </View>
+      )}
+
+      <Header insets={insets} />
+
+      <MapSheet
+        maxHeight={height - (height - theme.size.sheetRest) / 2 - theme.size.pulse / 2 - theme.spacing.sm} // con letra grande el pin no queda tapado por la hoja
+          above={fix && !mapError ? <RoundButton icon="crosshairs-gps" label="Centrar en mi ubicación" onPress={centerOnFix} /> : undefined}
+          footer={
+            mapError ? undefined : needsConfirm ? (
+              <Button
+                label="Confirmar punto de recogida"
+                onPress={() => {
+                  hapticSoft();
+                  goAfterConfirm.current = !!destination;
+                  setPickup(lastCenter.current ?? SANTA_CRUZ);
+                }}
+              />
+            ) : origin && destination ? (
+              <Button label="Continuar" onPress={() => router.push('/viaje/tarifa')} />
+            ) : undefined
+          }
+        >
+        {notice}
         {!mapError && (pickup || needsConfirm) && (
           <View style={styles.pickup} accessible accessibilityLabel={origin ? `Recogida: ${origin.name}` : needsConfirm ? 'Recogida sin confirmar' : 'Buscando dirección de recogida'}>
-            <MaterialCommunityIcons name="circle-slice-8" size={theme.size.icon} color={theme.colors.primary} />
+            <MaterialCommunityIcons name="map-marker-outline" size={theme.size.icon} color={theme.colors.textMuted} />
             {resolving ? (
               <ActivityIndicator color={theme.colors.primary} />
             ) : (
-              <Text variant="body14" numberOfLines={1} style={styles.flex}>
+              <Text variant="body14" muted numberOfLines={origin ? 1 : 2} style={styles.flex}>
                 {origin ? `Recogida: ${origin.name}` : 'Mueve el mapa o confirma el punto de recogida'}
               </Text>
             )}
           </View>
         )}
         {!mapError && (
-          <Pressable
-            accessibilityRole="button"
+          <Tap
             accessibilityLabel={destination ? `Destino: ${destination.name}. Cambiar` : '¿A dónde vas?'}
             accessibilityHint="Abre la búsqueda de destino"
             onPress={() => router.push('/destino')}
             style={styles.search}
           >
             <View style={styles.flex}>
-              <Text variant="body16Medium" numberOfLines={1} muted={!destination}>
+              <Text variant={destination ? 'body16Medium' : 'title20'} numberOfLines={1}>
                 {destination ? destination.name : '¿A dónde vas?'}
               </Text>
               {!!destination?.address && (
@@ -291,22 +359,97 @@ function PassengerHome() {
                 </Text>
               )}
             </View>
-            {destination && (
-              <Text variant="body14Medium" color={theme.colors.primary}>
-                Cambiar
-              </Text>
-            )}
-          </Pressable>
+            <View style={styles.searchChip} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <MaterialCommunityIcons name="magnify" size={theme.size.icon + 2} color={theme.colors.onPrimary} />
+            </View>
+          </Tap>
         )}
-        {needsConfirm && !mapError && (
-          <Button label="Confirmar punto de recogida" onPress={() => {
-              goAfterConfirm.current = !!destination;
-              setPickup(lastCenter.current ?? SANTA_CRUZ);
-            }} />
+        {!mapError && !compact && (
+          <View style={styles.shortcuts}>
+            {SAVED_KINDS.map((k) => (
+              <Shortcut
+                key={k}
+                kind={k}
+                place={saved[k]}
+                onPick={(p) => {
+                  setDestination(p);
+                  if (origin) router.push('/viaje/tarifa');
+                  else goAfterConfirm.current = true; // el punto nuevo aún se resuelve: se sigue solo cuando quede listo
+                }}
+              />
+            ))}
+          </View>
         )}
-        {origin && destination && !mapError && <Button label="Continuar" onPress={() => router.push('/viaje/tarifa')} />}
-      </View>
+        {!mapError && !compact && !!recent && (
+          <Tap
+            accessibilityLabel={`${recent.name}. ${recent.address}`}
+            onPress={() => {
+              setDestination(recent);
+              if (origin) router.push('/viaje/tarifa');
+              else goAfterConfirm.current = true;
+            }}
+            style={styles.recent}
+          >
+            <MaterialCommunityIcons name="history" size={theme.size.icon} color={theme.colors.textMuted} />
+            <Text variant="body16Medium" numberOfLines={1} style={styles.flex}>{recent.name}</Text>
+            {!!recent.address && <Text variant="body14" muted numberOfLines={1} style={styles.recentAddress}>{recent.address}</Text>}
+          </Tap>
+        )}
+      </MapSheet>
     </View>
+  );
+}
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+// Fila tocable de la hoja con la presión estándar (.97 en 90 ms).
+function Tap({ children, style, onPress, accessibilityLabel, accessibilityHint }: { children: React.ReactNode; style: object; onPress: () => void; accessibilityLabel: string; accessibilityHint?: string }) {
+  const press = usePressScale();
+  return (
+    <AnimatedPressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+      onPress={onPress}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
+      style={[style, press.style]}
+    >
+      {children}
+    </AnimatedPressable>
+  );
+}
+
+// Casa / Trabajo: con lugar guardado va directo; sin guardar abre el mapa para fijarlo (mismo flujo que la búsqueda de destino).
+function Shortcut({ kind, place, onPick }: { kind: SavedKind; place: Place | undefined; onPick: (p: Place) => void }) {
+  const router = useRouter();
+  const label = SAVED_LABEL[kind];
+  return (
+    <Tap
+      accessibilityLabel={place ? `${label}. ${place.address}` : `Agregar ${label.toLowerCase()}`}
+      onPress={() => (place ? onPick(place) : router.push({ pathname: '/fijar-destino', params: { guardar: kind } }))}
+      style={styles.shortcut}
+    >
+      <MaterialCommunityIcons name={kind === 'home' ? 'home-outline' : 'briefcase-outline'} size={theme.size.icon} color={place ? theme.colors.text : theme.colors.textMuted} />
+      <Text variant="body16Medium" muted={!place} numberOfLines={1}>{label}</Text>
+    </Tap>
+  );
+}
+
+// Marca y perfil sobre el mapa.
+function Header({ insets }: { insets: { top: number } }) {
+  const router = useRouter();
+  return (
+    <>
+      <Image
+        source={require('../../assets/images/vyro-wordmark-light.png')}
+        accessibilityRole="image"
+        accessibilityLabel="Vyro"
+        resizeMode="contain"
+        style={[styles.wordmark, { top: insets.top + theme.spacing.xs + (theme.size.touchMin - theme.size.wordmarkHeight) / 2 }]}
+      />
+      <RoundButton icon="account-outline" label="Perfil" onPress={() => router.push('/perfil')} style={[styles.profile, { top: insets.top + theme.spacing.xs }]} />
+    </>
   );
 }
 
@@ -319,9 +462,7 @@ function LocationPrePrompt({ onAllow, onSkip }: { onAllow: () => void; onSkip: (
   ];
   return (
     <View style={[styles.pre, { paddingTop: insets.top + theme.spacing['3xl'], paddingBottom: insets.bottom + theme.spacing.xl }]}>
-      <View style={[styles.signOut, { top: insets.top + theme.spacing.xs }]}>
-        <Button label="Perfil" variant="secondary" onPress={() => router.push('/perfil')} />
-      </View>
+      <Header insets={insets} />
       <View style={styles.preBody}>
         <View style={styles.preIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <MaterialCommunityIcons name="crosshairs-gps" size={theme.size.icon * 2} color={theme.colors.primary} />
@@ -354,7 +495,6 @@ function Card({ title, body, children }: { title: string; body: string; children
   );
 }
 
-const PIN = theme.size.dot * 2;
 const PRE_ICON = theme.size.touchMin * 2;
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.bg },
@@ -367,69 +507,43 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: theme.colors.text,
   },
-  pin: {
-    position: 'absolute',
-    top: '50%',
-    left: '50%',
-    width: PIN,
-    height: PIN,
-    marginTop: -PIN / 2,
-    marginLeft: -PIN / 2,
-    borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.primary,
-    borderWidth: 3,
-    borderColor: theme.colors.text,
-  },
-  locate: {
-    alignSelf: 'flex-end',
-    width: theme.size.touchMin,
-    height: theme.size.touchMin,
-    borderRadius: theme.radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
+  // Misma franja que el relleno de la cámara: el pin queda en el centro de lo que se ve sobre la hoja, que es el punto elegido.
+  pin: { position: 'absolute', top: 0, left: 0, right: 0, bottom: theme.size.sheetRest, alignItems: 'center', justifyContent: 'center' },
   searching: { flexDirection: 'row', alignItems: 'center' },
-  pickup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-    minHeight: theme.size.touchMin,
-    paddingHorizontal: theme.spacing.md,
-    borderRadius: theme.radii.input,
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  signOut: { position: 'absolute', right: theme.size.screenPadding },
-  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: theme.size.screenPadding, gap: theme.spacing.xs },
-  link: { alignSelf: 'center', paddingVertical: theme.spacing.sm, minHeight: theme.size.touchMin },
+  pickup: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs, minHeight: theme.spacing.xl },
+  profile: { position: 'absolute', right: theme.spacing.sm },
+  wordmark: { position: 'absolute', left: theme.spacing.md, width: theme.size.wordmarkWidth, height: theme.size.wordmarkHeight },
   flex: { flex: 1 },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing.sm,
-    minHeight: theme.size.ctaHeight,
-    paddingHorizontal: theme.spacing.md,
-    borderRadius: theme.radii.input,
+    minHeight: theme.size.searchHeight,
+    paddingLeft: theme.spacing.md,
+    paddingRight: theme.spacing.xs,
+    borderRadius: theme.radii.field,
     backgroundColor: theme.colors.surface2,
+  },
+  searchChip: { width: theme.size.searchChip, height: theme.size.searchChip, borderRadius: theme.radii.input, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.primary },
+  shortcuts: { flexDirection: 'row', gap: theme.spacing.xs },
+  shortcut: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.xs,
+    minHeight: theme.size.touchMin,
+    paddingHorizontal: theme.spacing.xs,
+    borderRadius: theme.radii.field,
     borderWidth: 1,
     borderColor: theme.colors.border,
   },
+  recent: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, minHeight: theme.size.touchMin, paddingHorizontal: theme.spacing['2xs'] },
+  recentAddress: { maxWidth: '40%' },
   pre: { flex: 1, backgroundColor: theme.colors.bg, paddingHorizontal: theme.size.screenPadding, justifyContent: 'space-between' },
   preBody: { gap: theme.spacing.md },
   preActions: { gap: theme.spacing.sm },
   preIcon: { width: PRE_ICON, height: PRE_ICON, borderRadius: theme.radii.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.surface2, alignSelf: 'center' },
   reason: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, minHeight: theme.size.touchMin },
-  top: { position: 'absolute', left: theme.size.screenPadding, right: theme.size.screenPadding },
-  banner: {
-    gap: theme.spacing.xs,
-    padding: theme.spacing.md,
-    borderRadius: theme.radii.card,
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
+  banner: { gap: theme.spacing.xs, padding: theme.spacing.md, borderRadius: theme.radii.field, backgroundColor: theme.colors.surface2 },
 });

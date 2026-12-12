@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { MapSheet } from '@/components/MapSheet';
 import { VyroMap } from '@/components/VyroMap';
 import { theme } from '@/theme/theme';
 
@@ -16,16 +17,20 @@ type Props = {
   camera?: ReactNode; // reemplaza la camara estatica (modo navegacion)
   mapChildren?: ReactNode; // marcadores extra dentro del mapa
   top?: ReactNode;
+  footer?: ReactNode; // acción principal fija abajo de la hoja
+  sheetKey?: string; // al cambiar la hoja vuelve a entrar
+  above?: ReactNode; // controles sobre la hoja
+  onUserMove?: () => void; // el usuario movió el mapa con el dedo
   children: ReactNode;
 };
 
 // Mapa a pantalla completa con un panel inferior; patron comun del home, recoger y en curso.
-export function MapScreen({ center, zoom, pins = [], route, camera, mapChildren, top, children }: Props) {
+export function MapScreen({ center, zoom, pins = [], route, camera, mapChildren, top, footer, sheetKey, above, onUserMove, children }: Props) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   return (
     <View style={styles.root}>
-      <VyroMap style={styles.map}>
+      <VyroMap style={styles.map} onRegionWillChange={(e) => e.nativeEvent.userInteraction && onUserMove?.()}>
         {camera ?? <Camera initialViewState={{ center, zoom, padding: { bottom: height * 0.4 } }} />}
         {route && (
           <GeoJSONSource id="ruta" data={{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route } }}>
@@ -50,7 +55,7 @@ export function MapScreen({ center, zoom, pins = [], route, camera, mapChildren,
         {mapChildren}
       </VyroMap>
       {!!top && <View pointerEvents="box-none" style={[styles.top, { top: insets.top + theme.spacing.xs }]}>{top}</View>}
-      <View style={[styles.panel, { paddingBottom: insets.bottom + theme.spacing.md }]}>{children}</View>
+      <MapSheet footer={footer} above={above} animateKey={sheetKey}>{children}</MapSheet>
     </View>
   );
 }
@@ -65,16 +70,5 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: theme.colors.text,
   },
-  top: { position: 'absolute', left: theme.size.screenPadding, right: theme.size.screenPadding, alignItems: 'flex-end' },
-  panel: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    gap: theme.spacing.sm,
-    padding: theme.size.screenPadding,
-    backgroundColor: theme.colors.surface,
-    borderTopLeftRadius: theme.radii.card,
-    borderTopRightRadius: theme.radii.card,
-  },
+  top: { position: 'absolute', left: theme.spacing.sm, right: theme.spacing.sm, alignItems: 'flex-end' },
 });

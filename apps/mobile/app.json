@@ -42,6 +42,14 @@
           "cameraPermission": "Vyro necesita la cámara para fotografiar tus documentos y tu vehículo."
         }
       ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "-keepclassmembers enum expo.modules.haptics.arguments.** { *; }"
+          }
+        }
+      ],
       "expo-web-browser",
       "@react-native-community/datetimepicker",
       "@maplibre/maplibre-react-native"

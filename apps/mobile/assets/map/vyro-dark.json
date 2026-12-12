@@ -1503,11 +1503,29 @@
           ],
           true,
           false
+        ],
+        [
+          "!",
+          [
+            "in",
+            [
+              "get",
+              "class"
+            ],
+            [
+              "literal",
+              [
+                "trunk",
+                "primary",
+                "secondary"
+              ]
+            ]
+          ]
         ]
       ],
       "layout": {
         "symbol-placement": "line",
-        "symbol-spacing": 350,
+        "symbol-spacing": 500,
         "text-field": [
           "case",
           [
@@ -1541,17 +1559,144 @@
         "text-font": [
           "Noto Sans Regular"
         ],
-        "text-max-angle": 30,
+        "text-max-angle": 45,
         "text-pitch-alignment": "viewport",
         "text-rotation-alignment": "map",
-        "text-size": 10,
-        "text-transform": "uppercase"
+        "text-size": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          15.5,
+          10,
+          18,
+          12
+        ],
+        "text-transform": "uppercase",
+        "text-letter-spacing": 0.08
       },
       "paint": {
         "text-color": "#A6A6A6",
         "text-halo-blur": 0,
         "text-halo-color": "#191919",
-        "text-halo-width": 1,
+        "text-halo-width": 2,
+        "text-translate": [
+          0,
+          0
+        ]
+      },
+      "minzoom": 15.5
+    },
+    {
+      "id": "highway_name_major",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "transportation_name",
+      "filter": [
+        "all",
+        [
+          "!=",
+          [
+            "get",
+            "class"
+          ],
+          "motorway"
+        ],
+        [
+          "match",
+          [
+            "geometry-type"
+          ],
+          [
+            "LineString",
+            "MultiLineString"
+          ],
+          true,
+          false
+        ],
+        [
+          "in",
+          [
+            "get",
+            "class"
+          ],
+          [
+            "literal",
+            [
+              "trunk",
+              "primary",
+              "secondary"
+            ]
+          ]
+        ]
+      ],
+      "layout": {
+        "symbol-placement": "line",
+        "symbol-spacing": 300,
+        "text-field": [
+          "case",
+          [
+            "has",
+            "name:nonlatin"
+          ],
+          [
+            "concat",
+            [
+              "get",
+              "name:latin"
+            ],
+            " ",
+            [
+              "get",
+              "name:nonlatin"
+            ]
+          ],
+          [
+            "coalesce",
+            [
+              "get",
+              "name_en"
+            ],
+            [
+              "get",
+              "name"
+            ]
+          ]
+        ],
+        "text-font": [
+          "Noto Sans Regular"
+        ],
+        "text-max-angle": 45,
+        "text-pitch-alignment": "viewport",
+        "text-rotation-alignment": "map",
+        "text-size": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          12,
+          11,
+          14,
+          13,
+          16,
+          15,
+          18,
+          16
+        ],
+        "text-transform": "uppercase",
+        "text-letter-spacing": 0.08
+      },
+      "paint": {
+        "text-color": "#E6E6E6",
+        "text-halo-blur": 0,
+        "text-halo-color": "#191919",
+        "text-halo-width": 2,
         "text-translate": [
           0,
           0
@@ -1588,7 +1733,7 @@
       ],
       "layout": {
         "symbol-placement": "line",
-        "symbol-spacing": 350,
+        "symbol-spacing": 250,
         "text-field": [
           "to-string",
           [
@@ -1601,16 +1746,33 @@
         ],
         "text-pitch-alignment": "viewport",
         "text-rotation-alignment": "viewport",
-        "text-size": 10
+        "text-size": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          13,
+          10,
+          14,
+          12,
+          16,
+          14,
+          18,
+          15
+        ],
+        "text-letter-spacing": 0.08
       },
       "paint": {
-        "text-color": "#A6A6A6",
+        "text-color": "#E6E6E6",
         "text-translate": [
           0,
           2
         ],
         "text-halo-color": "#191919",
-        "text-halo-width": 1
+        "text-halo-width": 2
       }
     },
     {
