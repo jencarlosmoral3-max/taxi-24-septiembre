@@ -1,5 +1,5 @@
 begin;
-select plan(51);
+select plan(60);
 
 -- Usuarios (ids hex): a1 pasajero del viaje, b1 otro pasajero, c1 conductor del viaje, d2 otro conductor, f1 anónimo.
 create function pg_temp.id(p text) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-0000000000' || p)::uuid $$;
@@ -41,6 +41,9 @@ select ok(has_function_privilege('authenticated', 'public.revoke_trip_shares(uui
 select ok(not has_table_privilege('anon', 'private.trip_shares', 'select') and not has_table_privilege('authenticated', 'private.trip_shares', 'select'), 'trip_shares sin grants a clientes');
 select ok((select relrowsecurity from pg_class where oid = 'private.trip_shares'::regclass), 'trip_shares con RLS');
 
+select is((select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and c.relkind in ('r', 'v', 'm', 'p', 'f') and has_any_column_privilege('anon', c.oid, 'select')), 0, 'anon sin SELECT en ninguna tabla ni vista de public');
+
 -- Viaje: p1 pide, d1 oferta, p1 acepta -> assigned
 select pg_temp.login(pg_temp.id('a1'));
 select lives_ok($$select pg_temp.put('r1', public.create_ride(-63.18, -17.78, -63.19, -17.79, 'Casa secreta', 'Plaza 24 de Septiembre', 1500)::text)$$, 'p1 crea el viaje');
@@ -69,7 +72,7 @@ select is((select count(*)::int from private.trip_shares where token_hash = exte
 -- get_shared_trip en assigned: claves exactas, contenido y nada sensible (9)
 select pg_temp.as_anon();
 select is((select array_agg(k::text order by k) from jsonb_object_keys(public.get_shared_trip(pg_temp.g('t1'))) k),
-  array['destination','destination_text','driver_name','member_number','plate','position','server_time','status','vehicle_brand','vehicle_color','vehicle_kind','vehicle_model'],
+  array['destination','destination_text','driver_name','member_number','plate','position','server_time','status','vehicle_brand','vehicle_color','vehicle_model'],
   'claves exactas del jsonb en assigned');
 select is(public.get_shared_trip(pg_temp.g('t1')) ->> 'status', 'assigned', 'status assigned');
 select is(public.get_shared_trip(pg_temp.g('t1')) ->> 'driver_name', 'Carlos', 'solo nombre de pila');
@@ -107,10 +110,33 @@ select pg_temp.login(pg_temp.id('a1'));
 select lives_ok(format($$select public.create_trip_share(%L) from generate_series(1, 4)$$, pg_temp.g('r1')), 'hasta 5 links vivos');
 select throws_ok(format($$select public.create_trip_share(%L)$$, pg_temp.g('r1')), 'P0001', 'too_many_shares', 'el sexto: too_many_shares');
 
--- Terminado: estado final sin posición ni destino (4)
+-- Conductor con cuenta eliminada: sin nombre, el resto sigue (2)
+reset role;
+update public.profiles set full_name = null, deleted_at = now() where id = pg_temp.id('c1');
+select pg_temp.as_anon();
+select ok(jsonb_typeof(public.get_shared_trip(pg_temp.g('t1')) -> 'driver_name') = 'null', 'cuenta eliminada: driver_name null');
+select is(public.get_shared_trip(pg_temp.g('t1')) ->> 'plate', '4321ABC', 'cuenta eliminada: la placa sigue');
+reset role;
+update public.profiles set full_name = 'Carlos Alberto Mamani Quispe', deleted_at = null where id = pg_temp.id('c1');
+
+-- Vencimiento absoluto a las 12 h; el tope de 5 cuenta solo los vigentes (3)
+update private.trip_shares set created_at = now() - interval '13 hours' where ride_id = pg_temp.g('r1')::uuid and token_hash <> extensions.digest(pg_temp.g('t1'), 'sha256');
+select pg_temp.login(pg_temp.id('a1'));
+select lives_ok(format($$select pg_temp.put('t2', public.create_trip_share(%L))$$, pg_temp.g('r1')), 'los vencidos no cuentan para el tope');
+reset role;
+update private.trip_shares set created_at = now() - interval '12 hours 1 minute' where token_hash = extensions.digest(pg_temp.g('t2'), 'sha256');
+select pg_temp.as_anon();
+select is(public.get_shared_trip(pg_temp.g('t2')), null, 'link de más de 12 h: null aunque el viaje siga abierto');
+select is(public.get_shared_trip(pg_temp.g('t1')) ->> 'status', 'in_progress', 'el link vigente sigue sirviendo');
+
+-- Terminado: estado final sin posición ni destino (5)
 reset role;
 update public.rides set status = 'completed', completed_at = now(), final_fare_cents = 1500 where id = pg_temp.g('r1')::uuid;
+discard plans;
 select pg_temp.as_anon();
+select is((select array_agg(k::text order by k) from jsonb_object_keys(public.get_shared_trip(pg_temp.g('t1'))) k),
+  array['destination','destination_text','driver_name','member_number','plate','position','server_time','status','vehicle_brand','vehicle_color','vehicle_model'],
+  'claves exactas del jsonb en estado final');
 select is(public.get_shared_trip(pg_temp.g('t1')) ->> 'status', 'completed', 'completado: estado final');
 select ok(jsonb_typeof(public.get_shared_trip(pg_temp.g('t1')) -> 'position') = 'null', 'completado: sin posición');
 select ok(jsonb_typeof(public.get_shared_trip(pg_temp.g('t1')) -> 'destination') = 'null' and jsonb_typeof(public.get_shared_trip(pg_temp.g('t1')) -> 'destination_text') = 'null', 'completado: sin destino');
@@ -120,15 +146,24 @@ select throws_ok(format($$select public.create_trip_share(%L)$$, pg_temp.g('r1')
 -- Vencido: pasadas 2 h del final, null (1)
 reset role;
 update public.rides set completed_at = now() - interval '121 minutes' where id = pg_temp.g('r1')::uuid;
+discard plans;
 select pg_temp.as_anon();
 select is(public.get_shared_trip(pg_temp.g('t1')), null, 'terminado hace más de 2 h: null');
 
--- Cierres reservados se presentan como cancelado sin motivo (2)
+-- Cierres reservados se presentan como cancelado sin motivo (2) y la cancelación del pasajero también (2)
 reset role;
 update public.rides set status = 'cancelled_driver', completed_at = null, cancelled_at = now(), cancel_reason = 'admin_closed' where id = pg_temp.g('r1')::uuid;
+discard plans;
 select pg_temp.as_anon();
 select is(public.get_shared_trip(pg_temp.g('t1')) ->> 'status', 'cancelled', 'admin_closed se muestra como cancelado');
 select ok(public.get_shared_trip(pg_temp.g('t1'))::text !~* 'closed|cancelled_', 'sin motivo ni parte que cancela');
+reset role;
+update public.rides set status = 'cancelled_passenger', cancel_reason = 'cambio_de_planes' where id = pg_temp.g('r1')::uuid;
+discard plans;
+select pg_temp.as_anon();
+select is(public.get_shared_trip(pg_temp.g('t1')) ->> 'status', 'cancelled', 'cancelado por el pasajero: cancelled');
+select ok(jsonb_typeof(public.get_shared_trip(pg_temp.g('t1')) -> 'position') = 'null' and jsonb_typeof(public.get_shared_trip(pg_temp.g('t1')) -> 'destination') = 'null'
+  and public.get_shared_trip(pg_temp.g('t1'))::text !~* 'cambio_de_planes', 'cancelado: sin posición, destino ni motivo');
 
 -- Revocar (4)
 reset role;

@@ -29,7 +29,7 @@ begin
   if v_ride.status not in ('assigned', 'driver_arrived', 'in_progress') then
     raise exception 'invalid_transition' using errcode = 'P0001';
   end if;
-  if (select count(*) from private.trip_shares where ride_id = p_ride_id and revoked_at is null) >= 5 then
+  if (select count(*) from private.trip_shares where ride_id = p_ride_id and revoked_at is null and created_at > now() - interval '12 hours') >= 5 then
     raise exception 'too_many_shares' using errcode = 'P0001';
   end if;
   insert into private.trip_shares (ride_id, token_hash) values (p_ride_id, extensions.digest(v_token, 'sha256'));
@@ -56,6 +56,7 @@ revoke all on function public.revoke_trip_shares(uuid) from public, anon;
 grant execute on function public.revoke_trip_shares(uuid) to authenticated;
 
 -- 4. Lectura pública. Token malformado, inexistente, revocado o vencido: null, sin distinguir.
+-- Un link sirve como mucho 12 h desde que se creó (un viaje abandonado en assigned no lo cierra el cron) y el tope de 5 cuenta solo los vigentes.
 create function public.get_shared_trip(p_token text) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -65,32 +66,32 @@ declare
   v_name text;
   v_veh record;
   v_member text;
-  v_pos record;
+  v_lng double precision;
+  v_lat double precision;
+  v_upd timestamptz;
 begin
   if p_token is null or p_token !~ '^[0-9a-f]{32}$' then return null; end if;
   select r.* into v_ride
   from private.trip_shares s join public.rides r on r.id = s.ride_id
-  where s.token_hash = extensions.digest(p_token, 'sha256') and s.revoked_at is null;
+  where s.token_hash = extensions.digest(p_token, 'sha256') and s.revoked_at is null and s.created_at > now() - interval '12 hours';
   if not found then return null; end if;
 
   v_live := v_ride.status in ('assigned', 'driver_arrived', 'in_progress');
-  -- Terminado: estado final durante 2 h; completed_at/cancelled_at, y expires_at para 'expired' (que no sella ninguno).
-  v_final := coalesce(v_ride.completed_at, v_ride.cancelled_at, v_ride.expires_at);
-  if not v_live and (v_ride.status in ('requested') or v_final < now() - interval '2 hours') then return null; end if;
+  -- Terminado: estado final durante 2 h. Sin sello de fin no se sirve. ('requested'/'expired' no tienen link: crear exige assigned o más y ningún estado vuelve atrás.)
+  v_final := coalesce(v_ride.completed_at, v_ride.cancelled_at, '-infinity');
+  if not v_live and v_final < now() - interval '2 hours' then return null; end if;
 
   select split_part(btrim(p.full_name), ' ', 1) into v_name from public.profiles p where p.id = v_ride.driver_id;
-  select v.kind::text as kind, v.brand, v.model, v.color, v.plate into v_veh from public.vehicles v where v.id = v_ride.vehicle_id;
+  select v.brand, v.model, v.color, v.plate into v_veh from public.vehicles v where v.id = v_ride.vehicle_id;
   select d.union_member_number into v_member from public.drivers d where d.profile_id = v_ride.driver_id;
   if v_live then
-    select extensions.st_x(dl.location::extensions.geometry) as lng, extensions.st_y(dl.location::extensions.geometry) as lat,
-           dl.heading, dl.updated_at
-    into v_pos from public.driver_locations dl where dl.driver_id = v_ride.driver_id;
+    select extensions.st_x(dl.location::extensions.geometry), extensions.st_y(dl.location::extensions.geometry), dl.updated_at
+    into v_lng, v_lat, v_upd from public.driver_locations dl where dl.driver_id = v_ride.driver_id;
   end if;
 
   return jsonb_build_object(
     'status', case when v_live then v_ride.status::text when v_ride.status = 'completed' then 'completed' else 'cancelled' end, -- cierres del sindicato y cancelaciones: sin motivo ni parte
     'driver_name', nullif(v_name, ''),
-    'vehicle_kind', v_veh.kind,
     'vehicle_brand', v_veh.brand,
     'vehicle_model', v_veh.model,
     'vehicle_color', v_veh.color,
@@ -99,8 +100,7 @@ begin
     'destination_text', case when v_live then v_ride.destination_text end,
     'destination', case when v_live then jsonb_build_object(
       'lng', extensions.st_x(v_ride.destination::extensions.geometry), 'lat', extensions.st_y(v_ride.destination::extensions.geometry)) end,
-    'position', case when v_live and v_pos.lng is not null then jsonb_build_object(
-      'lng', v_pos.lng, 'lat', v_pos.lat, 'heading', v_pos.heading, 'updated_at', v_pos.updated_at) end,
+    'position', case when v_live and v_lng is not null then jsonb_build_object('lng', v_lng, 'lat', v_lat, 'updated_at', v_upd) end,
     'server_time', now());
 end $$;
 revoke all on function public.get_shared_trip(text) from public;
