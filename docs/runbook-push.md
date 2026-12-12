@@ -32,8 +32,10 @@ Antes de aplicar la migración:
 1. Viajes atascados: la migración activa el cierre automático de `in_progress` con más de 12 h. Ver qué se cerrará en el primer minuto:
    `select id, passenger_id, driver_id, started_at from public.rides where status = 'in_progress' and started_at < now() - interval '12 hours';`
    Si hay filas legítimas (viajes reales de más de 12 h), revisarlas antes.
-2. Cada admin debe tener fila en `private.push_tokens` (abrir la app con la cuenta admin, aceptar notificaciones). Un admin sin token no recibe el SOS:
+2. Cada admin debe tener fila en `private.push_tokens` (abrir la app con la cuenta admin, entrar en modo conductor y aceptar los avisos: en Android 13 o más la app no pide el permiso antes). Un admin sin token no recibe el SOS:
    `select u.email, count(t.token) from auth.users u left join private.push_tokens t on t.user_id = u.id where u.raw_app_meta_data->>'role' = 'admin' group by u.email;`
 3. Confirmar que `private.push_config` tiene `url` y `secret` (sin ellas no se envía nada).
 
 Después de aplicar: disparar un SOS de prueba desde una cuenta de prueba y confirmar que llega al teléfono del admin ("Alerta SOS"). El aviso de SOS vale 30 min, se reintenta cada minuto (pg_cron `vyro-push-sos`, solo si hay pendientes) y el payload no lleva coordenadas ni nombres.
+
+El script `supabase/tests/race/accept_offer_race.sh` deja datos en la base local: correr `supabase db reset --local` antes de volver a `supabase test db`.

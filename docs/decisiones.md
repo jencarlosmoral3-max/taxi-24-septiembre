@@ -221,5 +221,7 @@ Aprobado por: CTO en sesión (2026-12-11). Plan: [`plan-produccion-final.md`](pl
 | Distribución: prueba cerrada en Play Store y APK firmado | Llegar a usuarios reales sin depender de WhatsApp | La firma cambia: quien tenga el APK actual debe desinstalarlo una vez | — |
 | OK por adelantado a aplicar al remoto migraciones **aditivas** y a redesplegar `push`, con CI, pgTAP, security-review y review Opus en verde | No frenar cada etapa | Un error llega a producción sin una segunda mirada del CTO. Si algo borra o altera datos existentes se pregunta igual | Migración correctiva; redesplegar la versión anterior de la función |
 | El SOS avisa por push a todo admin que tenga la app | Hoy solo se ve con el panel abierto | Sin un admin con la app y los avisos permitidos no llega a nadie: se comprueba al desplegar | Quitar el bloque de `trigger_sos` que encola `sos` |
+| Los viajes en curso de más de 12 h se cierran solos y un admin puede cerrar uno atascado. Quedan como `cancelled_driver` con motivo fijo (`auto_closed`, `admin_closed`), no suman ganancias, y el texto del admin solo va a la auditoría | Un viaje sin finalizar bloqueaba al pasajero para siempre | Un viaje real de más de 12 h se cerraría | Recrear `expire_stale` sin ese bloque |
+| Un conductor sin viaje puede reanclar su GPS si su última posición tiene más de 5 min | Un teléfono apagado quedaba invisible si reaparecía lejos | Falsear la ubicación permite saltar de ciudad una vez cada 5 min | Volver al límite de 120 km/h sin excepción en `upsert_driver_location` |
 
 Costo: ninguno.

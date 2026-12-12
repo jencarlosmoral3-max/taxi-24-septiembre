@@ -4,12 +4,16 @@ Documento vivo. Se actualiza al cerrar cada iteración o PR.
 
 ## Reanudación
 - **2026-12-11 · HITO ACTIVO, Vyro lista para producción (aprobado por el CTO):** [`plan-produccion-final.md`](plan-produccion-final.md), etapas 0 a 8; decisiones en [`decisiones.md`](decisiones.md#2026-12-11--plan-de-producción). Estado:
-  - **Etapa 0 (este PR):** bucle de `register_push_token` y cargas colgadas, causa y detalle en [`plan-auditoria-produccion.md`](plan-auditoria-produccion.md). Tres rondas de revisión: las dos primeras encontraron fallas de las propias correcciones (cobro con la tarifa ofrecida en vez de la aceptada, demo roto, token push en la cuenta equivocada); todas corregidas. Los 5 self-checks de la app corren ahora en el CI (job `lint`).
+  - **Etapa 0 (hecha, PR #68):** bucle de `register_push_token`, cargas colgadas y estados viejos; causa y detalle en [`plan-auditoria-produccion.md`](plan-auditoria-produccion.md). Los 5 self-checks de la app corren en el CI (job `lint`) y `deno-geo` es check obligatorio.
     - Codex `verify-fix`: primera ronda `fixes_root_cause`; las siguientes **sin verificar por Codex** (sin cuota hasta el 2027-01-03).
     - **No verificado:** emulador ni teléfono. Antes de generar el próximo APK hay que recorrer demo, pedir viaje, finalizar con contraoferta y cerrar sesión con red lenta.
-  - **Etapa 1 (en curso):** rama `feat/backend-firme`, migración `20261211000000_backend_firme` **sin aplicar al remoto**. Review Opus: SHIP WITH FIXES, fixes en curso. **Orden obligatorio al desplegar:** primero la Edge Function `push`, después la migración; al revés los SOS se marcan enviados sin enviarse.
+  - **Etapa 1, backend (este PR):** migración `20261211000000_backend_firme`: cancelación idempotente, `withdraw_offer`, `admin_close_ride`, cierre automático a las 12 h, aceptar solo conductores en línea, una oferta viva por conductor, tope de 150 km y SOS por push a los admins con reintento por cron. 933 pgTAP, 5 escenarios de carrera (ahora en el CI), review Opus en dos pasadas: SHIP.
+    - **Orden obligatorio al desplegar:** primero la Edge Function `push`, después la migración ([`runbook-push.md`](runbook-push.md)). Al revés los SOS se marcan enviados sin enviarse.
+    - Huellas de las 13 funciones del remoto iguales a las del repo; 0 viajes en curso; 1 admin, con token (2026-12-11).
+    - Pendiente menor: con varios admins, si el perfil de uno está bloqueado más de 1 s ninguno recibe el push (el SOS se guarda igual). Al sumar admins, encolar uno por uno.
+  - **Etapa 1, app y panel (en curso):** rama `feat/app-sos-cierres`: pantalla `/sos/[id]`, retirar oferta, cerrar viaje desde el panel, motivos de cierre y nombre en `profiles.full_name`.
   - **Etapa 2 (espera al CTO):** dos propuestas visuales en https://claude.ai/artifact/12XRuweSMsBEyBQAWSwMmb (privado). Recomendación: estructura de A con placa dibujada, PIN en casillas, sello de socio y "Aceptar" verde de B.
-  - **Siguiente paso concreto:** PR, revisión y despliegue de la etapa 1; luego la parte de app (pantalla SOS del admin, retirar oferta, nombre del pasajero en el servidor).
+  - **Siguiente paso concreto:** desplegar `push` y aplicar la migración, en ese orden; después el PR de `feat/app-sos-cierres`.
 
 - **2026-12-10 · Modo demo en la app móvil:** botón "Probar la app (demo)" en el login: pasajero y conductor completos con datos ficticios en memoria, sin cuenta y sin backend. Plan y resultado: [`docs/plan-demo-movil.md`](plan-demo-movil.md); decisiones y riesgos aceptados en [`decisiones.md`](decisiones.md#2026-12-10--modo-demo-en-la-app-móvil). Al agregar una RPC o un método nuevo de `supabase` en la app hay que sumarlo a `apps/mobile/src/lib/demo.ts`. **APK release probado (2026-12-10):**
   - **Archivo:** `~/Documents/taxi-24-septiembre-apk/vyro-2026-12-10-universal.apk`.
