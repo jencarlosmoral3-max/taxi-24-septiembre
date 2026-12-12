@@ -43,13 +43,14 @@ export default function ConductorHome() {
   const userMoved = useRef(false);
   // Centra al recibir la primera posición y la sigue cuando se aleja; si el usuario movió el mapa, deja de seguirla.
   useEffect(() => {
-    if (!pos || (camAt.current && (userMoved.current || distanceM(camAt.current, pos) < FOLLOW_M))) return;
+    // Sin cámara montada (cargando o error: el mapa va sin Camera) no se marca nada: al montarse, el efecto vuelve a correr y centra.
+    if (!pos || !cam.current || (camAt.current && (userMoved.current || distanceM(camAt.current, pos) < FOLLOW_M))) return;
     const first = !camAt.current;
     camAt.current = pos;
     const to = { center: [pos.lng, pos.lat] as [number, number], zoom: 15, padding: { bottom: height * 0.4 } };
-    if (first) cam.current?.jumpTo(to);
-    else cam.current?.easeTo({ ...to, duration: 600 });
-  }, [pos, height]);
+    if (first) cam.current.jumpTo(to);
+    else cam.current.easeTo({ ...to, duration: 600 });
+  }, [pos, height, loading, rideFailed, idle]);
   const uid = useSession()?.user.id;
   const draftReady = useDriverDraft((d) => d.hydrated);
   // Android mato la app con la camara del registro abierta: se vuelve al registro para recuperar la foto.
