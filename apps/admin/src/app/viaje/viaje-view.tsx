@@ -8,7 +8,7 @@ import { leerViaje, type ViajeCompartido } from "@/lib/viaje-publico";
 
 const ViajeMapa = dynamic(() => import("@/components/viaje-mapa"), {
   ssr: false,
-  loading: () => <div className="h-full w-full animate-pulse bg-surface-2" aria-hidden />,
+  loading: () => <div className="h-full w-full animate-pulse bg-surface-2 motion-reduce:animate-none" aria-hidden />,
 });
 
 const TEXTO: Record<ViajeCompartido["status"], string> = {
@@ -142,7 +142,7 @@ export function ViajeView() {
 
         <section className="card" aria-label="Datos del taxi">
           <p className="text-sm text-text-muted">Placa</p>
-          <p className="mt-1 text-5xl font-semibold tracking-widest text-primary" aria-label={`Placa ${viaje.plate ?? ""}`}>{viaje.plate ?? "—"}</p>
+          <p translate="no" className="mt-1 text-5xl font-semibold tracking-widest text-primary" aria-label={`Placa ${viaje.plate ?? ""}`}>{viaje.plate ?? "—"}</p>
           <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-base">
             <dt className="text-text-muted">Conductor</dt>
             <dd>{viaje.driver_name ?? "—"}</dd>
