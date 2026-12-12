@@ -1,10 +1,12 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, RatingStars, Text, TextField } from '@/components';
+import { QrView } from '@/components/QrView';
 import { formatMoney } from '@/lib/money';
+import { shareQr, useQrImage, useRideQr } from '@/lib/qr';
 import { rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
 import { useHardwareBack, useRideGuard } from '@/lib/rideUi';
 import { rateRide } from '@/lib/rides';
@@ -24,6 +26,22 @@ export default function Fin() {
   const [stars, setStars] = useState(0);
   const [comment, setComment] = useState('');
   useHardwareBack(noop);
+  const { width } = useWindowDimensions();
+  const qrPath = useRideQr(ride?.id, ok && !!ride);
+  const qrImg = useQrImage(qrPath.data, ok);
+  const [sharing, setSharing] = useState(false);
+  // Nadie escanea su propia pantalla: el QR se pasa a la app del banco con el menú de compartir.
+  const toBank = async () => {
+    if (!qrImg.data) return;
+    setSharing(true);
+    try {
+      if (!(await shareQr(qrImg.data))) Alert.alert('No se pudo abrir el menú de compartir', 'Escanea el QR desde otro teléfono o paga en efectivo.');
+    } catch (e) {
+      Alert.alert('No pudimos pasar el QR a tu banco', rideErrorMessage(e));
+    } finally {
+      setSharing(false);
+    }
+  };
 
   // Cerrar = marcar el viaje como visto; la guarda de ruta lleva a inicio al quedar sin viaje.
   const done = () => {
@@ -47,12 +65,28 @@ export default function Fin() {
         <Text variant="title24" accessibilityRole="header">
           Llegaste a tu destino
         </Text>
-        <View style={styles.pay} accessible accessibilityLabel={finalFareCents === null ? 'Paga en efectivo al conductor' : `Paga ${formatMoney(finalFareCents)} en efectivo al conductor`}>
-          <Text muted>Paga en efectivo</Text>
+        <View style={styles.pay} accessible accessibilityLabel={`${finalFareCents === null ? 'Paga' : `Paga ${formatMoney(finalFareCents)}`} al conductor${qrPath.data ? ', en efectivo o por QR' : ', en efectivo'}`}>
+          <Text muted>{qrPath.data ? 'Paga en efectivo o por QR' : 'Paga en efectivo'}</Text>
           <Text variant="amount32" maxFontSizeMultiplier={1.3} style={styles.amount}>
             {finalFareCents === null ? '—' : formatMoney(finalFareCents)}
           </Text>
         </View>
+        {qrPath.isError && (
+          <View style={styles.qr}>
+            <Text variant="body14" color={theme.colors.danger}>{rideErrorMessage(qrPath.error)}</Text>
+            <Button label="Reintentar" variant="secondary" onPress={() => void qrPath.refetch()} />
+          </View>
+        )}
+        {!!qrPath.data && (
+          <View style={styles.qr}>
+            <Text variant="title18">Paga con el QR de tu conductor</Text>
+            <QrView path={qrPath.data} size={Math.min(width - 2 * theme.size.screenPadding - 32, 260)} />
+            <Button label="Pasar a mi banco" variant="secondary" loading={sharing} disabled={!qrImg.data} onPress={() => void toBank()} />
+          </View>
+        )}
+        <Text variant="body14" muted>
+          {qrPath.data ? 'Vyro no confirma el pago: muéstrale el comprobante a tu conductor.' : 'Vyro no procesa ni confirma pagos: paga directo a tu conductor.'}
+        </Text>
         <Text>
           Conductor: <Text variant="body16Medium">{driver.name}</Text>
         </Text>
@@ -80,5 +114,6 @@ const styles = StyleSheet.create({
   scroll: { paddingHorizontal: theme.size.screenPadding, gap: theme.spacing.md },
   pay: { alignItems: 'center', gap: theme.spacing['2xs'], padding: theme.spacing.lg, borderRadius: theme.radii.card, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border },
   amount: { color: theme.colors.primary },
+  qr: { gap: theme.spacing.sm, alignItems: 'center' },
   actions: { gap: theme.spacing.sm, paddingHorizontal: theme.size.screenPadding, paddingTop: theme.spacing.xs },
 });

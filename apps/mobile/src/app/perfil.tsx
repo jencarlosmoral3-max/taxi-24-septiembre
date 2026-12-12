@@ -5,12 +5,13 @@ import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components';
+import { MyQrSection } from '@/components/driver/MyQrSection';
 import { TrustedContactSection } from '@/components/TrustedContactSection';
 import { CommonScreen, rowStyles } from '@/components/CommonScreen';
 import { maskPhone } from '@/lib/commonExtras';
 import { useMyPhone, useSession } from '@/lib/auth';
 import { signOut } from '@/lib/googleSignIn';
-import { useDriverApplication, useDriverLocal, useDriverPhase } from '@/lib/useDriver';
+import { useApplicationState, useDriverApplication, useDriverLocal, useDriverPhase } from '@/lib/useDriver';
 import { supabase } from '@/lib/supabase';
 import { useAppMode, type AppMode } from '@/store/appMode';
 import { useMyName } from '@/lib/profileName';
@@ -42,6 +43,7 @@ export default function Perfil() {
   const app = useDriverApplication();
   const isDriver = !!app.data; // con solicitud de conductor hay documentos y vehiculo que borrar
   const mayBeDriver = isDriver || app.isPending || app.isError; // sin saberlo, el aviso incluye los documentos
+  const approved = useApplicationState().state === 'approved';
   const { mode, setMode } = useAppMode();
   const online = useDriverLocal((s) => s.online);
   const phase = useDriverPhase().phase;
@@ -105,7 +107,7 @@ export default function Perfil() {
   const confirmDelete = () =>
     Alert.alert(
       'Eliminar cuenta',
-      `Esta acción es permanente y no se puede deshacer. Se borrarán tus datos personales (nombre, teléfono, foto, contacto de confianza) y los comentarios que escribiste.${isDriver ? ' También se borran tus documentos de conductor y dejarás de ser conductor del sindicato.' : mayBeDriver ? ' Si te registraste como conductor, también se borran tus documentos.' : ''}\n\nSe conservan los viajes (origen, destino y recorrido), las calificaciones y las alertas SOS, sin tu nombre, como registro de seguridad del sindicato.`,
+      `Esta acción es permanente y no se puede deshacer. Se borrarán tus datos personales (nombre, teléfono, foto, contacto de confianza) y los comentarios que escribiste.${isDriver ? ' También se borran tus documentos de conductor y tu QR de cobro, y dejarás de ser conductor del sindicato.' : mayBeDriver ? ' Si te registraste como conductor, también se borran tus documentos.' : ''}\n\nSe conservan los viajes (origen, destino y recorrido), las calificaciones y las alertas SOS, sin tu nombre, como registro de seguridad del sindicato.`,
       [
         { text: 'Cancelar', style: 'cancel' },
         { text: 'Eliminar mi cuenta', style: 'destructive', onPress: deleteAccount },
@@ -133,6 +135,7 @@ export default function Perfil() {
       </View>
 
       {mode === 'passenger' && <TrustedContactSection />}
+      {mode === 'driver' && approved && <MyQrSection />}
       <Row icon="history" label="Historial" onPress={() => router.push('/historial')} />
       <Row icon="lifebuoy" label="Soporte" onPress={() => router.push('/soporte')} />
       <Row icon="logout" label="Cerrar sesión" onPress={confirmSignOut} />

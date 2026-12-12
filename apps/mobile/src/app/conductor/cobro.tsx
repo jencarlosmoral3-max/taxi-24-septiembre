@@ -1,14 +1,18 @@
-import { useState } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, RatingStars, Text, TextField } from '@/components';
+import { QrView } from '@/components/QrView';
 import { useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
 import { formatMoney } from '@/lib/money';
+import { declarePayment, flushPayments, useMyQr } from '@/lib/qr';
+import type { PaymentMethod } from '@/lib/qrCore';
 import { rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
 import { rateRide } from '@/lib/rides';
 import { useDriverPhase, usePassenger } from '@/lib/useDriver';
 import { useRideSession } from '@/lib/useRide';
+import { usePendingPayments } from '@/store/pendingPayments';
 import { theme } from '@/theme/theme';
 
 export default function Cobro() {
@@ -22,12 +26,22 @@ function CobroView({ rideId, passengerId, offered }: { rideId: string; passenger
   const insets = useSafeAreaInsets();
   const passenger = usePassenger(passengerId).data;
   const [paid, setPaid] = useState(false);
+  const qr = useMyQr().data;
+  const { width } = useWindowDimensions();
+  const qrSize = Math.min(width - 2 * theme.size.screenPadding - 32, 300); // 32 = margen blanco del papel; a 360 dp queda en 288 dp
+  const unsent = usePendingPayments((s) => rideId in s.items);
+  useEffect(() => void flushPayments(), []); // reenvía cobros que quedaron sin red
   const [stars, setStars] = useState(0);
   const [comment, setComment] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
   // Calificar es opcional: "Listo" sin estrellas solo cierra. Un viaje cerrado (calificado u omitido) no vuelve a esta pantalla.
   const done = () => useRideSession.getState().dismiss(rideId);
+  // Se guarda la respuesta y se sigue: sin red el cobro se reenvía solo (ver lib/qr.ts) y nunca se da por registrado antes de tiempo.
+  const declare = (m: PaymentMethod) => {
+    declarePayment(rideId, m);
+    setPaid(true);
+  };
   const finish = async () => {
     if (stars === 0) return done();
     setSending(true);
@@ -50,20 +64,40 @@ function CobroView({ rideId, passengerId, offered }: { rideId: string; passenger
     <KeyboardAvoidingView behavior="padding" style={styles.flex}>
       {!paid ? (
         <>
-          <View style={styles.center}>
+          <ScrollView contentContainerStyle={styles.collect} showsVerticalScrollIndicator={false}>
             <Text muted>Viaje terminado</Text>
             <Text variant="title24" accessibilityRole="header" style={styles.text}>
-              Cobra {formatMoney(offered)} en efectivo
+              Cobra {formatMoney(offered)}
             </Text>
-            <Text muted style={styles.text}>
-              El pasajero te paga directo, en mano.
-            </Text>
-          </View>
-          <Button label={`Recibí ${formatMoney(offered)}`} variant="success" onPress={() => setPaid(true)} />
+            {qr ? (
+              <>
+                <QrView path={qr.path} size={qrSize} />
+                <Text variant="body14" muted style={styles.text}>
+                  El pasajero escanea este QR o te paga en mano. Revisa el pago en tu app del banco: Vyro no lo confirma.
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text muted style={styles.text}>
+                  El pasajero te paga directo, en mano.
+                </Text>
+                <Text variant="body14" muted style={styles.text}>
+                  Para cobrar también por QR, súbelo en Perfil.
+                </Text>
+              </>
+            )}
+          </ScrollView>
+          {!!qr && <Button label="Recibí por QR" variant="success" onPress={() => declare('qr')} />}
+          <Button label="Recibí en efectivo" variant={qr ? 'secondary' : 'success'} onPress={() => declare('cash')} />
         </>
       ) : (
         <>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.rate}>
+            {unsent && (
+              <Text variant="body14" muted accessibilityLiveRegion="polite">
+                Guardamos tu respuesta del cobro. Se enviará cuando haya conexión.
+              </Text>
+            )}
             <Text variant="title24" accessibilityRole="header">
               Califica a {passenger?.name ?? 'tu pasajero'}
             </Text>
@@ -89,7 +123,7 @@ function CobroView({ rideId, passengerId, offered }: { rideId: string; passenger
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.colors.bg, paddingHorizontal: theme.size.screenPadding },
   flex: { flex: 1, gap: theme.spacing.md },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: theme.spacing.sm },
+  collect: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', gap: theme.spacing.sm, paddingVertical: theme.spacing.md },
   text: { textAlign: 'center' },
   rate: { gap: theme.spacing.md },
 });

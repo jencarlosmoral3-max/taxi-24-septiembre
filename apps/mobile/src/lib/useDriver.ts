@@ -12,6 +12,8 @@ import { create } from 'zustand';
 
 import { useSession } from './auth';
 import { getMyDriverApplication, getNearbyRequests, setDriverLocation } from './driver';
+import { flushPayments, usePrefetchMyQr } from './qr';
+import { isPaymentMethod } from './qrCore';
 import { applicationState, heartbeatFailure, locationIntervalMs, offerRemainingMs, summarizeEarnings, type EarnedRide, type NearbyRequest } from './driverCore';
 import { esDemo } from './demo';
 import { useBroadcast } from './realtime';
@@ -219,6 +221,7 @@ export function useDriverPhase(): PhaseInfo {
   // Un solo fallo de consulta no cuenta: hacen falta 2 seguidos y 10 s sin una respuesta buena.
   const pollsFailing = nearby.isError && nearby.errorUpdateCount >= 2 && nearby.errorUpdatedAt - nearby.dataUpdatedAt >= CONNECTION_LOST_MS;
   const connectionLost = online && (pollsFailing || gpsFailing || gpsLost !== null);
+  usePrefetchMyQr(!!ride && ride.status !== 'completed'); // el QR ya está en memoria cuando termina el viaje
   const phase: DriverPhase = ride ? ride.status === 'completed' ? 'completed' : (ride.status as DriverPhase) : offer ? 'waiting' : request ? 'incoming' : 'idle';
   return { phase, request, requestAt: nearby.dataUpdatedAt, ride, offer, loading: rideLoading || offerLoading || appLoading, rideFailed, rideError, refetchRide: () => void refetch(), rideFetching: fetching, connectionLost };
 }
@@ -234,11 +237,17 @@ export function useEarnings(days = 7) {
     queryFn: async (): Promise<EarnedRide[]> => {
       const since = new Date(Date.now() - 31 * 86_400_000).toISOString();
       // shortcut: hasta 1000 viajes en 31 días; pasar a un RPC que sume en el servidor si un conductor supera ~30 viajes/día
-      const { data, error } = await supabase.from('rides').select('id,origin_text,destination_text,final_fare_cents,completed_at').eq('driver_id', uid!).eq('status', 'completed').gte('completed_at', since).order('completed_at', { ascending: false }).limit(1000);
+      const { data, error } = await supabase.from('rides').select('id,origin_text,destination_text,final_fare_cents,completed_at,payment_method').eq('driver_id', uid!).eq('status', 'completed').gte('completed_at', since).order('completed_at', { ascending: false }).limit(1000);
       if (error) throw new RideError(error);
-      return data.map((r) => ({ id: r.id, from: r.origin_text || 'Recogida', to: r.destination_text || 'Destino', cents: r.final_fare_cents ?? 0, at: Date.parse(r.completed_at!) }));
+      return data.map((r) => ({ id: r.id, from: r.origin_text || 'Recogida', to: r.destination_text || 'Destino', cents: r.final_fare_cents ?? 0, at: Date.parse(r.completed_at!), method: isPaymentMethod(r.payment_method) ? r.payment_method : null }));
     },
   });
+  const { refetch } = q;
+  // Cobros declarados sin red: se reenvían al abrir Ganancias y se relee el desglose si salió alguno.
+  useEffect(() => {
+    if (!uid) return;
+    void flushPayments().then((sent) => { if (sent) void refetch(); });
+  }, [uid, refetch]);
   // eslint-disable-next-line react-hooks/purity -- el resumen depende del dia actual
   const summary = q.data ? summarizeEarnings(q.data, Date.now(), days) : null;
   return { summary, loading: q.isPending, error: q.error, refetch: q.refetch };

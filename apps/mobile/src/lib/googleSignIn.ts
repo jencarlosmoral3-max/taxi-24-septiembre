@@ -9,6 +9,7 @@ import { useRideSession } from '@/lib/useRide';
 import { queryClient } from '@/lib/queryClient';
 import { useAppMode, type AppMode } from '@/store/appMode';
 import { useDriverDraft } from '@/store/driverDraft';
+import { usePendingPayments } from '@/store/pendingPayments';
 import { useProfileSetup } from '@/store/profileSetup';
 import { limpiarShares } from '@/lib/tripShare';
 import { useTripDraft } from '@/store/tripDraft';
@@ -81,11 +82,13 @@ async function limpiarLocal(modo: AppMode) {
   useAppMode.getState().setMode(modo);
   useDriverLocal.getState().wipe(); // si cambiaron de modo durante goOnline, nadie desmonta DriverSync para limpiarlo
   useRideSession.setState({ dismissed: [], driverPos: null });
+  usePendingPayments.getState().wipe(); // cobros declarados sin enviar: ids de viaje de la cuenta anterior
   queryClient.clear();
   await useTripDraft.persist.clearStorage();
   await useProfileSetup.persist.clearStorage();
   await useDriverDraft.persist.clearStorage();
   await useRideSession.persist.clearStorage();
+  await usePendingPayments.persist.clearStorage(); // el QR en pantalla vive solo en la caché de queryClient (arriba), nunca en disco
   await limpiarShares(); // tokens en memoria e indicador persistido de viaje compartido
 }
 

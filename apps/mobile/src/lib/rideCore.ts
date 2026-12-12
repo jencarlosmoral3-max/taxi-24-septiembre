@@ -77,6 +77,12 @@ const MESSAGES: Record<string, string> = {
   no_vehicle: 'Este conductor no tiene un vehículo registrado.',
   reason_required: 'Escribe el motivo para continuar.',
   sos_not_found: 'No encontramos esta alerta SOS.',
+  file_not_found: 'El QR no llegó al servidor. Inténtalo de nuevo.',
+  qr_too_large: 'El QR pesa más de 1 MB. Elige una captura de pantalla de tu banco.',
+  qr_forbidden: 'Solo un conductor aprobado puede guardar su QR de cobro.',
+  qr_format: 'Usa una imagen JPG o PNG.',
+  qr_upload_failed: 'No pudimos guardar tu QR. Revisa tu conexión e inténtalo de nuevo.',
+  qr_load_failed: 'No pudimos cargar el QR. Revisa tu conexión e inténtalo de nuevo.',
 };
 
 const NETWORK = /network request failed|failed to fetch|fetch failed/i;
