@@ -5,12 +5,14 @@ on:
     branches: [main]
     paths:
       - apps/admin/**
+      - apps/mobile/assets/map/**
       - packages/**
       - pnpm-lock.yaml
       - .github/workflows/admin-pages.yml
   pull_request:
     paths:
       - apps/admin/**
+      - apps/mobile/assets/map/**
       - packages/**
       - pnpm-lock.yaml
       - .github/workflows/admin-pages.yml

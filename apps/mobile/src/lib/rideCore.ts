@@ -35,6 +35,7 @@ const MESSAGES: Record<string, string> = {
   rating_window_closed: 'Ya pasó el plazo para calificar este viaje.',
   already_rated: 'Ya calificaste este viaje.',
   driver_offline: 'Estás fuera de línea. Ponte en línea para ofertar.',
+  too_many_shares: 'Ya tienes demasiados enlaces activos de este viaje. Deja de compartir para cerrarlos y vuelve a compartir.',
   too_many_offers: 'Llegaste al máximo de ofertas para este pedido.',
   implausible_location: 'Tu ubicación cambió demasiado rápido. Se actualizará en un momento.',
   invalid_name: 'Escribe tu nombre completo (3 a 120 letras).',

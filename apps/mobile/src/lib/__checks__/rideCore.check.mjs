@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { closeLabel, closeText, conflictIsBenign, conflictOutcome, driverEndText, passengerEndText, distanceM, GENERIC_ERROR, nextAnchor, NETWORK_ERROR, TIMEOUT_ERROR, parsePoint, rideErrorCode, rideErrorMessage, RideError, stoppedLongEnough, uuidv4 } from '../rideCore.ts';
 
 // Errores de PostgREST: el texto del `raise exception` llega en message.
-for (const code of ['fare_below_minimum', 'rate_limited', 'fare_raise_limit', 'phone_required', 'not_allowed', 'invalid_route', 'config_missing', 'driver_busy', 'documents_expired', 'offer_expired', 'already_rated', 'passenger_has_open_ride', 'invalid_passenger_count', 'vehicle_kind_mismatch', 'rating_window_closed']) {
+for (const code of ['fare_below_minimum', 'rate_limited', 'fare_raise_limit', 'phone_required', 'not_allowed', 'invalid_route', 'config_missing', 'driver_busy', 'documents_expired', 'offer_expired', 'already_rated', 'passenger_has_open_ride', 'invalid_passenger_count', 'vehicle_kind_mismatch', 'rating_window_closed', 'too_many_shares']) {
   assert.equal(rideErrorCode({ message: code, code: 'P0001' }), code, code);
   assert.notEqual(rideErrorMessage({ message: code }), GENERIC_ERROR, code);
 }
