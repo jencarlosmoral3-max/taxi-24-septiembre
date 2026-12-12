@@ -43,7 +43,7 @@ export default function DetalleViaje() {
     <CommonScreen title="Detalle del viaje">
       <View style={[rowStyles.row, styles.card]}>
         <Field label="Estado" value={st.label} />
-        {closeText(t.cancel_reason) && <Field label="Motivo" value={closeText(t.cancel_reason)!} />}
+        {closeText(t.status, t.cancel_reason) && <Field label="Motivo" value={closeText(t.status, t.cancel_reason)!} />}
         <Field label="Fecha y hora" value={formatDateTime(tripDate(t))} />
         <Field label="Origen" value={t.origin_text ?? '—'} />
         <Field label="Destino" value={t.destination_text ?? '—'} />
