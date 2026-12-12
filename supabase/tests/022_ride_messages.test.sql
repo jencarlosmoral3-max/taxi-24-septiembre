@@ -87,7 +87,7 @@ reset role;
 select is((select count(*)::int from private.push_outbox where kind = 'ride_message'), 1, 'el reintento no duplica el push');
 select pg_temp.login(pg_temp.id('c1'));
 select throws_ok(format($$select public.send_ride_message(%L, 'outside', %L)$$, pg_temp.g('r1'), pg_temp.id('e5')), 'P0001', 'invalid_input', 'mismo id con otro código: rechazo');
-select throws_ok(format($$select public.send_ride_message(%L, 'outside', gen_random_uuid())$$, pg_temp.g('r1')), 'P0001', 'rate_limited', 'segundo mensaje antes de 5 s');
+select throws_ok(format($$select public.send_ride_message(%L, 'outside', gen_random_uuid())$$, pg_temp.g('r1')), 'P0001', 'message_rate_limited', 'segundo mensaje antes de 5 s');
 reset role;
 select is((select count(*)::int from public.ride_messages), 1, 'solo una fila guardada');
 

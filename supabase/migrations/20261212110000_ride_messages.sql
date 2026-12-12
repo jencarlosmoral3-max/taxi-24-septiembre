@@ -54,7 +54,7 @@ end $function$;
 revoke all on function private.notify(text, text, jsonb) from public, anon, authenticated;
 
 -- 3. Enviar. Errores: not_allowed (42501: anónimo, ajeno), invalid_input, invalid_code (código que no es de tu rol),
--- invalid_transition (solo assigned y driver_arrived), rate_limited (1 cada 5 s), too_many_messages (20 por viaje y remitente).
+-- invalid_transition (solo assigned y driver_arrived), message_rate_limited (1 cada 5 s), too_many_messages (20 por viaje y remitente).
 create function public.send_ride_message(p_ride_id uuid, p_code text, p_client_id uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -85,7 +85,7 @@ begin
 
   if v_ride.status not in ('assigned', 'driver_arrived') then raise exception 'invalid_transition' using errcode = 'P0001'; end if;
   if exists (select 1 from public.ride_messages where ride_id = p_ride_id and sender_id = v_uid and created_at > clock_timestamp() - interval '5 seconds') then
-    raise exception 'rate_limited' using errcode = 'P0001';
+    raise exception 'message_rate_limited' using errcode = 'P0001';
   end if;
   if (select count(*) from public.ride_messages where ride_id = p_ride_id and sender_id = v_uid) >= 20 then
     raise exception 'too_many_messages' using errcode = 'P0001';
