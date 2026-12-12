@@ -12,6 +12,7 @@ import { DEMO_BANNER_H, esDemo, onDemoChange } from '@/lib/demo';
 import { SessionProvider, useIsAdmin, useMyPhone, useSession } from '@/lib/auth';
 import { limpiarDemoPendiente, signOut } from '@/lib/googleSignIn';
 import { ProfileNameSync } from '@/lib/profileName';
+import { profileDoneFor } from '@/lib/profileNameCore';
 import { PushSync } from '@/lib/push';
 import { queryClient } from '@/lib/queryClient';
 import { LocationBanner } from '@/components/driver/LocationBanner';
@@ -88,7 +89,7 @@ function Gate() {
   // Si la hidratacion expiro sin reportar, no forzar registro a quien ya lo completo.
   // En demo el perfil cuenta como completo sin escribir en useProfileSetup (no toca el estado persistido del usuario real).
   const demo = useSyncExternalStore(onDemoChange, esDemo);
-  const profileDone = useProfileSetup((s) => s.done) || !profileHydrated || demo;
+  const profileDone = useProfileSetup((s) => profileDoneFor(session?.user.id, s.nameUid, s.done)) || !profileHydrated || demo;
   const [hydrationTimedOut, setHydrationTimedOut] = useState(false);
   const storesReady = (modeHydrated && onboardingHydrated && profileHydrated) || hydrationTimedOut; // si la hidratacion no reporta en 4 s, seguir con defaults
 

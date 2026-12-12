@@ -20,7 +20,7 @@ export default function Registro() {
   const serverName = mine.data?.trim();
   // Si el servidor ya tiene nombre, es el que manda: no se pide uno que se descartaría.
   useEffect(() => {
-    if (serverName) finish(serverName, uid);
+    if (serverName && uid) finish(serverName, uid);
   }, [serverName, uid, finish]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
@@ -49,7 +49,7 @@ export default function Registro() {
         <View style={styles.body}>
           <ActivityIndicator size="large" color={theme.colors.primary} />
         </View>
-        <Button label="Omitir" variant="secondary" onPress={() => finish()} />
+        <Button label="Omitir" variant="secondary" onPress={() => uid && finish(undefined, uid)} />
       </View>
     );
   }
@@ -77,7 +77,7 @@ export default function Registro() {
       </View>
       <View style={styles.actions}>
         <Button label={error ? 'Reintentar' : 'Continuar'} disabled={!valid} loading={saving} onPress={save} />
-        <Button label={error ? 'Continuar sin guardar' : 'Omitir'} variant="secondary" disabled={saving} onPress={() => finish(error ? clean : undefined, uid)} />
+        <Button label={error ? 'Continuar sin guardar' : 'Omitir'} variant="secondary" disabled={saving} onPress={() => uid && finish(error ? clean : undefined, uid)} />
       </View>
     </KeyboardAvoidingView>
   );
