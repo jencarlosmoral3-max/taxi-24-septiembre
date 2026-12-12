@@ -8,7 +8,7 @@
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
-    "check": "for f in src/lib/__checks__/*.check.mjs; do node --experimental-strip-types \"$f\" || exit 1; done"
+    "check": "for f in src/lib/__checks__/*.check.mjs; do node --experimental-strip-types \"$f\" || exit 1; done; for f in plugins/__checks__/*.check.mjs; do node --experimental-strip-types \"$f\" || exit 1; done"
   },
   "dependencies": {
     "@expo-google-fonts/poppins": "^0.4.1",
@@ -16,6 +16,7 @@
     "@maplibre/maplibre-react-native": "11.5.1",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/datetimepicker": "9.2.1",
+    "@sentry/react-native": "~8.28.1",
     "@supabase/supabase-js": "^2.119.2",
     "@tanstack/react-query": "^5.108.4",
     "@vyro/db-types": "workspace:*",
