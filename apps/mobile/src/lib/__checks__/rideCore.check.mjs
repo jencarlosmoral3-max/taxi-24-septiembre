@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/rideCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { distanceM, GENERIC_ERROR, nextAnchor, NETWORK_ERROR, parsePoint, rideErrorCode, rideErrorMessage, RideError, stoppedLongEnough, uuidv4 } from '../rideCore.ts';
+import { conflictIsBenign, conflictOutcome, distanceM, GENERIC_ERROR, nextAnchor, NETWORK_ERROR, TIMEOUT_ERROR, parsePoint, rideErrorCode, rideErrorMessage, RideError, stoppedLongEnough, uuidv4 } from '../rideCore.ts';
 
 // Errores de PostgREST: el texto del `raise exception` llega en message.
 for (const code of ['fare_below_minimum', 'rate_limited', 'fare_raise_limit', 'phone_required', 'not_allowed', 'invalid_route', 'config_missing', 'driver_busy', 'documents_expired', 'offer_expired', 'already_rated', 'passenger_has_open_ride', 'invalid_passenger_count', 'vehicle_kind_mismatch', 'rating_window_closed']) {
@@ -10,6 +10,12 @@ for (const code of ['fare_below_minimum', 'rate_limited', 'fare_raise_limit', 'p
 }
 assert.equal(rideErrorCode({ message: 'not allowed', code: '42501' }), 'not allowed'); // get_ride_contact
 assert.equal(rideErrorMessage({ message: 'Network request failed' }), NETWORK_ERROR);
+assert.equal(rideErrorMessage({ message: 'AbortError: Aborted' }), TIMEOUT_ERROR); // el tope de 15 s no es "sin internet"
+assert.notEqual(rideErrorMessage({ message: 'AbortError: Aborted' }), NETWORK_ERROR);
+for (const code of ['active_ride', 'phone_locked', 'phone_locked_active_ride', 'driver_not_found', 'vehicle_not_found', 'no_vehicle', 'reason_required', 'sos_not_found']) {
+  assert.equal(rideErrorCode({ message: code }), code, code);
+  assert.notEqual(rideErrorMessage({ message: code }), GENERIC_ERROR, code);
+}
 assert.equal(rideErrorMessage({ message: 'boom' }), GENERIC_ERROR);
 assert.equal(rideErrorMessage(null), GENERIC_ERROR);
 assert.match(rideErrorMessage({ message: 'fare_below_minimum' }), /mínimo/);
@@ -45,4 +51,21 @@ assert.equal(stoppedLongEnough(null, 1e9, 300), false);
 
 assert.match(uuidv4(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 assert.notEqual(uuidv4(), uuidv4());
+// invalid_transition: solo se calla si el viaje quedó cerrado o como se pedía
+assert.equal(conflictIsBenign('cancelled_driver'), true);
+assert.equal(conflictIsBenign('expired'), true);
+assert.equal(conflictIsBenign('in_progress'), false);
+assert.equal(conflictIsBenign('in_progress', 'in_progress'), true);
+assert.equal(conflictIsBenign('completed', 'driver_arrived'), false);
+assert.equal(conflictIsBenign(undefined), false);
+// Tras releer: otro viaje abierto = callar; otro cerrado o terminado = aviso de cancelación; en curso o lectura fallida = error
+assert.equal(conflictOutcome({ id: 'b', status: 'assigned' }, 'a', 'driver_arrived'), 'silent');
+assert.equal(conflictOutcome({ id: 'b', status: 'cancelled_passenger' }, 'a'), 'cancelled');
+assert.equal(conflictOutcome({ id: 'b', status: 'completed' }, 'a'), 'cancelled');
+assert.equal(conflictOutcome({ id: 'a', status: 'cancelled_passenger' }, 'a', 'driver_arrived'), 'cancelled');
+assert.equal(conflictOutcome({ id: 'a', status: 'expired' }, 'a'), 'silent');
+assert.equal(conflictOutcome({ id: 'a', status: 'in_progress' }, 'a', 'driver_arrived'), 'warn');
+assert.equal(conflictOutcome({ id: 'a', status: 'in_progress' }, 'a', 'in_progress'), 'silent');
+assert.equal(conflictOutcome({ id: 'a', status: 'expired' }, 'a', undefined, true), 'warn');
+assert.equal(conflictOutcome(null, 'a'), 'warn');
 console.log('rideCore.check OK');

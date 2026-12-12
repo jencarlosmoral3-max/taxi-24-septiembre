@@ -15,7 +15,7 @@ import { getMyDriverApplication, getNearbyRequests, setDriverLocation } from './
 import { applicationState, heartbeatFailure, locationIntervalMs, offerRemainingMs, summarizeEarnings, type EarnedRide, type NearbyRequest } from './driverCore';
 import { esDemo } from './demo';
 import { useBroadcast } from './realtime';
-import { RideError, rideErrorCode, rideErrorMessage, parsePoint, type LatLng } from './rideCore';
+import { RideError, conflictOutcome, rideErrorCode, rideErrorMessage, parsePoint, type LatLng } from './rideCore';
 import { supabase } from './supabase';
 import { alertDriverError } from './unionContact';
 import { useRideSession, useRideSessionHydrated } from './useRide';
@@ -87,7 +87,8 @@ const isCurrent = (r: DriverRide, dismissed: string[], now = Date.now()) =>
   OPEN.includes(r.status) || (r.status === 'completed' && !dismissed.includes(r.id) && now - (r.completedAt ?? 0) < RATE_WINDOW_MS);
 export const driverRideKey = (uid: string | undefined) => ['driver-ride', uid] as const;
 
-export function useDriverRide() {
+// poll: solo DriverSync lo pide; los demas observadores leen el cache.
+export function useDriverRide(poll = false) {
   const uid = useSession()?.user.id;
   const storeHydrated = useRideSessionHydrated();
   const [hydrationTimedOut, setHydrationTimedOut] = useState(false);
@@ -101,7 +102,7 @@ export function useDriverRide() {
   const q = useQuery({
     queryKey: driverRideKey(uid),
     enabled: !!uid,
-    refetchInterval: (query) => (query.state.data && OPEN.includes(query.state.data.status) ? 5000 : false), // respaldo del canal
+    refetchInterval: poll ? (query) => (query.state.data && OPEN.includes(query.state.data.status) ? 5000 : false) : false, // respaldo del canal
     queryFn: async (): Promise<DriverRide | null> => {
       // Primero el viaje abierto (un viaje creado antes pero asignado despues no se pierde); si no hay, el ultimo terminado para el cobro.
       const mine = () => supabase.from('rides').select(RIDE_COLS).eq('driver_id', uid!);
@@ -444,7 +445,7 @@ export function DriverSync(): null {
   const uid = useSession()?.user.id;
   const qc = useQueryClient();
   const online = useDriverLocal((s) => s.online);
-  const { ride, rawStatus, rawId } = useDriverRide();
+  const { ride, rawStatus, rawId } = useDriverRide(true);
   const approved = useApplicationState().state === 'approved';
   const inRide = !!ride && OPEN.includes(ride.status);
   const refresh = () => {
@@ -637,25 +638,44 @@ export function useMyPosition(): LatLng | null {
 }
 
 // Ejecuta una accion del viaje: avisa el error en español y siempre relee el viaje (la pantalla navega por el estado de la base).
+// opts.to: estado en que deja el viaje la accion; si tuvo exito se escribe ya en el cache (salvo 'completed') para que el boton no vuelva a activarse sobre datos viejos.
 export function useDriverAction() {
   const uid = useSession()?.user.id;
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const inflight = useRef(false); // ref: dos toques seguidos no se cuelan antes de que React pinte `busy`
-  const run = async <T,>(fn: () => Promise<T>, opts: { silent?: boolean } = {}): Promise<T | undefined> => {
+  const run = async <T,>(fn: () => Promise<T>, opts: { silent?: boolean; to?: RideStatus; rideId?: string } = {}): Promise<T | undefined> => {
     if (inflight.current) return undefined;
     inflight.current = true;
     setBusy(true);
+    let reread = false;
     try {
-      return await fn();
+      const out = await fn();
+      const { to } = opts;
+      // 'completed' no se escribe: final_fare_cents nace en complete_ride y el cobro mostraría la tarifa ofrecida en vez de la aceptada hasta la relectura.
+      if (to && to !== 'completed') qc.setQueryData<DriverRide | null>(driverRideKey(uid), (r) => (r && (!opts.rideId || r.id === opts.rideId) ? { ...r, status: to } : r)); // solo el viaje que se accionó
+      return out;
     } catch (e) {
-      if (!opts.silent) Alert.alert('No se pudo completar', rideErrorMessage(e));
+      if (!opts.silent) {
+        if (rideErrorCode(e) !== 'invalid_transition') Alert.alert('No se pudo completar', rideErrorMessage(e));
+        else {
+          // El viaje ya cambio: la relectura mueve la pantalla; solo se calla si quedo cerrado o como se pedia (en curso o relectura fallida: se avisa).
+          reread = true;
+          void qc.refetchQueries({ queryKey: driverRideKey(uid) }).then(() => {
+            const failed = qc.getQueryState(driverRideKey(uid))?.status === 'error';
+            const cur = qc.getQueryData<DriverRide | null>(driverRideKey(uid));
+            const out = conflictOutcome(cur, opts.rideId, opts.to, failed);
+            if (out === 'cancelled') useDriverLocal.getState().setCancelNotice(true);
+            else if (out === 'warn') Alert.alert('No se pudo completar', rideErrorMessage(e));
+          });
+        }
+      }
       return undefined;
     } finally {
-      await qc.refetchQueries({ queryKey: driverRideKey(uid) });
-      qc.invalidateQueries({ queryKey: earningsKey(uid) });
       inflight.current = false;
       setBusy(false);
+      if (!reread) void qc.refetchQueries({ queryKey: driverRideKey(uid) }); // sin esperar: con red lenta el boton no queda en carga
+      qc.invalidateQueries({ queryKey: earningsKey(uid) });
     }
   };
   return { run, busy };

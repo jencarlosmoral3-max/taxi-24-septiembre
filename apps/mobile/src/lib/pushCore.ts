@@ -42,3 +42,45 @@ const SCREENS: Record<PushKind, string[]> = {
   driver_rejected: ['/conductor/pendiente'],
 };
 export const suppressInForeground = (kind: PushKind | null, pathname: string) => !!kind && SCREENS[kind].includes(pathname);
+
+// Registra cada par usuario+token una sola vez (también si está en vuelo): getDevicePushTokenAsync emite el evento de token y sin esto el listener entra en bucle.
+// El uid va en la clave: si entra otra cuenta con el mismo teléfono (cierre de sesión involuntario) el token se registra de nuevo.
+export function createRegistrar(send: (token: string, signal: AbortSignal) => Promise<void>) {
+  let ctl = new AbortController(); // reset() aborta los vuelos que sigan: un registro tardío de la cuenta anterior no puede devolverle el token tras el cierre de sesión
+  let uid: string | null = null;
+  let token: string | null = null;
+  let flight: Promise<void> = Promise.resolve();
+  const flights = new Set<Promise<void>>(); // todos los vuelos: con dos tokens distintos en curso, stop() espera ambos
+  let stopped = false; // durante el cierre de sesión no se registra nada nuevo
+  return {
+    register(u: string, t: string): Promise<void> {
+      if (stopped) return Promise.resolve();
+      if (u === uid && t === token) return flight;
+      uid = u;
+      token = t;
+      const p: Promise<void> = send(t, ctl.signal).catch((e) => {
+        if (uid === u && token === t && flight === p) uid = token = null; // sin marcar como registrado: la próxima llamada reintenta
+        throw e;
+      });
+      flight = p;
+      flights.add(p);
+      const done = () => void flights.delete(p);
+      p.then(done, done);
+      return p;
+    },
+    current: () => token,
+    async stop() {
+      stopped = true;
+      ctl.abort(); // no se espera a un registro colgado: la baja entra en el tope de 3 s (el token sigue en current(), ver reset)
+      await Promise.allSettled([...flights]);
+    },
+    reset() {
+      ctl.abort();
+      ctl = new AbortController();
+      stopped = false;
+      uid = token = null;
+      flight = Promise.resolve();
+      flights.clear();
+    },
+  };
+}

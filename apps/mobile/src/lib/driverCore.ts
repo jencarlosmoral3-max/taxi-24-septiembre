@@ -132,6 +132,19 @@ export function parseApplication(row: Obj | null | undefined): DriverApplication
   };
 }
 
+// La solicitud recién enviada como la devolverá get_my_driver_application: "pendiente" no espera la relectura (con caché viejo creería que no hay solicitud y volvería al inicio).
+export function pendingApplication(f: ApplicationForm, dates: ProposedDates = {}): DriverApplication {
+  const hired = f.ownership === 'hired';
+  return {
+    status: 'pending',
+    rejectedReason: null,
+    unionNumber: f.member.trim(),
+    ci: f.ci.trim().toUpperCase(),
+    vehicle: { kind: f.kind, plate: f.plate.replace(/[\s-]/g, '').toUpperCase(), brand: f.brand.trim(), model: f.model.trim(), color: f.color.trim(), year: num(f.year), ruat: f.ruat.trim(), ownership: hired ? 'hired' : 'owner', ownerName: hired ? f.ownerName.trim() : null, soatExpiresAt: dates.soat ? toYmd(dates.soat) : null, inspectionExpiresAt: dates.inspection ? toYmd(dates.inspection) : null },
+    documents: {}, // solo se consultan los rechazados y una solicitud nueva no tiene
+  };
+}
+
 // Pantalla de inicio del conductor segun la solicitud. Una fila 'pending' sin vehiculo no tiene nada que revisar: se trata como "sin solicitud".
 export type ApplicationState = 'none' | 'pending' | 'rejected' | 'approved' | 'suspended';
 export function applicationState(a: DriverApplication | null): ApplicationState {

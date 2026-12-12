@@ -2,7 +2,7 @@
 // Los eventos solo avisan "algo cambio": la verdad se relee de la base (un evento perdido no deja el estado viejo).
 import type { Enums } from '@vyro/db-types';
 import { focusManager, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { Alert, AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
@@ -74,7 +74,8 @@ export function useRideSessionHydrated(): boolean {
   return useSyncExternalStore((cb) => useRideSession.persist.onFinishHydration(cb), () => useRideSession.persist.hasHydrated());
 }
 
-export function useActiveRide() {
+// poll: solo RideSync lo pide; los demas observadores leen el cache (un temporizador por componente saturaba la red).
+export function useActiveRide(poll = false) {
   const uid = useSession()?.user.id;
   const hydrated = useRideSessionHydrated();
   const dismissed = useRideSession((s) => s.dismissed);
@@ -82,7 +83,7 @@ export function useActiveRide() {
     queryKey: rideKey(uid),
     enabled: !!uid,
     // Respaldo del canal: mientras haya viaje abierto se relee cada 5 s (solo en primer plano, ver RideSync).
-    refetchInterval: (query) => (query.state.data && OPEN.includes(query.state.data.status) ? 5000 : false),
+    refetchInterval: poll ? (query) => (query.state.data && OPEN.includes(query.state.data.status) ? 5000 : false) : false,
     queryFn: async (): Promise<ActiveRide | null> => {
       const { data, error } = await supabase.from('rides').select(COLS).eq('passenger_id', uid!).order('created_at', { ascending: false }).limit(1).maybeSingle();
       if (error) throw new RideError(error);
@@ -112,11 +113,12 @@ export function useActiveRide() {
   return { ride, status: (ride?.status ?? 'idle') as RideStatus, rawStatus: q.data?.status ?? null, rawId: q.data?.id ?? null, loading: (q.isPending || !hydrated) && !!uid, error: q.error };
 }
 
-// Relee el viaje y espera: las pantallas navegan por el estado, asi que hay que esperar el dato nuevo.
+// Relee el viaje: las pantallas navegan por el estado. Los llamadores no la esperan (`void`) para no dejar spinners colgados si la red va lenta.
 export function useRefreshRide() {
   const qc = useQueryClient();
   const uid = useSession()?.user.id;
-  return () => qc.refetchQueries({ queryKey: rideKey(uid) });
+  // cancelRefetch: false para sondeos por intervalo: con red lenta cancelar la lectura en vuelo la reiniciaría siempre.
+  return useCallback((cancelRefetch = true) => qc.refetchQueries({ queryKey: rideKey(uid) }, { cancelRefetch }), [qc, uid]);
 }
 
 export const placeOf = (p: LatLng | null, text: string | null): Place | null => (p ? { name: text || 'Mi ubicación', address: '', ...p } : null);
@@ -171,8 +173,9 @@ export function useTripDriver(driverId: string | null | undefined, vehicleId: st
 export function RideSync(): null {
   const session = useSession();
   const uid = session?.user.id;
+  const registered = !!session && !session.user.is_anonymous; // booleano: el objeto session cambia en cada refresco de token
   const qc = useQueryClient();
-  const { ride, rawStatus, rawId } = useActiveRide();
+  const { ride, rawStatus, rawId } = useActiveRide(true);
   const refresh = () => {
     qc.invalidateQueries({ queryKey: rideKey(uid) });
     qc.invalidateQueries({ queryKey: ['offers'] });
@@ -190,8 +193,8 @@ export function RideSync(): null {
 
   // Primer viaje pedido: ahora si tiene sentido pedir el permiso de avisos (ya paso el aviso de ubicacion).
   useEffect(() => {
-    if (ride?.status === 'requested' && session && !session.user.is_anonymous) askPushPermission('Te avisamos cuando un conductor te haga una oferta o llegue.');
-  }, [ride?.status, session]);
+    if (ride?.status === 'requested' && registered) askPushPermission('Te avisamos cuando un conductor te haga una oferta o llegue.');
+  }, [ride?.status, registered]);
 
   // El respaldo por intervalo solo corre con la app en primer plano.
   useEffect(() => {

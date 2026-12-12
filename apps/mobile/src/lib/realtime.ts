@@ -45,11 +45,16 @@ export function useBroadcast(topic: string | null, onEvent: BroadcastHandler, on
           // Rejoin manual: el canal con error (p. ej. RLS aun sin ver el viaje) no se recupera solo.
           channel = null;
           supabase.removeChannel(ch);
-          timer = setTimeout(join, RETRY_MS);
+          timer = setTimeout(start, RETRY_MS);
         }
       });
     };
-    join();
+    // Si getSession/setAuth/removeChannel rechazan (sin red al unirse) no hay otro disparador: se reintenta por el mismo camino.
+    const start = () =>
+      join().catch(() => {
+        if (!dead) timer = setTimeout(start, RETRY_MS);
+      });
+    start();
 
     return () => {
       dead = true;

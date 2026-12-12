@@ -24,6 +24,7 @@ activarDemo();
 assert.equal(esDemo(), true);
 assert.equal((await clienteDemo.auth.getSession()).data.session.user.is_anonymous, false);
 assert.equal(await okRpc('get_my_phone'), '59100000001');
+assert.equal((await clienteDemo.rpc('get_my_phone').abortSignal(new AbortController().signal)).data, '59100000001'); // useMyPhone encadena abortSignal
 assert.equal((await okRpc('get_my_driver_application'))[0].status, 'approved');
 
 // --- Pasajero ---

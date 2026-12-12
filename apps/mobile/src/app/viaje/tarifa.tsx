@@ -2,17 +2,17 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Chip, MoneyField, Text, TextField } from '@/components';
 import { KIND_LABEL, MAX_PASSENGERS, ZONE_LABEL } from '@/lib/labels';
 import { useRoute } from '@/lib/geo';
 import { formatKm, formatMoney } from '@/lib/money';
-import { distanceM, rideErrorMessage } from '@/lib/rideCore';
+import { conflictIsBenign, distanceM, rideErrorMessage } from '@/lib/rideCore';
 import { useRideGuard } from '@/lib/rideUi';
 import { createRide, quoteFare, type VehicleKind } from '@/lib/rides';
-import { useRefreshRide } from '@/lib/useRide';
+import { useActiveRide, useRefreshRide } from '@/lib/useRide';
 import { useTripDraft } from '@/store/tripDraft';
 import { theme } from '@/theme/theme';
 
@@ -26,6 +26,7 @@ export default function Tarifa() {
   const origin = useTripDraft((s) => s.origin);
   const destination = useTripDraft((s) => s.destination);
   const refreshRide = useRefreshRide();
+  const { rawId, rawStatus } = useActiveRide();
   const ok = useRideGuard(['idle']);
   const [fare, setFare] = useState<number | null | undefined>(undefined); // undefined = aun la sugerida
   const [kind, setKind] = useState<VehicleKind>('taxi');
@@ -59,8 +60,23 @@ export default function Tarifa() {
   }, [waiting, tries, kind]);
   const request = useMutation({
     mutationFn: createRide,
-    onSettled: () => refreshRide(), // el guarda de ruta lleva a esperando (o a la pantalla del viaje abierto)
+    onSettled: () => void refreshRide(), // el guarda de ruta lleva a esperando (o a la pantalla del viaje abierto); sin esperar: con red lenta el boton no queda en carga
   });
+  // Creado el viaje el boton sigue inactivo (un doble toque no manda otro create_ride) y se relee hasta verlo: el polling solo corre si ya hay viaje en cache.
+  const created = request.isSuccess;
+  useEffect(() => {
+    if (!created) return;
+    const t = setInterval(() => void refreshRide(false), 3000);
+    return () => clearInterval(t);
+  }, [created, refreshRide]);
+  // El viaje creado ya venció o se canceló cuando por fin se relee: la guarda deja la pantalla en idle y RideSync no avisa (nunca lo vio abierto).
+  const { reset } = request;
+  const closed = created && rawId === request.data && conflictIsBenign(rawStatus);
+  useEffect(() => {
+    if (!closed) return;
+    reset();
+    Alert.alert('Tu pedido ya no está activo', 'Venció o se canceló. Puedes pedir de nuevo.');
+  }, [closed, reset]);
 
   if (!destination) return <Redirect href="/" />;
   if (!ok) return null;
@@ -178,7 +194,7 @@ export default function Tarifa() {
         )}
         <Button
           label="Buscar conductor"
-          loading={request.isPending}
+          loading={request.isPending || created}
           disabled={!!error || !origin || !q || cents === null}
           onPress={() => {
             if (origin && q && cents !== null && !error)

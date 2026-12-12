@@ -1,16 +1,17 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, OfferCard, Text } from '@/components';
+import { useSession } from '@/lib/auth';
 import { offerRemainingMs } from '@/lib/driverCore';
 import { KIND_LABEL } from '@/lib/labels';
 import { formatMoney } from '@/lib/money';
 import { rideErrorMessage } from '@/lib/rideCore';
 import { goToCancel, Pulse, RideMap, useHardwareBack, useNow, useRideGuard, useTripPoints } from '@/lib/rideUi';
 import { acceptOffer, raiseRideFare } from '@/lib/rides';
-import { useActiveRide, useOffers, useRefreshRide } from '@/lib/useRide';
+import { rideKey, useActiveRide, useOffers, useRefreshRide, type ActiveRide } from '@/lib/useRide';
 import { theme } from '@/theme/theme';
 
 export default function Esperando() {
@@ -18,6 +19,8 @@ export default function Esperando() {
   const { origin, destination } = useTripPoints();
   const { ride } = useActiveRide();
   const refreshRide = useRefreshRide();
+  const qc = useQueryClient();
+  const uid = useSession()?.user.id;
   const ok = useRideGuard(['requested']);
   const offersQ = useOffers(ride?.id, ok);
   const now = useNow();
@@ -31,37 +34,40 @@ export default function Esperando() {
 
   const accept = useMutation({
     mutationFn: acceptOffer,
-    onSuccess: () => refreshRide(), // el guarda de ruta lleva a en-camino
+    onSuccess: () => void refreshRide(), // el guarda de ruta lleva a en-camino; las ofertas siguen inactivas mientras (accept.isSuccess)
     onError: (e) => {
       Alert.alert('No se pudo aceptar', rideErrorMessage(e));
-      offersQ.refetch();
-      refreshRide();
+      void offersQ.refetch();
+      void refreshRide();
     },
   });
   // Atómico en el servidor: sube la tarifa, vence las ofertas y renueva el pedido sin cancelarlo.
   const raise = useMutation({
-    mutationFn: () => raiseRideFare(ride!.id, ride!.fareCents + 100),
-    onSuccess: () => setLastRaiseAt(Date.now()),
+    mutationFn: (fareCents: number) => raiseRideFare(ride!.id, fareCents),
+    onSuccess: (_, fareCents) => {
+      qc.setQueryData<ActiveRide | null>(rideKey(uid), (r) => (r ? { ...r, fareCents } : r)); // un segundo toque sube desde la nueva tarifa, no la vieja
+      setLastRaiseAt(Date.now());
+    },
     onError: (e) => Alert.alert('No se pudo subir la tarifa', rideErrorMessage(e)),
-    // Se espera la recarga: isPending la cubre y un doble toque no manda una tarifa vieja.
-    onSettled: async () => {
+    onSettled: () => {
       setRejected([]);
-      await Promise.all([offersQ.refetch(), refreshRide()]);
+      void offersQ.refetch();
+      void refreshRide();
     },
   });
 
   if (!ok || !ride) return null;
   const kind = ride.kind;
   const offers = (offersQ.data ?? []).filter((o) => !rejected.includes(o.id));
-  const empty = offers.length === 0 && now - Math.max(ride.createdAt, lastRaiseAt) > 15_000;
+  const offersDown = offersQ.isError;
+  const empty = !offersDown && offers.length === 0 && now - Math.max(ride.createdAt, lastRaiseAt) > 15_000;
   const left = anchor ? Math.ceil(offerRemainingMs(0, anchor.ttl, anchor.at, now) / 1000) : null;
-  const status = offersQ.isError
-    ? rideErrorMessage(offersQ.error)
-    : offers.length
-      ? `${offers.length} ${offers.length === 1 ? 'oferta' : 'ofertas'} para tu ${KIND_LABEL[kind].toLowerCase()}`
-      : empty
-        ? 'Sin ofertas por ahora. Sube la tarifa o cancela.'
-        : `Buscando ${kind === 'moto' ? 'motos' : 'taxis'} cercanos…`;
+  // isError ya implica 2 fallos seguidos (retry: 1 por defecto): sin lectura no se afirma "sin ofertas"; sigue "Buscando…" y el aviso va aparte.
+  const status = offers.length
+    ? `${offers.length} ${offers.length === 1 ? 'oferta' : 'ofertas'} para tu ${KIND_LABEL[kind].toLowerCase()}`
+    : empty
+      ? 'Sin ofertas por ahora. Sube la tarifa o cancela.'
+      : `Buscando ${kind === 'moto' ? 'motos' : 'taxis'} cercanos…`;
 
   return (
     <View style={styles.root}>
@@ -73,7 +79,14 @@ export default function Esperando() {
             <Text variant="title18" accessibilityRole="header" accessibilityLiveRegion="polite">
               {status}
             </Text>
-            {offersQ.isError ? <Button label="Reintentar" variant="secondary" onPress={() => offersQ.refetch()} /> : null}
+            {offersDown ? (
+              <>
+                <Text variant="body14" muted>
+                  {rideErrorMessage(offersQ.error)}
+                </Text>
+                <Button label="Reintentar" variant="secondary" onPress={() => offersQ.refetch()} />
+              </>
+            ) : null}
             <Text variant="body14" muted>
               Tu tarifa: {formatMoney(ride.fareCents)}
             </Text>
@@ -101,7 +114,7 @@ export default function Esperando() {
                 kind={o.kind}
                 ownership={o.ownership}
                 badges={o.badges}
-                disabled={accept.isPending}
+                disabled={accept.isPending || accept.isSuccess}
                 loading={accept.isPending && accept.variables === o.id}
                 onAccept={() => accept.mutate(o.id)}
                 onReject={() => setRejected((r) => [...r, o.id])}
@@ -111,7 +124,7 @@ export default function Esperando() {
         </ScrollView>
         <View style={styles.actions}>
           <Button label="Cancelar" variant="secondary" disabled={accept.isPending || raise.isPending} onPress={goToCancel} style={styles.flex} />
-          <Button label="Subir +1 Bs" accessibilityLabel="Subir tarifa un boliviano" loading={raise.isPending} disabled={accept.isPending} onPress={() => raise.mutate()} style={styles.flex} />
+          <Button label="Subir +1 Bs" accessibilityLabel="Subir tarifa un boliviano" loading={raise.isPending} disabled={accept.isPending || accept.isSuccess} onPress={() => raise.mutate(ride.fareCents + 100)} style={styles.flex} />
         </View>
       </View>
     </View>

@@ -1,14 +1,15 @@
 import { router } from 'expo-router';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Chip, Text } from '@/components';
-import { rideErrorMessage } from '@/lib/rideCore';
+import { useSession } from '@/lib/auth';
+import { conflictOutcome, rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
 import { useRideGuard } from '@/lib/rideUi';
 import { cancelRide } from '@/lib/rides';
-import { useActiveRide, useRefreshRide } from '@/lib/useRide';
+import { rideKey, useActiveRide, useRefreshRide, type ActiveRide } from '@/lib/useRide';
 import { theme } from '@/theme/theme';
 
 // El servidor guarda el motivo como texto libre (cancel_reason, <= 500): los motivos dependen de si ya hay conductor asignado.
@@ -22,10 +23,25 @@ export default function Cancelar() {
   const refreshRide = useRefreshRide();
   const ok = useRideGuard(['requested', 'assigned', 'driver_arrived']);
   const [reason, setReason] = useState<string | null>(null);
+  const qc = useQueryClient();
+  const uid = useSession()?.user.id;
   const cancel = useMutation({
-    mutationFn: (r: string) => cancelRide(ride!.id, r),
-    onError: (e) => Alert.alert('No se pudo cancelar', rideErrorMessage(e)),
-    onSettled: () => refreshRide(), // la guarda de ruta lleva a inicio al quedar sin viaje (o a la pantalla del nuevo estado)
+    // El id va como variable: las opciones se reemplazan en cada render y `ride` puede ser ya el viaje nuevo.
+    mutationFn: ({ id, reason: r }: { id: string; reason: string }) => cancelRide(id, r),
+    onSuccess: (_, { id }) => {
+      // Se conoce el resultado: el cache lo refleja ya y la guarda de ruta lleva a inicio sin esperar la red.
+      qc.setQueryData<ActiveRide | null>(rideKey(uid), (r) => (r && r.id === id ? { ...r, status: 'cancelled_passenger' } : r));
+      void refreshRide();
+    },
+    onError: (e, { id }) => {
+      if (rideErrorCode(e) !== 'invalid_transition') return Alert.alert('No se pudo cancelar', rideErrorMessage(e));
+      // Se relee: si el viaje ya esta cerrado la guarda mueve al usuario sin alarmar; si sigue en curso o la relectura falla, se avisa.
+      void refreshRide().then(() => {
+        const failed = qc.getQueryState(rideKey(uid))?.status === 'error';
+        const cur = qc.getQueryData<ActiveRide | null>(rideKey(uid));
+        if (conflictOutcome(cur, id, undefined, failed) === 'warn') Alert.alert('No se pudo cancelar', rideErrorMessage(e));
+      });
+    },
   });
 
   if (!ok) return null;
@@ -47,7 +63,7 @@ export default function Cancelar() {
             Elige un motivo
           </Text>
         )}
-        <Button label="Cancelar viaje" variant="danger" loading={cancel.isPending} disabled={!reason || !ride} onPress={() => reason && cancel.mutate(reason)} />
+        <Button label="Cancelar viaje" variant="danger" loading={cancel.isPending} disabled={!reason || !ride} onPress={() => reason && ride && cancel.mutate({ id: ride.id, reason })} />
         <Button label="Volver" variant="secondary" onPress={() => router.back()} />
       </View>
     </View>

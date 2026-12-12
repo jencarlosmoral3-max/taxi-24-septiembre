@@ -64,14 +64,25 @@ const MESSAGES: Record<string, string> = {
   photo_format: 'Usa una foto JPG o PNG.',
   upload_failed: 'No pudimos subir las fotos. Revisa tu conexión e inténtalo de nuevo.',
   account_deleted: 'Esta cuenta fue eliminada.',
+  active_ride: 'Tienes un viaje en curso. Termínalo o cancélalo antes de continuar.',
+  phone_locked: 'Tu celular ya no se puede cambiar. Escribe al sindicato si necesitas actualizarlo.',
+  phone_locked_active_ride: 'No puedes cambiar tu celular mientras tienes un viaje en curso.',
+  driver_not_found: 'No encontramos a este conductor.',
+  vehicle_not_found: 'No encontramos este vehículo.',
+  no_vehicle: 'Este conductor no tiene un vehículo registrado.',
+  reason_required: 'Escribe el motivo para continuar.',
+  sos_not_found: 'No encontramos esta alerta SOS.',
 };
 
-const NETWORK = /network request failed|failed to fetch|fetch failed|timeout|timed out|aborted/i;
+const NETWORK = /network request failed|failed to fetch|fetch failed/i;
+// El tope de 15 s de supabase.ts aborta la peticion: es lentitud del servidor o de la cola, no necesariamente falta de internet.
+const TIMEOUT = /timeout|timed out|aborted/i;
 // "Ubicación de hace N min" cuando el ultimo punto del conductor tiene mas de 60 s (sin ubicacion en segundo plano); null = reciente.
 export const staleMinutes = (atMs: number, now: number): number | null => (now - atMs > 60_000 ? Math.max(1, Math.floor((now - atMs) / 60_000)) : null);
 
 export const GENERIC_ERROR = 'Algo salió mal. Inténtalo de nuevo.';
 export const NETWORK_ERROR = 'Sin conexión. Revisa tu internet e inténtalo de nuevo.';
+export const TIMEOUT_ERROR = 'El servidor tardó en responder. Inténtalo de nuevo.';
 
 const messageOf = (e: unknown) => (typeof e === 'object' && e !== null && 'message' in e ? String((e as { message: unknown }).message) : '');
 
@@ -83,11 +94,27 @@ export function rideErrorCode(e: unknown): string | null {
   return Object.keys(MESSAGES).filter((k) => msg.includes(k)).sort((a, b) => b.length - a.length)[0] ?? null;
 }
 
+// invalid_transition solo se calla si, releído el viaje, quedó cerrado (cancelado o vencido) o en lo que el usuario pedía; si no (o si la relectura falló) se avisa.
+const CLOSED_STATUS = ['cancelled_passenger', 'cancelled_driver', 'expired'];
+export const conflictIsBenign = (status: string | null | undefined, wanted?: string) => !!status && (CLOSED_STATUS.includes(status) || status === wanted);
+
+// Qué hacer tras releer por un invalid_transition: 'silent' (la pantalla se corrige sola), 'cancelled' (el viaje terminó sin el usuario: aviso de cancelación) o 'warn' (error con texto claro).
+// Un viaje distinto solo es inofensivo si está abierto; cerrado o terminado el usuario volvería al inicio sin explicación.
+const OPEN_STATUS = ['requested', 'assigned', 'driver_arrived', 'in_progress'];
+export type ConflictOutcome = 'silent' | 'cancelled' | 'warn';
+export function conflictOutcome(cur: { id: string; status: string } | null | undefined, rideId?: string, wanted?: string, readFailed = false): ConflictOutcome {
+  if (readFailed || !cur) return 'warn';
+  if (cur.status === 'cancelled_passenger') return 'cancelled';
+  if (rideId && cur.id !== rideId) return OPEN_STATUS.includes(cur.status) ? 'silent' : 'cancelled';
+  return conflictIsBenign(cur.status, wanted) ? 'silent' : 'warn';
+}
+
 export function rideErrorMessage(e: unknown): string {
   if (e instanceof RideError) return e.message;
   const code = rideErrorCode(e);
   if (code) return MESSAGES[code];
-  return NETWORK.test(messageOf(e)) ? NETWORK_ERROR : GENERIC_ERROR;
+  const msg = messageOf(e);
+  return NETWORK.test(msg) ? NETWORK_ERROR : TIMEOUT.test(msg) ? TIMEOUT_ERROR : GENERIC_ERROR;
 }
 
 // Error de una RPC ya traducido: `message` va listo para mostrar y `code` sirve para decidir (p. ej. refrescar ofertas).

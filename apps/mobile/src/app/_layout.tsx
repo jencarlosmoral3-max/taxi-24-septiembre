@@ -17,6 +17,7 @@ import { LocationBanner } from '@/components/driver/LocationBanner';
 import { DriverPhaseRedirect } from '@/lib/driverFlow';
 import { DriverSync } from '@/lib/useDriver';
 import { RideSync } from '@/lib/useRide';
+import { useSlow } from '@/lib/useSlow';
 import { Button, Text } from '@/components';
 import { useAppMode } from '@/store/appMode';
 import { useOnboarding } from '@/store/onboarding';
@@ -71,6 +72,11 @@ function Gate() {
   }, [legacyAnon]);
   const session = legacyAnon ? null : stored;
   const phone = useMyPhone(session?.user.id);
+  // refetch({cancelRefetch}) solo cancela si la consulta ya tiene datos: sin ellos devolvería la lectura colgada. Se cancela primero y se vuelve a pedir.
+  const retryPhone = async () => {
+    await queryClient.cancelQueries({ queryKey: ['my-phone', session?.user.id] });
+    void phone.refetch();
+  };
   const sessionLoaded = session !== undefined;
   const mode = useAppMode((s) => s.mode);
   const seenOnboarding = useOnboarding((s) => s.seen);
@@ -90,16 +96,24 @@ function Gate() {
   }, []);
 
   const ready = sessionLoaded && storesReady;
+  const loadingPhone = !!session && phone.isPending && !phone.isError;
+  const slow = useSlow(loadingPhone);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync().catch(() => {});
   }, [ready]);
 
   if (!ready) return null;
-  if (session && phone.isPending && !phone.isError) {
+  if (loadingPhone) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.bg }}>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: theme.spacing.md, backgroundColor: theme.colors.bg }}>
         <ActivityIndicator color={theme.colors.primary} />
+        {slow && (
+          <>
+            <Button label="Reintentar" variant="secondary" onPress={retryPhone} />
+            <Button label="Cerrar sesión" variant="secondary" onPress={() => signOut().catch(() => Alert.alert('No se pudo cerrar sesión', 'Inténtalo de nuevo.'))} />
+          </>
+        )}
       </View>
     );
   }
@@ -108,7 +122,8 @@ function Gate() {
       <View style={{ flex: 1, justifyContent: 'center', gap: theme.spacing.md, padding: theme.size.screenPadding, paddingTop: insets.top + theme.size.screenPadding, paddingBottom: insets.bottom + theme.size.screenPadding, backgroundColor: theme.colors.bg }}>
         <Text variant="title20">No pudimos cargar tu cuenta</Text>
         <Text muted>Revisa tu conexión e inténtalo de nuevo.</Text>
-        <Button label="Reintentar" onPress={() => phone.refetch()} loading={phone.isFetching} />
+        {/* Sin `loading`: con la lectura colgada el botón debe poder tocarse; cancela la consulta en vuelo y vuelve a pedir. */}
+        <Button label={phone.isFetching ? 'Reintentando…' : 'Reintentar'} onPress={retryPhone} />
         <Button label="Cerrar sesión" variant="secondary" onPress={() => signOut().catch(() => Alert.alert('No se pudo cerrar sesión', 'Inténtalo de nuevo.'))} />
       </View>
     );

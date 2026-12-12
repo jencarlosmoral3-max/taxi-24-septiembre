@@ -4,18 +4,22 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { router, usePathname, type Href } from 'expo-router';
 import { useEffect } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Alert, AppState, Platform } from 'react-native';
 
 import { useAppMode } from '@/store/appMode';
 import { useSession } from './auth';
-import { parseKind, routeFor, suppressInForeground } from './pushCore';
+import { createRegistrar, parseKind, routeFor, suppressInForeground } from './pushCore';
 import { esDemo } from './demo';
 import { supabase } from './supabase';
 
 const CHANNEL = 'pedidos'; // mismo id que android.notification.channel_id de la Edge Function push
 
 let pathname = '/';
-let registered: string | null = null;
+let uidNow: string | undefined; // cuenta con sesión en PushSync: el registro del token es por cuenta
+const registrar = createRegistrar(async (token, signal) => {
+  const { error } = await supabase.rpc('register_push_token', { p_token: token, p_platform: 'android' }).abortSignal(signal);
+  if (error) throw error;
+});
 
 Notifications.setNotificationHandler({
   handleNotification: async (n) => {
@@ -28,7 +32,8 @@ const supported = () => !esDemo() && Platform.OS === 'android' && Device.isDevic
 
 // Solo registra el token si el permiso ya esta concedido: pedirlo es askPushPermission (con una explicacion antes).
 async function register() {
-  if (!supported()) return;
+  const uid = uidNow;
+  if (!supported() || !uid) return;
   await Notifications.setNotificationChannelAsync(CHANNEL, {
     name: 'Pedidos y viajes',
     importance: AndroidImportance.HIGH,
@@ -38,9 +43,18 @@ async function register() {
   if ((await Notifications.getPermissionsAsync()).status !== 'granted') return;
   const t = await Notifications.getDevicePushTokenAsync(); // token FCM nativo
   if (typeof t.data !== 'string') return;
-  const { error } = await supabase.rpc('register_push_token', { p_token: t.data, p_platform: 'android' });
-  if (error) throw error;
-  registered = t.data;
+  await registrar.register(uid, t.data);
+}
+
+// Un registro fallido se reintenta con espera creciente (y al volver a primer plano, ver PushSync); el registrador no repite el que ya salió bien.
+const RETRY_MS = [15_000, 60_000, 300_000];
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+function registerWithRetry(attempt = 0) {
+  clearTimeout(retryTimer);
+  register().catch((e) => {
+    console.warn('[push] registro fallido (¿build sin GOOGLE_SERVICES_JSON?)', e);
+    if (attempt < RETRY_MS.length) retryTimer = setTimeout(() => registerWithRetry(attempt + 1), RETRY_MS[attempt]);
+  });
 }
 
 let asked = false;
@@ -65,19 +79,31 @@ export async function askPushPermission(why: string) {
 
 // Antes de cerrar sesión: este teléfono deja de recibir avisos de la cuenta. Nunca bloquea el cierre de sesión.
 export async function unregisterPush() {
+  let timedOut = false; // vencido el tope, la parte interna no puede tocar la sesión siguiente (unregister_push_token borraría el token de la otra cuenta)
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     // Tope de 3 s: sin red o sin Play Services el cierre de sesión no puede quedarse esperando.
     await Promise.race([
       (async () => {
-        const token = registered ?? (Platform.OS === 'android' ? ((await Notifications.getDevicePushTokenAsync()).data as string) : null);
-        if (token) await supabase.rpc('unregister_push_token', { p_token: token });
+        const known = registrar.current();
+        await registrar.stop(); // espera los registros en vuelo y bloquea los nuevos
+        const token = registrar.current() ?? known ?? (Platform.OS === 'android' ? ((await Notifications.getDevicePushTokenAsync()).data as string) : null);
+        if (token && !timedOut) await supabase.rpc('unregister_push_token', { p_token: token });
       })(),
-      new Promise<void>((resolve) => setTimeout(resolve, 3000)),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          timedOut = true;
+          resolve();
+        }, 3000);
+      }),
     ]);
   } catch (e) {
     console.warn('[push] no se pudo desregistrar el token', e);
+  } finally {
+    clearTimeout(timer);
   }
-  registered = null;
+  clearTimeout(retryTimer);
+  registrar.reset();
 }
 
 let handledId: string | null = null;
@@ -105,11 +131,20 @@ export function PushSync() {
 
   useEffect(() => {
     if (!uid) return;
-    register().catch((e) => console.warn('[push] registro fallido (¿build sin GOOGLE_SERVICES_JSON?)', e));
+    uidNow = uid;
+    registerWithRetry();
     // El conductor necesita los avisos de solicitudes desde el inicio; el pasajero los pide al hacer su primer viaje (RideSync).
     if (mode === 'driver') askPushPermission('Te avisamos cuando haya una solicitud de viaje cerca de ti.');
-    const refresh = Notifications.addPushTokenListener(() => register().catch(() => {}));
-    return () => refresh.remove();
+    const refresh = Notifications.addPushTokenListener((t) => {
+      if (supported() && typeof t.data === 'string') registrar.register(uid, t.data).catch(() => {}); // usa el token del evento: pedirlo de nuevo lo re-emite
+    });
+    const foreground = AppState.addEventListener('change', (s) => s === 'active' && registerWithRetry());
+    return () => {
+      clearTimeout(retryTimer);
+      foreground.remove();
+      refresh.remove();
+      uidNow = undefined;
+    };
   }, [uid, mode]);
 
   useEffect(() => {

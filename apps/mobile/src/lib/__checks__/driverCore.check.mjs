@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/driverCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { applicationState, heartbeatFailure, locationIntervalMs, buildApplication, DOC_TYPE, fromYmd, toYmd, docPath, driverTag, MAX_PHOTO_BYTES, offerRemainingMs, parseApplication, parseRequest, parseStartResult, photoMeta, PHOTO_KEYS, remainingM, summarizeEarnings, uploadErrorCode } from '../driverCore.ts';
+import { pendingApplication, applicationState, heartbeatFailure, locationIntervalMs, buildApplication, DOC_TYPE, fromYmd, toYmd, docPath, driverTag, MAX_PHOTO_BYTES, offerRemainingMs, parseApplication, parseRequest, parseStartResult, photoMeta, PHOTO_KEYS, remainingM, summarizeEarnings, uploadErrorCode } from '../driverCore.ts';
 import { rideErrorCode, rideErrorMessage, staleMinutes, GENERIC_ERROR } from '../rideCore.ts';
 
 const UID = '11111111-2222-3333-4444-555555555555';
@@ -130,4 +130,13 @@ assert.equal(heartbeatFailure('documents_expired', true), 'ignore'); // en viaje
 assert.equal(heartbeatFailure('implausible_location', false), 'ignore');
 assert.equal(heartbeatFailure(undefined, false), 'count');
 assert.equal(heartbeatFailure('network', true), 'count');
+// Solicitud recién enviada: "pendiente" no es "sin solicitud" (tiene vehículo) y normaliza como el payload
+const pend = pendingApplication({ name: 'A', ci: ' 123a ', member: '7', ownership: 'hired', ownerName: ' Juan ', kind: 'moto', plate: 'ab-12 c', brand: 'X', model: 'Y', color: 'rojo', year: '2020', ruat: 'r' }, { soat: new Date(2030, 0, 5) });
+assert.equal(applicationState(pend), 'pending');
+assert.equal(pend.ci, '123A');
+assert.equal(pend.vehicle.plate, 'AB12C');
+assert.equal(pend.vehicle.year, 2020);
+assert.equal(pend.vehicle.ownerName, 'Juan');
+assert.equal(pend.vehicle.soatExpiresAt, '2030-01-05');
+assert.equal(pend.vehicle.inspectionExpiresAt, null);
 console.log('driverCore.check OK');

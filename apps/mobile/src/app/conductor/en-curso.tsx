@@ -49,7 +49,7 @@ function EnCursoSinMapa({ rideId, origin, destination, dropoff }: { rideId: stri
       <Button
         label="Finalizar viaje"
         loading={busy}
-        onPress={() => confirmAction('¿Finalizar el viaje?', 'Pasarás a cobrar al pasajero.', 'Finalizar', () => run(() => completeRide(rideId)))}
+        onPress={() => confirmAction('¿Finalizar el viaje?', 'Pasarás a cobrar al pasajero.', 'Finalizar', () => run(() => completeRide(rideId), { to: 'completed', rideId }))}
       />
     </NoMapPanel>
   );
@@ -140,7 +140,7 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
       <Button
         label="Finalizar viaje"
         loading={busy}
-        onPress={() => confirmAction('¿Finalizar el viaje?', 'Pasarás a cobrar al pasajero.', 'Finalizar', () => run(() => completeRide(rideId)))}
+        onPress={() => confirmAction('¿Finalizar el viaje?', 'Pasarás a cobrar al pasajero.', 'Finalizar', () => run(() => completeRide(rideId), { to: 'completed', rideId }))}
       />
     </MapScreen>
   );

@@ -34,7 +34,7 @@ export default function Phone() {
       if (error) throw error;
     },
     // El gate redirige solo cuando get_my_phone devuelve el numero.
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['my-phone', userId] }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['my-phone', userId] }),
     onError: (e: { code?: string; message?: string }) => setServerError(messageFor(e)),
   });
 
