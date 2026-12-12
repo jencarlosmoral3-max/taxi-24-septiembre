@@ -1,12 +1,13 @@
 import { Camera, Marker } from '@maplibre/maplibre-react-native';
 import { Redirect, useLocalSearchParams } from 'expo-router';
-import { Alert, Linking, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Button, Text, VyroMap } from '@/components';
 import { CommonScreen, rowStyles } from '@/components/CommonScreen';
 import { useIsAdmin } from '@/lib/auth';
 import { useResolveSos, useSosAlert, useSosContact, useSosRide } from '@/lib/adminSos';
 import { formatDateTime } from '@/lib/commonExtras';
+import { openUrl } from '@/lib/driverFlow';
 import { isUuid } from '@/lib/pushCore';
 import { rideErrorMessage } from '@/lib/rideCore';
 import { useTripDriver } from '@/lib/useRide';
@@ -33,7 +34,8 @@ function SosDetail({ id }: { id: string }) {
   const a = alert.data;
   const contact = useSosContact(id, !!a);
   const ride = useSosRide(a?.ride_id);
-  const driver = useTripDriver(ride.data?.driverId, ride.data?.vehicleId).data;
+  const driverQ = useTripDriver(ride.data?.driverId, ride.data?.vehicleId);
+  const driver = driverQ.data;
   const resolve = useResolveSos(id);
 
   if (!isUuid(id) || (alert.isSuccess && !a)) {
@@ -59,7 +61,10 @@ function SosDetail({ id }: { id: string }) {
   }
 
   const pos = a.lat != null && a.lng != null ? ([a.lng, a.lat] as [number, number]) : null;
-  const call = (phone: string) => Linking.openURL(`tel:+${phone.replace(/\D/g, '')}`).catch(() => Alert.alert('No se pudo llamar', 'Inténtalo de nuevo.'));
+  const call = (phone: string) => openUrl(`tel:+${phone.replace(/\D/g, '')}`);
+  // Vehículo y placa: cargando, error con Reintentar o dato (sin conductor asignado queda '—').
+  const vehicleErr = ride.isError || driverQ.isError;
+  const vehicleLoading = !vehicleErr && (ride.isPending || (!!ride.data?.driverId && driverQ.isPending));
   const vehicle = driver ? [driver.brand, driver.model, driver.color].filter(Boolean).join(' ') || '—' : '—';
   const c = contact.data;
   return (
@@ -89,8 +94,19 @@ function SosDetail({ id }: { id: string }) {
             <Field label="Destino" value={a.destination_text ?? '—'} />
             <Field label="Pasajero" value={a.passenger_name ?? '—'} />
             <Field label="Conductor" value={a.driver_name ?? '—'} />
-            <Field label="Vehículo" value={vehicle} />
-            <Field label="Placa" value={driver?.plate ?? '—'} />
+            {vehicleErr ? (
+              <>
+                <Text accessibilityRole="alert">{rideErrorMessage(ride.error ?? driverQ.error)}</Text>
+                <Button label="Reintentar" variant="secondary" onPress={() => void (ride.isError ? ride.refetch() : driverQ.refetch())} />
+              </>
+            ) : vehicleLoading ? (
+              <Text muted accessibilityLiveRegion="polite">Cargando vehículo…</Text>
+            ) : (
+              <>
+                <Field label="Vehículo" value={vehicle} />
+                <Field label="Placa" value={driver?.plate ?? '—'} />
+              </>
+            )}
           </>
         ) : (
           <Text muted>Sin viaje asociado.</Text>
