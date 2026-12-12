@@ -276,27 +276,27 @@ function PassengerHome() {
             ) : undefined
           }
         >
-          {notice}
-          {!mapError && __DEV__ && (
-            <Link href="/dev-components" style={styles.link}>
-              <Text variant="body14Medium" muted>
-                Componentes (dev)
+        {notice}
+        {!mapError && __DEV__ && (
+          <Link href="/dev-components" style={styles.link}>
+            <Text variant="body14Medium" muted>
+              Componentes (dev)
+            </Text>
+          </Link>
+        )}
+        {!mapError && (pickup || needsConfirm) && (
+          <View style={styles.pickup} accessible accessibilityLabel={origin ? `Recogida: ${origin.name}` : needsConfirm ? 'Recogida sin confirmar' : 'Buscando dirección de recogida'}>
+            <MaterialCommunityIcons name="map-marker-outline" size={theme.size.icon} color={theme.colors.textMuted} />
+            {resolving ? (
+              <ActivityIndicator color={theme.colors.primary} />
+            ) : (
+              <Text variant="body14" muted numberOfLines={origin ? 1 : 2} style={styles.flex}>
+                {origin ? `Recogida: ${origin.name}` : 'Mueve el mapa o confirma el punto de recogida'}
               </Text>
-            </Link>
-          )}
-          {!mapError && (pickup || needsConfirm) && (
-            <View style={styles.pickup} accessible accessibilityLabel={origin ? `Recogida: ${origin.name}` : needsConfirm ? 'Recogida sin confirmar' : 'Buscando dirección de recogida'}>
-              <MaterialCommunityIcons name="map-marker-outline" size={theme.size.icon} color={theme.colors.textMuted} />
-              {resolving ? (
-                <ActivityIndicator color={theme.colors.primary} />
-              ) : (
-                <Text variant="body14" muted numberOfLines={origin ? 1 : 2} style={styles.flex}>
-                  {origin ? `Recogida: ${origin.name}` : 'Mueve el mapa o confirma el punto de recogida'}
-                </Text>
-              )}
-            </View>
-          )}
-          {!mapError && (
+            )}
+          </View>
+        )}
+        {!mapError && (
           <Tap
             accessibilityLabel={destination ? `Destino: ${destination.name}. Cambiar` : '¿A dónde vas?'}
             accessibilityHint="Abre la búsqueda de destino"
@@ -317,8 +317,8 @@ function PassengerHome() {
               <MaterialCommunityIcons name="magnify" size={theme.size.icon + 2} color={theme.colors.onPrimary} />
             </View>
           </Tap>
-          )}
-          {!mapError && !compact && (
+        )}
+        {!mapError && !compact && (
           <View style={styles.shortcuts}>
             {SAVED_KINDS.map((k) => (
               <Shortcut
@@ -332,21 +332,21 @@ function PassengerHome() {
               />
             ))}
           </View>
-          )}
-          {!mapError && !compact && !!recent && (
-            <Tap
-              accessibilityLabel={`${recent.name}. ${recent.address}`}
-              onPress={() => {
-                setDestination(recent);
-                if (origin) router.push('/viaje/tarifa');
-              }}
-              style={styles.recent}
-            >
-              <MaterialCommunityIcons name="history" size={theme.size.icon} color={theme.colors.textMuted} />
-              <Text variant="body16Medium" numberOfLines={1} style={styles.flex}>{recent.name}</Text>
-              {!!recent.address && <Text variant="body14" muted numberOfLines={1} style={styles.recentAddress}>{recent.address}</Text>}
-            </Tap>
-          )}
+        )}
+        {!mapError && !compact && !!recent && (
+          <Tap
+            accessibilityLabel={`${recent.name}. ${recent.address}`}
+            onPress={() => {
+              setDestination(recent);
+              if (origin) router.push('/viaje/tarifa');
+            }}
+            style={styles.recent}
+          >
+            <MaterialCommunityIcons name="history" size={theme.size.icon} color={theme.colors.textMuted} />
+            <Text variant="body16Medium" numberOfLines={1} style={styles.flex}>{recent.name}</Text>
+            {!!recent.address && <Text variant="body14" muted numberOfLines={1} style={styles.recentAddress}>{recent.address}</Text>}
+          </Tap>
+        )}
       </MapSheet>
     </View>
   );
