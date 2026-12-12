@@ -165,6 +165,7 @@ begin
   if v_uid is null or not exists (select 1 from public.drivers d where d.profile_id = v_uid and d.status = 'approved') then
     raise exception 'not_allowed' using errcode = '42501';
   end if;
+  perform pg_advisory_xact_lock(hashtextextended('offer:' || v_uid, 0)); -- dos ofertas simultáneas del mismo conductor no dejan dos activas
   if not exists (select 1 from private.contact_phones where profile_id = v_uid) then
     raise exception 'phone_required' using errcode = 'P0001';
   end if;
@@ -300,6 +301,9 @@ begin
   if (select count(*) from public.rides r where r.passenger_id = v_uid and r.status <> 'cancelled_driver' and r.created_at > now() - interval '10 minutes') >= 5 then
     raise exception 'rate_limited' using errcode = 'P0001';
   end if;
+  if (select count(*) from public.rides r where r.passenger_id = v_uid and r.created_at > now() - interval '10 minutes') >= 15 then
+    raise exception 'rate_limited' using errcode = 'P0001'; -- tope absoluto, incluidos los cancelled_driver
+  end if;
 
   begin
     insert into public.rides (passenger_id, origin, destination, origin_text, destination_text, offered_fare_cents,
@@ -374,10 +378,10 @@ begin
       end if;
       return;
     end if;
-    -- Ancla de más de 2 min y sin viaje: se acepta y se reancla (un teléfono apagado no debe quedar invisible). El salto sigue acotado a uno
-    -- cada 2 min, así que no sirve para saltar entre orígenes de pasajeros; con viaje activo la regla se mantiene para no falsear la ruta.
+    -- Ancla de más de 5 min y sin viaje: se acepta y se reancla (un teléfono apagado no debe quedar invisible). No impide saltar entre
+    -- ciudades: solo lo acota a un salto cada 5 min. Con viaje activo la regla se mantiene para no falsear la ruta.
     if extensions.st_distance(v_prev.location, v_loc) / extract(epoch from now() - v_prev.updated_at) * 3.6 > 120
-       and not (v_ride is null and v_prev.updated_at < now() - interval '2 minutes') then
+       and not (v_ride is null and v_prev.updated_at < now() - interval '5 minutes') then
       raise exception 'implausible_location' using errcode = 'P0001';
     end if;
   end if;
@@ -464,6 +468,7 @@ declare
   v_ride public.rides;
   v_cfg public.app_config;
   v_near record;
+  v_hot uuid[];
 begin
   if private.is_anon() then raise exception 'not_allowed' using errcode = '42501'; end if;
   select * into v_ride from public.rides where id = p_ride_id for update;
@@ -483,10 +488,12 @@ begin
   update public.rides set offered_fare_cents = p_fare_cents, fare_raises = fare_raises + 1,
     expires_at = now() + make_interval(secs => v_cfg.ride_ttl_s) where id = p_ride_id;
   -- Las ofertas vivas eran sobre la tarifa anterior: se vencen y los conductores vuelven a ofertar.
-  update public.ride_offers set status = 'expired' where ride_id = p_ride_id and status = 'active';
+  with u as (update public.ride_offers set status = 'expired' where ride_id = p_ride_id and status = 'active' returning driver_id)
+  select array_agg(driver_id) into v_hot from u;
 
-  perform set_config('vyro.skip_push', '1', true); -- el broadcast sale; el push FCM no (hasta 10 subidas x 25 conductores)
+  -- Broadcast a todos; push FCM solo a quienes tenían oferta viva (interesados, quizá en segundo plano): evita hasta 10 subidas x 25 conductores.
   for v_near in select * from private.nearby_driver_ids(p_ride_id) loop
+    perform set_config('vyro.skip_push', case when v_near.driver_id = any (coalesce(v_hot, '{}')) then '' else '1' end, true);
     perform private.notify('driver:' || v_near.driver_id, 'ride_requested', jsonb_build_object(
       'ride_id', p_ride_id, 'origin_text', v_ride.origin_text, 'destination_text', v_ride.destination_text,
       'offered_fare_cents', p_fare_cents, 'distance_m', round(v_near.distance_m::numeric),
@@ -507,6 +514,7 @@ declare
   v_id uuid;
   v_ride uuid;
   v_loc extensions.geography;
+  v_lt text := current_setting('lock_timeout');
 begin
   if private.is_anon() then raise exception 'not_allowed' using errcode = '42501'; end if;
   if v_uid is null or not exists (select 1 from public.profiles p where p.id = v_uid and p.deleted_at is null) then
@@ -539,6 +547,7 @@ begin
 
   -- Push a cada admin con token. El payload solo lleva ids (pasa por servidores de Google). Un fallo aquí nunca rompe el SOS.
   begin
+    perform set_config('lock_timeout', '1000', true); -- el insert toma KEY SHARE sobre el perfil del admin: no esperar más de 1 s (el SOS ya está guardado)
     insert into private.push_outbox (user_id, kind, payload)
     select u.id, 'sos', jsonb_build_object('event_id', v_id, 'ride_id', v_ride)
     from auth.users u
@@ -546,6 +555,7 @@ begin
   exception when others then
     raise warning 'sos push enqueue failed: %', sqlerrm;
   end;
+  perform set_config('lock_timeout', v_lt, true);
   perform private.notify('admin:sos', 'sos', jsonb_build_object(
     'event_id', v_id, 'user_id', v_uid, 'ride_id', v_ride, 'lat', p_lat, 'lng', p_lng));
   return v_id;
@@ -580,8 +590,9 @@ begin
   -- conductor (los CHECK de rides lo permiten: conserva driver_id/accepted_offer_id) y NO como completed, para no sumar ganancias.
   for v_ride in
     with u as (
-      update public.rides set status = 'cancelled_driver', cancelled_at = now(), cancel_reason = 'Cierre automático: viaje sin finalizar'
-      where id in (select r.id from public.rides r where r.status = 'in_progress' and r.started_at < now() - interval '12 hours' for update skip locked)
+      update public.rides set status = 'cancelled_driver', cancelled_at = now(), cancel_reason = 'auto_closed' -- código fijo: la app lo traduce
+      -- no key update con for update chocaba con upsert_driver_location por la FK de ride_track_points
+      where id in (select r.id from public.rides r where r.status = 'in_progress' and r.started_at < now() - interval '12 hours' for no key update skip locked)
       returning id, passenger_id, driver_id, status, cancel_reason)
     select * from u
   loop
@@ -638,10 +649,10 @@ begin
   select * into v_ride from public.rides where id = p_ride_id for update;
   if not found then raise exception 'ride_not_found' using errcode = 'P0001'; end if;
   if v_ride.status not in ('assigned', 'driver_arrived', 'in_progress') then raise exception 'invalid_transition' using errcode = 'P0001'; end if;
-  update public.rides set status = 'cancelled_driver', cancelled_at = now(), cancel_reason = v_reason where id = p_ride_id;
+  update public.rides set status = 'cancelled_driver', cancelled_at = now(), cancel_reason = 'admin_closed' where id = p_ride_id; -- el texto libre solo va a admin_audit
   insert into private.admin_audit (admin_id, action, target, detail)
   values (auth.uid(), 'ride_closed', p_ride_id, jsonb_build_object('reason', v_reason, 'from_status', v_ride.status));
-  v_payload := jsonb_build_object('ride_id', p_ride_id, 'status', 'cancelled_driver', 'reason', v_reason);
+  v_payload := jsonb_build_object('ride_id', p_ride_id, 'status', 'cancelled_driver', 'reason', 'admin_closed');
   perform private.notify('rider:' || v_ride.passenger_id, 'ride_cancelled', v_payload);
   perform private.notify('driver:' || v_ride.driver_id, 'ride_cancelled', v_payload);
   perform private.notify('trip:' || p_ride_id, 'ride_cancelled', v_payload);
@@ -649,7 +660,42 @@ end $$;
 revoke all on function public.admin_close_ride(uuid, text) from public, anon;
 grant execute on function public.admin_close_ride(uuid, text) to authenticated;
 
--- push_claim: un aviso 'sos' vale 30 min (y hasta 30 intentos, uno por minuto vía cron); el resto sigue en 2 min / 5 intentos.
+-- get_ride_offers: solo ofertas de conductores en línea con ubicación fresca.
+create or replace function public.get_ride_offers(p_ride_id uuid)
+ RETURNS SETOF jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if private.is_anon() then raise exception 'not_allowed' using errcode = '42501'; end if;
+  if auth.uid() is null or not exists (select 1 from public.rides r where r.id = p_ride_id and r.passenger_id = auth.uid()) then
+    raise exception 'not_allowed' using errcode = '42501';
+  end if;
+  return query
+    select jsonb_build_object(
+      'offer_id', o.id, 'price_cents', o.price_cents, 'expires_at', o.expires_at,
+      'driver_full_name', p.full_name, 'rating_avg', p.rating_avg, 'rating_count', p.rating_count,
+      'union_member_number', d.union_member_number,
+      'vehicle_brand', v.brand, 'vehicle_model', v.model, 'vehicle_color', v.color, 'vehicle_plate', v.plate,
+      'vehicle_kind', v.kind, 'ownership', v.ownership,
+      'soat_valid', coalesce(v.soat_expires_at >= private.today_bo(), false),
+      'inspection_valid', coalesce(v.inspection_expires_at >= private.today_bo(), false),
+      'ruat_registered', coalesce(btrim(v.ruat) <> '', false))
+    from public.ride_offers o
+    join public.profiles p on p.id = o.driver_id
+    join public.drivers d on d.profile_id = o.driver_id and d.status = 'approved'
+    cross join lateral private.active_vehicle(o.driver_id) v
+    where o.ride_id = p_ride_id and o.status = 'active' and o.expires_at > now()
+      and v.kind = (select r.service_kind from public.rides r where r.id = p_ride_id)
+      and private.vehicle_docs_valid(v.soat_expires_at, v.inspection_expires_at)
+      -- mismo criterio que accept_offer: no mostrar lo que siempre fallaría con driver_unavailable
+      and exists (select 1 from public.driver_locations dl where dl.driver_id = o.driver_id and dl.is_online
+                  and dl.updated_at > now() - private.location_max_age())
+    order by o.price_cents, o.created_at;
+end $function$;
+
+-- push_claim: un aviso 'sos' va primero, vale 30 min, hasta 30 intentos y su reclamo dura 45 s (> timeout HTTP de 30 s; con el cron de 60 s, un intento por minuto); el resto sigue en 2 min / 5 intentos.
 create or replace function public.push_claim(p_limit integer default 50)
 returns table (id bigint, kind text, payload jsonb, tokens text[], sent_tokens text[])
 language plpgsql security definer set search_path = '' as $$
@@ -662,8 +708,8 @@ begin
                    where x.sent_at is null
                      and x.attempts < case when x.kind = 'sos' then 30 else 5 end
                      and x.created_at > now() - case when x.kind = 'sos' then interval '30 minutes' else interval '2 minutes' end
-                     and (x.claimed_at is null or x.claimed_at < now() - interval '1 minute')
-                   order by x.id limit least(greatest(p_limit, 1), 200) for update skip locked)
+                     and (x.claimed_at is null or x.claimed_at < now() - case when x.kind = 'sos' then interval '45 seconds' else interval '1 minute' end)
+                   order by (x.kind = 'sos') desc, x.id limit least(greatest(p_limit, 1), 200) for update skip locked)
     returning o.id, o.user_id, o.kind, o.payload, o.sent_tokens
   ), t as (
     select c.id, c.kind, c.payload, c.sent_tokens, array(select pt.token from private.push_tokens pt where pt.user_id = c.user_id) as tokens from c
@@ -679,7 +725,7 @@ language plpgsql security definer set search_path = '' as $$
 declare v_url text; v_secret text;
 begin
   if not exists (select 1 from private.push_outbox o where o.kind = 'sos' and o.sent_at is null and o.attempts < 30
-                 and o.created_at > now() - interval '30 minutes' and (o.claimed_at is null or o.claimed_at < now() - interval '1 minute')) then
+                 and o.created_at > now() - interval '30 minutes' and (o.claimed_at is null or o.claimed_at < now() - interval '45 seconds')) then
     return;
   end if;
   select value into v_url from private.push_config where key = 'url';

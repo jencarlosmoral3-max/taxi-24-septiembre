@@ -1,13 +1,13 @@
 begin;
-select plan(86);
+select plan(103);
 
 -- Usuarios: pasajeros a1 b1 c1 d1; conductores e1 e2; ad admin con token; ae admin sin token; b2 no admin con token; f1 anónimo.
 create function pg_temp.id(p text) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-0000000000' || p)::uuid $$;
 insert into auth.users (id, instance_id, aud, role, phone, is_anonymous, raw_app_meta_data)
 select pg_temp.id(p), '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', '591700' || lpad(n::text, 5, '0'), p = 'f1',
        case when p in ('ad', 'ae') then '{"role":"admin"}'::jsonb else '{}'::jsonb end
-from unnest(array['a1','b1','c1','d1','e1','e2','ad','ae','b2','f1']) with ordinality as t(p, n);
-insert into public.profiles (id, full_name) select pg_temp.id(p), 'U ' || p from unnest(array['a1','b1','c1','d1','e1','e2','ad','ae','b2']) p
+from unnest(array['a1','b1','c1','d1','e1','e2','ad','ae','b2','f1','a2']) with ordinality as t(p, n);
+insert into public.profiles (id, full_name) select pg_temp.id(p), 'U ' || p from unnest(array['a1','b1','c1','d1','e1','e2','ad','ae','b2','a2']) p
 on conflict (id) do update set full_name = excluded.full_name;
 insert into private.contact_phones (profile_id, phone)
 select p.id, '591700' || lpad(row_number() over (order by p.id)::text, 5, '0') from public.profiles p;
@@ -19,7 +19,7 @@ insert into public.driver_locations (driver_id, location, is_online, updated_at)
   (pg_temp.id('e1'), 'SRID=4326;POINT(-63.180 -17.780)', true, now()), (pg_temp.id('e2'), 'SRID=4326;POINT(-63.185 -17.780)', true, now());
 insert into private.push_tokens (token, user_id, platform) values
   (repeat('1', 40), pg_temp.id('e1'), 'android'), (repeat('a', 40), pg_temp.id('ad'), 'android'),
-  (repeat('x', 40), pg_temp.id('b2'), 'android'), (repeat('p', 40), pg_temp.id('a1'), 'android');
+  (repeat('x', 40), pg_temp.id('b2'), 'android'), (repeat('p', 40), pg_temp.id('a1'), 'android'), (repeat('2', 40), pg_temp.id('e2'), 'android');
 
 create function pg_temp.login(u uuid, app_role text default null, anon boolean default false) returns void language plpgsql as $$
 begin
@@ -93,21 +93,21 @@ select throws_ok(format($$select public.withdraw_offer(%L)$$, pg_temp.g('o3')), 
 
 -- upsert_driver_location (4): con viaje activo la regla se mantiene aunque el ancla sea vieja; sin viaje y ancla > 2 min se reancla
 reset role;
-update public.driver_locations set updated_at = now() - interval '3 minutes' where driver_id = pg_temp.id('e1');
+update public.driver_locations set updated_at = now() - interval '6 minutes' where driver_id = pg_temp.id('e1');
 select pg_temp.login(pg_temp.id('e1'));
-select throws_ok($$select public.upsert_driver_location(-62.5, -17.78)$$, 'P0001', 'implausible_location', 'con viaje activo y ancla de 3 min: sigue rechazado');
+select throws_ok($$select public.upsert_driver_location(-62.5, -17.78)$$, 'P0001', 'implausible_location', 'con viaje activo y ancla de 6 min: sigue rechazado');
 reset role;
 update public.driver_locations set updated_at = now() - interval '10 seconds' where driver_id = pg_temp.id('e2');
 select pg_temp.login(pg_temp.id('e2'));
 select throws_ok($$select public.upsert_driver_location(-62.5, -17.78)$$, 'P0001', 'implausible_location', 'ancla de 10 s: salto rechazado');
 reset role;
-update public.driver_locations set updated_at = now() - interval '1 minute' where driver_id = pg_temp.id('e2');
+update public.driver_locations set updated_at = now() - interval '4 minutes' where driver_id = pg_temp.id('e2');
 select pg_temp.login(pg_temp.id('e2'));
-select throws_ok($$select public.upsert_driver_location(-62.5, -17.78)$$, 'P0001', 'implausible_location', 'ancla de 1 min: no se relaja');
+select throws_ok($$select public.upsert_driver_location(-62.5, -17.78)$$, 'P0001', 'implausible_location', 'ancla de 4 min: no se relaja (umbral 5 min)');
 reset role;
-update public.driver_locations set updated_at = now() - interval '3 minutes' where driver_id = pg_temp.id('e2');
+update public.driver_locations set updated_at = now() - interval '6 minutes' where driver_id = pg_temp.id('e2');
 select pg_temp.login(pg_temp.id('e2'));
-select lives_ok($$select public.upsert_driver_location(-62.5, -17.78)$$, 'ancla de 3 min sin viaje: se acepta');
+select lives_ok($$select public.upsert_driver_location(-62.5, -17.78)$$, 'ancla de 6 min sin viaje: se acepta');
 reset role;
 select ok((select extensions.st_x(location::extensions.geometry) from public.driver_locations where driver_id = pg_temp.id('e2')) > -62.6 and (select updated_at > now() - interval '5 seconds' from public.driver_locations where driver_id = pg_temp.id('e2')), 'el ancla se reseteó a la posición nueva');
 update public.driver_locations set location = 'SRID=4326;POINT(-63.185 -17.780)', updated_at = now() where driver_id = pg_temp.id('e2');
@@ -142,6 +142,41 @@ select lives_ok($$select pg_temp.put('r5', public.create_ride(-63.18, -17.78, -6
 select lives_ok(format($$select public.cancel_ride(%L)$$, pg_temp.g('r5')), 'a1 cancela r5');
 select throws_ok($$select public.create_ride(-63.18, -17.78, -63.19, -17.79, 'Casa', 'Centro', 1500)$$, 'P0001', 'rate_limited', 'con 5 propios no cancelled_driver sí hay rate_limited');
 
+-- create_ride: tope absoluto de 15 por 10 min contando también cancelled_driver (3)
+reset role;
+do $$
+declare i int; v_r uuid; v_o uuid;
+begin
+  for i in 1..14 loop
+    insert into public.rides (passenger_id, origin, destination, offered_fare_cents, expires_at)
+    values (pg_temp.id('a2'), 'SRID=4326;POINT(-63.18 -17.78)', 'SRID=4326;POINT(-63.19 -17.79)', 1000, now() + interval '1 minute') returning id into v_r;
+    insert into public.ride_offers (ride_id, driver_id, price_cents, expires_at) values (v_r, pg_temp.id('e2'), 1000, now() + interval '1 minute') returning id into v_o;
+    update public.ride_offers set status = 'accepted' where id = v_o;
+    update public.rides set status = 'cancelled_driver', driver_id = pg_temp.id('e2'), accepted_offer_id = v_o, cancelled_at = now() where id = v_r;
+  end loop;
+end $$;
+select pg_temp.login(pg_temp.id('a2'));
+select lives_ok($$select pg_temp.put('r6', public.create_ride(-63.18, -17.78, -63.19, -17.79, 'Casa', 'Centro', 1500))$$, '14 cancelled_driver no activan el límite de 5: el pedido 15 pasa');
+select lives_ok(format($$select public.cancel_ride(%L)$$, pg_temp.g('r6')), 'a2 cancela r6');
+select throws_ok($$select public.create_ride(-63.18, -17.78, -63.19, -17.79, 'Casa', 'Centro', 1500)$$, 'P0001', 'rate_limited', 'con 15 pedidos en 10 min (todos contados): rate_limited');
+
+-- get_ride_offers solo muestra conductores en línea con ubicación fresca (3)
+reset role;
+update public.driver_locations set updated_at = now() where driver_id = pg_temp.id('e2');
+select pg_temp.login(pg_temp.id('b1'));
+select lives_ok($$select pg_temp.put('r7', public.create_ride(-63.18, -17.78, -63.19, -17.79, 'Casa', 'Centro', 1500))$$, 'b1 crea r7');
+select pg_temp.login(pg_temp.id('e2'));
+select lives_ok(format($$select public.make_offer(%L, 1500)$$, pg_temp.g('r7')), 'e2 oferta a r7');
+select pg_temp.login(pg_temp.id('b1'));
+select is((select count(*)::int from public.get_ride_offers(pg_temp.g('r7'))), 1, 'e2 en línea: su oferta se lista');
+reset role;
+update public.driver_locations set updated_at = now() - interval '5 minutes' where driver_id = pg_temp.id('e2');
+select pg_temp.login(pg_temp.id('b1'));
+select is((select count(*)::int from public.get_ride_offers(pg_temp.g('r7'))), 0, 'e2 con ubicación vieja: no se lista');
+select lives_ok(format($$select public.cancel_ride(%L)$$, pg_temp.g('r7')), 'b1 cancela r7');
+reset role;
+update public.driver_locations set updated_at = now() where driver_id = pg_temp.id('e2');
+
 -- register_push_token (3)
 reset role;
 update private.push_tokens set updated_at = now() - interval '10 minutes' where token = repeat('p', 40);
@@ -155,18 +190,20 @@ select public.register_push_token(repeat('p', 40), 'android');
 reset role;
 select ok((select updated_at > now() - interval '1 minute' from private.push_tokens where token = repeat('p', 40)), 'pasada la hora: renueva updated_at');
 
--- raise_ride_fare: broadcast sí, push FCM no (4)
+-- raise_ride_fare: broadcast a todos; push solo a quien tenía oferta viva (5)
 reset role;
 update public.driver_locations set updated_at = now() where driver_id in (pg_temp.id('e1'), pg_temp.id('e2'));
 select pg_temp.login(pg_temp.id('c1'));
-select lives_ok($$select pg_temp.put('r3', public.create_ride(-63.18, -17.78, -63.19, -17.79, 'Casa', 'Centro', 1500))$$, 'c1 crea r3 (aviso a e1 con token)');
-reset role;
-select is((select count(*)::int from private.push_outbox where kind = 'ride_requested' and payload->>'ride_id' = pg_temp.g('r3')::text), 1, 'create_ride encola 1 push ride_requested');
+select lives_ok($$select pg_temp.put('r3', public.create_ride(-63.18, -17.78, -63.19, -17.79, 'Casa', 'Centro', 1500))$$, 'c1 crea r3 (aviso a e1 y e2 con token)');
+select pg_temp.login(pg_temp.id('e1'));
+select lives_ok(format($$select public.make_offer(%L, 1500)$$, pg_temp.g('r3')), 'e1 oferta a r3 (e2 no)');
 select pg_temp.login(pg_temp.id('c1'));
 select lives_ok(format($$select public.raise_ride_fare(%L, 1700)$$, pg_temp.g('r3')), 'c1 sube la tarifa');
 reset role;
-select is((select count(*)::int from private.push_outbox where kind = 'ride_requested' and payload->>'ride_id' = pg_temp.g('r3')::text), 1, 'la subida no encola push');
-select is((select count(*)::int from realtime.messages where event = 'ride_requested' and topic = 'driver:' || pg_temp.id('e1') and payload->>'ride_id' = pg_temp.g('r3')::text), 2, 'pero el broadcast sí sale (creación + subida)');
+select is((select array_agg(user_id order by user_id) from private.push_outbox where kind = 'ride_requested' and payload->>'ride_id' = pg_temp.g('r3')::text),
+  array[pg_temp.id('e1'), pg_temp.id('e1'), pg_temp.id('e2')]::uuid[], 'push: creación a e1 y e2; la subida solo a e1 (tenía oferta viva)');
+select is((select count(*)::int from realtime.messages where event = 'ride_requested' and topic in ('driver:' || pg_temp.id('e1'), 'driver:' || pg_temp.id('e2'))
+  and payload->>'ride_id' = pg_temp.g('r3')::text), 4, 'el broadcast sale a ambos en creación y subida');
 
 -- Viajes atascados: expire_stale cierra in_progress de más de 12 h; admin_close_ride (10 + 5)
 select pg_temp.login(pg_temp.id('e1'));
@@ -179,10 +216,11 @@ select is(public.expire_stale() ->> 'rides_closed', '0', 'in_progress de 11 h: n
 update public.rides set started_at = now() - interval '13 hours' where id = pg_temp.g('r3');
 select is(public.expire_stale() ->> 'rides_closed', '1', 'in_progress de 13 h: se cierra');
 select results_eq(format($$select status::text, cancel_reason, cancelled_at is not null, final_fare_cents is null from public.rides where id = %L$$, pg_temp.g('r3')),
-  $$values ('cancelled_driver', 'Cierre automático: viaje sin finalizar', true, true)$$, 'cancelación (no completed) con motivo');
+  $$values ('cancelled_driver', 'auto_closed', true, true)$$, 'cancelación (no completed) con motivo');
 select is((select count(*)::int from realtime.messages where event = 'ride_cancelled' and payload->>'ride_id' = pg_temp.g('r3')::text
   and topic in ('rider:' || pg_temp.id('c1'), 'driver:' || pg_temp.id('e1'), 'trip:' || pg_temp.g('r3'))), 3, 'notifica a pasajero, conductor y trip');
 select is((select count(*)::int from private.push_outbox where kind = 'ride_cancelled' and user_id = pg_temp.id('e1')), 1, 'el conductor con token recibe push de cancelación');
+select is((select payload->>'reason' from realtime.messages where event = 'ride_cancelled' and topic = 'rider:' || pg_temp.id('c1')), 'auto_closed', 'el payload lleva el código auto_closed');
 select is((select count(*)::int from public.rides where passenger_id = pg_temp.id('c1') and status = 'completed'), 0, 'no suma como viaje completado');
 
 -- admin_close_ride: viaje de d1 asignado con e1
@@ -204,7 +242,9 @@ select throws_ok($$select public.admin_close_ride('99999999-9999-9999-9999-99999
 select lives_ok(format($$select public.admin_close_ride(%L, 'conductor desaparecido hace horas')$$, pg_temp.g('r4')), 'admin cierra el viaje asignado');
 reset role;
 select results_eq(format($$select status::text, cancel_reason, final_fare_cents is null from public.rides where id = %L$$, pg_temp.g('r4')),
-  $$values ('cancelled_driver', 'conductor desaparecido hace horas', true)$$, 'queda cancelled_driver con el motivo');
+  $$values ('cancelled_driver', 'admin_closed', true)$$, 'queda cancelled_driver con código fijo (el texto libre no va en rides)');
+select is((select detail->>'reason' from private.admin_audit where action = 'ride_closed' and target = pg_temp.g('r4')), 'conductor desaparecido hace horas', 'el motivo libre queda solo en admin_audit');
+select is((select count(*)::int from realtime.messages where payload::text like '%desaparecido%'), 0, 'ningún payload realtime lleva el texto del admin');
 select is((select count(*)::int from private.admin_audit where action = 'ride_closed' and target = pg_temp.g('r4') and admin_id = pg_temp.id('ad')
   and detail->>'from_status' = 'assigned'), 1, 'auditado');
 select is((select count(*)::int from realtime.messages where event = 'ride_cancelled' and payload->>'ride_id' = pg_temp.g('r4')::text
@@ -233,9 +273,37 @@ update private.push_outbox set claimed_at = now() - interval '2 minutes' where k
 select is((select count(*)::int from public.push_claim(10)), 0, 'sos con 30 intentos ya no');
 update private.push_outbox set attempts = 0, created_at = now() - interval '31 minutes' where kind = 'sos';
 select is((select count(*)::int from public.push_claim(10)), 0, 'sos de más de 30 min no se reclama');
+-- push_claim da prioridad al sos aunque haya 50 avisos comunes anteriores
+delete from private.push_outbox;
+insert into private.push_outbox (user_id, kind, payload) select pg_temp.id('e1'), 'ride_cancelled', '{}' from generate_series(1, 50);
+insert into private.push_outbox (user_id, kind, payload) values (pg_temp.id('ad'), 'sos', '{}');
+select ok((select 'sos' = any (array_agg(kind)) from public.push_claim(50)), 'con 50 avisos comunes previos, push_claim(50) incluye el sos');
+delete from private.push_outbox;
+insert into private.push_outbox (user_id, kind, payload) select pg_temp.id('e1'), 'ride_cancelled', '{}' from generate_series(1, 5);
+insert into private.push_outbox (user_id, kind, payload) values (pg_temp.id('ad'), 'sos', '{}');
+select is((select kind from public.push_claim(1)), 'sos', 'el sos se reclama primero');
 -- Cron condicional: solo despacha si hay SOS pendiente (sin config no hace nada ni falla)
 select is((select count(*)::int from cron.job where jobname = 'vyro-push-sos' and schedule = '* * * * *'), 1, 'job pg_cron de reintento de SOS cada minuto');
 select lives_ok($$select private.push_kick_sos()$$, 'push_kick_sos sin config no falla');
+-- Con config: encola una llamada HTTP solo si hay un SOS vigente y sin reclamo reciente
+delete from private.push_outbox;
+insert into private.push_config values ('url', 'http://127.0.0.1:1/push'), ('secret', 'x') on conflict (key) do update set value = excluded.value;
+insert into private.push_outbox (user_id, kind, payload) values (pg_temp.id('ad'), 'sos', '{}');
+delete from net.http_request_queue; -- el insert anterior ya disparó el trigger de despacho
+select private.push_kick_sos();
+select is((select count(*)::int from net.http_request_queue), 1, 'SOS vigente: el cron encola una llamada a la Edge Function');
+delete from net.http_request_queue;
+update private.push_outbox set claimed_at = now() - interval '10 seconds';
+select private.push_kick_sos();
+select is((select count(*)::int from net.http_request_queue), 0, 'SOS reclamado hace 10 s (< 45 s): no se despacha');
+update private.push_outbox set claimed_at = now() - interval '50 seconds';
+select private.push_kick_sos();
+select is((select count(*)::int from net.http_request_queue), 1, 'reclamo de 50 s (> 45 s): se reintenta');
+delete from net.http_request_queue;
+update private.push_outbox set claimed_at = null, created_at = now() - interval '31 minutes';
+select private.push_kick_sos();
+select is((select count(*)::int from net.http_request_queue), 0, 'SOS vencido (31 min): no se despacha');
+delete from private.push_config;
 -- Un fallo al encolar nunca rompe trigger_sos
 alter table private.push_outbox add constraint t_no_sos check (kind <> 'sos') not valid;
 select pg_temp.login(pg_temp.id('b1'));
