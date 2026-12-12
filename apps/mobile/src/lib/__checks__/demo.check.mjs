@@ -57,10 +57,27 @@ assert.equal(r.status, 'assigned');
 assert.equal((await filas(clienteDemo.from('profiles').select('full_name').eq('id', r.driver_id).maybeSingle())).full_name, 'Conductor Demo Dos');
 assert.ok((await filas(clienteDemo.from('vehicles').select('*').eq('id', r.vehicle_id).maybeSingle())).plate.startsWith('DEMO-'));
 assert.equal(await okRpc('get_my_ride_pin', { p_ride_id: rideId }), PIN_DEMO);
-avanza(16);
+// Mensajes rápidos (pasajero): códigos por rol, idempotencia, límite de 5 s y respuesta simulada del conductor
+const msg = (ride, code, id) => ({ p_ride_id: ride, p_code: code, p_client_id: id });
+const MSG1 = '00000000-0000-4000-8000-00000000aa01';
+const mensajes = (ride) => filas(clienteDemo.from('ride_messages').select('id,sender_id,code,created_at').eq('ride_id', ride).order('created_at').abortSignal(new AbortController().signal));
+await falla('send_ride_message', msg(rideId, 'arriving', MSG1), 'invalid_code');
+await falla('send_ride_message', msg(rideId, 'hola', MSG1), 'invalid_input');
+await okRpc('send_ride_message', msg(rideId, 'at_door', MSG1));
+await okRpc('send_ride_message', msg(rideId, 'at_door', MSG1)); // reintento con el mismo id
+await falla('send_ride_message', msg(rideId, 'coming_2min', MSG1), 'invalid_input');
+await falla('send_ride_message', msg(rideId, 'coming_2min', '00000000-0000-4000-8000-00000000aa02'), 'message_rate_limited');
+assert.equal((await mensajes(rideId)).length, 1);
+avanza(4);
+let ms = await mensajes(rideId);
+assert.deepEqual(ms.map((m) => m.code), ['at_door', 'arriving']);
+assert.notEqual(ms[1].sender_id, ms[0].sender_id);
+assert.equal((await mensajes('otro')).length, 0);
+avanza(16); // 20 s desde la asignación
 assert.equal((await ultimo()).status, 'driver_arrived');
 avanza(10);
 assert.equal((await ultimo()).status, 'in_progress');
+await falla('send_ride_message', msg(rideId, 'at_door', '00000000-0000-4000-8000-00000000aa03'), 'invalid_transition');
 avanza(20);
 r = await ultimo();
 assert.equal(r.status, 'completed');
@@ -92,6 +109,12 @@ assert.equal(await filas(clienteDemo.from('ride_offers').select('*').eq('driver_
 const viaje = pedidos[0].rideId;
 await falla('start_ride', { p_ride_id: viaje, p_pin: PIN_DEMO }, 'invalid_transition');
 await okRpc('driver_arrived', { p_ride_id: viaje });
+// Mensajes rápidos (conductor): la respuesta simulada es la del pasajero
+await okRpc('send_ride_message', msg(viaje, 'outside', '00000000-0000-4000-8000-00000000bb01'));
+await falla('send_ride_message', msg(viaje, 'at_door', '00000000-0000-4000-8000-00000000bb02'), 'invalid_code');
+avanza(4);
+ms = await mensajes(viaje);
+assert.deepEqual(ms.map((m) => m.code), ['outside', 'coming_2min']);
 assert.deepEqual(parseStartResult(await okRpc('start_ride', { p_ride_id: viaje, p_pin: '0000' })), { ok: false, error: 'invalid_pin', attemptsLeft: 4 });
 assert.deepEqual(parseStartResult(await okRpc('start_ride', { p_ride_id: viaje, p_pin: PIN_DEMO })), { ok: true });
 assert.equal((await propio()).status, 'in_progress');

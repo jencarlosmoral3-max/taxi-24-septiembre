@@ -62,6 +62,16 @@ export async function accessToken(f: Fetch, sa: ServiceAccount, nowMs: number): 
 const bs = (cents: unknown) => typeof cents === "number" ? `Bs ${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}` : "";
 const cut = (v: unknown, n = 40) => typeof v === "string" ? (v.length > n ? v.slice(0, n - 1) + "…" : v) : "";
 
+// Textos de los mensajes rápidos (la base guarda solo el código). Sin nombres ni direcciones.
+const RIDE_MESSAGES: Record<string, { title: string; body: string }> = {
+  at_door: { title: "Tu pasajero", body: "Estoy en la puerta" },
+  coming_2min: { title: "Tu pasajero", body: "Voy en 2 min" },
+  cant_find_you: { title: "Tu pasajero", body: "No te encuentro" },
+  arriving: { title: "Tu conductor", body: "Ya estoy llegando" },
+  outside: { title: "Tu conductor", body: "Estoy afuera" },
+  traffic: { title: "Tu conductor", body: "Hay tráfico, demoro un poco" },
+};
+
 export function texts(kind: string, p: Record<string, unknown>): { title: string; body: string } | null {
   switch (kind) {
     case "ride_requested":
@@ -82,6 +92,10 @@ export function texts(kind: string, p: Record<string, unknown>): { title: string
       return { title: "Tu solicitud necesita cambios", body: "Abre Vyro para ver qué corregir." };
     case "sos":
       return { title: "Alerta SOS", body: "Alguien pidió ayuda. Revisa la alerta en Vyro o en el panel del sindicato." };
+    case "ride_message": {
+      const c = String(p.code); // código desconocido: sin push (no se envía texto raro)
+      return Object.hasOwn(RIDE_MESSAGES, c) ? RIDE_MESSAGES[c] : null;
+    }
     default:
       return null;
   }
@@ -94,11 +108,11 @@ export function buildMessage(token: string, kind: string, p: Record<string, unkn
     message: {
       token,
       notification: { title: t.title, body: t.body },
-      data: { kind, ride_id: String(p.ride_id ?? ""), ...(kind === "sos" ? { event_id: String(p.event_id ?? "") } : {}) },
+      data: { kind, ride_id: String(p.ride_id ?? ""), ...(kind === "sos" ? { event_id: String(p.event_id ?? "") } : {}), ...(kind === "ride_message" ? { from: String(p.from ?? "") } : {}) },
       android: {
         priority: "HIGH",
         ttl: kind === "sos" ? "1800s" : "120s", // un SOS vale lo mismo que su plazo de reintento en push_claim (30 min)
-        notification: { channel_id: CHANNEL, sound: "default", visibility: "PRIVATE", tag: String((kind === "sos" ? p.event_id : p.ride_id) ?? "") },
+        notification: { channel_id: CHANNEL, sound: "default", visibility: "PRIVATE", tag: kind === "ride_message" ? `msg:${String(p.ride_id ?? "")}` : String((kind === "sos" ? p.event_id : p.ride_id) ?? "") }, // un mensaje nuevo reemplaza al anterior del mismo viaje
       },
     },
   };

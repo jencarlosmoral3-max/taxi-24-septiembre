@@ -45,6 +45,16 @@ Deno.test("buildMessage: textos en español, data y prioridad alta", () => {
   eq([r.notification.title, r.notification.body], ["Tu solicitud necesita cambios", "Abre Vyro para ver qué corregir."]);
 });
 
+Deno.test("buildMessage: ride_message por código, tag por viaje y código desconocido sin push", () => {
+  const m = buildMessage("t", "ride_message", { ride_id: "r1", code: "traffic", from: "driver" })!.message;
+  eq(m.notification, { title: "Tu conductor", body: "Hay tráfico, demoro un poco" });
+  eq(m.data, { kind: "ride_message", ride_id: "r1", from: "driver" });
+  eq([m.android.priority, m.android.ttl, m.android.notification.tag], ["HIGH", "120s", "msg:r1"]);
+  eq(buildMessage("t", "ride_message", { ride_id: "r1", code: "at_door", from: "passenger" })!.message.notification, { title: "Tu pasajero", body: "Estoy en la puerta" });
+  for (const code of ["coming_2min", "cant_find_you", "arriving", "outside"]) eq(buildMessage("t", "ride_message", { ride_id: "r1", code })!.message.notification.body.length > 0, true);
+  for (const code of ["hola", undefined, null, "__proto__", "constructor", "toString"]) eq(buildMessage("t", "ride_message", { ride_id: "r1", code }), null);
+});
+
 type Call = { url: string };
 function mk(opts: { rows: unknown[]; fcm?: (token: string) => Response }) {
   clearCache();

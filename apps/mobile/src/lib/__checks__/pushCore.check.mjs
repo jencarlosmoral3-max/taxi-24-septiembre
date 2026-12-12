@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/pushCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { createRegistrar, isSosRoute, startupRouteSettled, isUuid, parseKind, routeFor, suppressInForeground } from '../pushCore.ts';
+import { createRegistrar, openAction, isSosRoute, startupRouteSettled, isUuid, parseKind, routeFor, suppressInForeground } from '../pushCore.ts';
 
 assert.equal(parseKind({ kind: 'ride_requested', ride_id: 'r' }), 'ride_requested');
 assert.equal(parseKind({ kind: 'otro' }), null);
@@ -109,3 +109,28 @@ assert.equal(signals[0].aborted, true);
 r4.register('u2', 'z').catch(() => {});
 assert.equal(signals[1].aborted, false);
 console.log('pushCore ok');
+
+// Mensajes rápidos: el destinatario es el rol contrario a `from`
+assert.equal(parseKind({ kind: 'ride_message', ride_id: 'r', from: 'driver' }), 'ride_message');
+assert.equal(routeFor('ride_message', 'passenger', { from: 'driver' }), '/viaje/en-camino');
+assert.equal(routeFor('ride_message', 'driver', { from: 'passenger' }), '/conductor/recoger');
+assert.equal(routeFor('ride_message', 'driver', { from: 'driver' }), null);
+assert.equal(routeFor('ride_message', 'passenger', { from: 'passenger' }), null);
+assert.equal(routeFor('ride_message', 'passenger', {}), null);
+assert.equal(routeFor('ride_message', 'driver'), null);
+// solo se oculta en la pantalla del destinatario (según `from`)
+assert.equal(suppressInForeground('ride_message', '/viaje/en-camino', { from: 'driver' }), true);
+assert.equal(suppressInForeground('ride_message', '/conductor/recoger', { from: 'passenger' }), true);
+assert.equal(suppressInForeground('ride_message', '/conductor/recoger', { from: 'driver' }), false);
+assert.equal(suppressInForeground('ride_message', '/viaje/en-camino', { from: 'passenger' }), false);
+assert.equal(suppressInForeground('ride_message', '/viaje/en-camino'), false);
+assert.equal(suppressInForeground('ride_message', '/viaje/en-camino', { from: 'constructor' }), false);
+assert.equal(suppressInForeground('ride_message', '/conductor', { from: 'passenger' }), false);
+
+// Tocar un aviso: no apilar la misma pantalla
+assert.equal(openAction('/viaje/en-camino', '/viaje/en-camino'), 'stay');
+assert.equal(openAction('/viaje/en-camino', '/viaje/esperando'), 'navigate');
+assert.equal(openAction('/conductor/recoger', '/conductor'), 'navigate');
+assert.equal(openAction(`/sos/${SOS_ID}`, `/sos/${SOS_ID}`), 'stay'); // el mismo SOS ya abierto
+assert.equal(openAction(`/sos/${SOS_ID}`, '/sos/1f8fad5b-d9cb-469f-a165-70867728950e'), 'navigate'); // otro SOS: se abre
+assert.equal(openAction(`/sos/${SOS_ID}`, '/'), 'navigate'); // arranque en frío: el guarda startupRouteSettled decide cuándo se llama
