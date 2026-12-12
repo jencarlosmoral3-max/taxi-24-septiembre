@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text } from '@/components';
 import { signInWithGoogle } from '@/lib/googleSignIn';
+import { LEGAL_BASE_URL } from '@/lib/tripShare';
 import { unionWhatsAppUrl } from '@/lib/unionContact';
 import { theme } from '@/theme/theme';
 
@@ -52,6 +53,17 @@ export default function Login() {
             Si no se abrió Google o no volvió a la app, inténtalo de nuevo.
           </Text>
         )}
+        <Text variant="body14" muted style={styles.center}>
+          Al continuar aceptas los{' '}
+          <Text variant="body14Medium" color={theme.colors.primary} accessibilityRole="link" onPress={() => Linking.openURL(`${LEGAL_BASE_URL}terminos/`).catch(() => {})}>
+            Términos
+          </Text>{' '}
+          y la{' '}
+          <Text variant="body14Medium" color={theme.colors.primary} accessibilityRole="link" onPress={() => Linking.openURL(`${LEGAL_BASE_URL}privacidad/`).catch(() => {})}>
+            Política de privacidad
+          </Text>
+          .
+        </Text>
         <Button label="Continuar con Google" onPress={onPress} loading={loading} />
         {!!helpUrl && (
           <Button
