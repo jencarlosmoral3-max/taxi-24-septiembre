@@ -6,7 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, RatingStars, Text, TextField } from '@/components';
 import { QrView } from '@/components/QrView';
 import { formatMoney } from '@/lib/money';
-import { shareQr, useQrImage, useRideQr } from '@/lib/qr';
+import { esDemo } from '@/lib/demo';
+import { getQrImage, shareQr, useQrImage, useRideQr } from '@/lib/qr';
 import { rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
 import { useHardwareBack, useRideGuard } from '@/lib/rideUi';
 import { rateRide } from '@/lib/rides';
@@ -32,17 +33,19 @@ export default function Fin() {
   const [sharing, setSharing] = useState(false);
   // Nadie escanea su propia pantalla: el QR se pasa a la app del banco con el menú de compartir.
   const toBank = async () => {
-    if (!qrImg.data) return;
+    if (esDemo()) return Alert.alert('Modo demo', 'Este QR es de ejemplo y no se puede pasar a un banco.');
     setSharing(true);
     try {
-      if (!(await shareQr(qrImg.data))) Alert.alert('No se pudo abrir el menú de compartir', 'Escanea el QR desde otro teléfono o paga en efectivo.');
+      // Se relee la ruta justo antes: si el conductor cambió o quitó su QR, no se comparte uno viejo.
+      const path = (await qrPath.refetch()).data;
+      if (!path) return Alert.alert('El QR ya no está disponible', 'Pídele a tu conductor que te lo muestre o paga en efectivo.');
+      if (!(await shareQr(await getQrImage(path)))) Alert.alert('No se pudo abrir el menú de compartir', 'Escanea el QR desde otro teléfono o paga en efectivo.');
     } catch (e) {
       Alert.alert('No pudimos pasar el QR a tu banco', rideErrorMessage(e));
     } finally {
       setSharing(false);
     }
   };
-
   // Cerrar = marcar el viaje como visto; la guarda de ruta lleva a inicio al quedar sin viaje.
   const done = () => {
     if (!ride) return;

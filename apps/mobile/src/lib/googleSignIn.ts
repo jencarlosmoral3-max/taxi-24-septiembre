@@ -4,6 +4,7 @@ import * as WebBrowser from 'expo-web-browser';
 
 import { activarDemo, esDemo } from '@/lib/demo';
 import { unregisterPush } from '@/lib/push';
+import { clearQrTemp, flushBeforeSignOut } from '@/lib/qr';
 import { goOfflineNow, stopBackgroundLocation, useDriverLocal } from '@/lib/useDriver';
 import { useRideSession } from '@/lib/useRide';
 import { queryClient } from '@/lib/queryClient';
@@ -82,6 +83,7 @@ async function limpiarLocal(modo: AppMode) {
   useAppMode.getState().setMode(modo);
   useDriverLocal.getState().wipe(); // si cambiaron de modo durante goOnline, nadie desmonta DriverSync para limpiarlo
   useRideSession.setState({ dismissed: [], driverPos: null });
+  clearQrTemp();
   usePendingPayments.getState().wipe(); // cobros declarados sin enviar: ids de viaje de la cuenta anterior
   queryClient.clear();
   await useTripDraft.persist.clearStorage();
@@ -106,7 +108,7 @@ export async function limpiarDemoPendiente() {
   // Con tope de 4 s (igual que Gate): un store que no reporte hidratacion no debe colgar esto.
   await Promise.race([
     Promise.all(
-      [useAppMode, useTripDraft, useProfileSetup, useDriverDraft, useRideSession].map(
+      [useAppMode, useTripDraft, useProfileSetup, useDriverDraft, useRideSession, usePendingPayments].map(
         (st) => new Promise<void>((ok) => (st.persist.hasHydrated() ? ok() : void st.persist.onFinishHydration(() => ok()))),
       ),
     ),
@@ -125,6 +127,7 @@ export async function signOut() {
   if (!demo && useDriverLocal.getState().online) await goOfflineNow(); // antes de cerrar la sesion: despues el servidor ya no acepta el aviso
   await stopBackgroundLocation(); // sin sesion la tarea no podria enviar y el servicio seguiria con su aviso
   if (!demo) await unregisterPush(); // antes de cerrar la sesion: despues el servidor ya no acepta el borrado del token
+  if (!demo) await flushBeforeSignOut(); // cobros declarados sin enviar: un intento antes de descartarlos (limpiarLocal los borra)
   const previo = demo ? await modoGuardado() : null;
   await supabase.auth.signOut({ scope: 'local' }); // en demo es el cierre falso: apaga la bandera
   await limpiarLocal(previo ?? 'passenger'); // en demo se restaura el modo elegido en el onboarding antes del login

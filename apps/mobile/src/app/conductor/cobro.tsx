@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { KeyboardAvoidingView, PixelRatio, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, RatingStars, Text, TextField } from '@/components';
@@ -7,8 +7,9 @@ import { QrView } from '@/components/QrView';
 import { useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
 import { formatMoney } from '@/lib/money';
 import { declarePayment, flushPayments, useMyQr } from '@/lib/qr';
-import type { PaymentMethod } from '@/lib/qrCore';
+import { canDeclareQr, qrSide, qrState, type PaymentMethod } from '@/lib/qrCore';
 import { rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
+import { useSlow } from '@/lib/useSlow';
 import { rateRide } from '@/lib/rides';
 import { useDriverPhase, usePassenger } from '@/lib/useDriver';
 import { useRideSession } from '@/lib/useRide';
@@ -26,10 +27,13 @@ function CobroView({ rideId, passengerId, offered }: { rideId: string; passenger
   const insets = useSafeAreaInsets();
   const passenger = usePassenger(passengerId).data;
   const [paid, setPaid] = useState(false);
-  const qr = useMyQr().data;
-  const { width } = useWindowDimensions();
-  const qrSize = Math.min(width - 2 * theme.size.screenPadding - 32, 300); // 32 = margen blanco del papel; a 360 dp queda en 288 dp
+  const myQr = useMyQr();
+  const qr = myQr.data;
+  const st = qrState(myQr);
+  const { width, height } = useWindowDimensions();
+  const qrSize = qrSide(width, height, PixelRatio.getFontScale(), insets.top, insets.bottom); // cálculo en qrCore: cabe sin desplazar
   const unsent = usePendingPayments((s) => rideId in s.items);
+  const unsentSlow = useSlow(unsent); // el aviso solo si el envío tarda o falló
   useEffect(() => void flushPayments(), []); // reenvía cobros que quedaron sin red
   const [stars, setStars] = useState(0);
   const [comment, setComment] = useState('');
@@ -73,8 +77,15 @@ function CobroView({ rideId, passengerId, offered }: { rideId: string; passenger
               <>
                 <QrView path={qr.path} size={qrSize} />
                 <Text variant="body14" muted style={styles.text}>
-                  El pasajero escanea este QR o te paga en mano. Revisa el pago en tu app del banco: Vyro no lo confirma.
+                  Revisa el pago en tu banco: Vyro no lo confirma.
                 </Text>
+              </>
+            ) : st === 'loading' ? (
+              <Text muted style={styles.text}>Cargando tu QR…</Text>
+            ) : st === 'error' ? (
+              <>
+                <Text variant="body14" color={theme.colors.danger} style={styles.text}>{rideErrorMessage(myQr.error)}</Text>
+                <Button label="Reintentar" variant="secondary" onPress={() => void myQr.refetch()} />
               </>
             ) : (
               <>
@@ -87,13 +98,13 @@ function CobroView({ rideId, passengerId, offered }: { rideId: string; passenger
               </>
             )}
           </ScrollView>
-          {!!qr && <Button label="Recibí por QR" variant="success" onPress={() => declare('qr')} />}
-          <Button label="Recibí en efectivo" variant={qr ? 'secondary' : 'success'} onPress={() => declare('cash')} />
+          {canDeclareQr(st) && <Button label="Recibí por QR" variant="success" onPress={() => declare('qr')} />}
+          <Button label="Recibí en efectivo" variant={canDeclareQr(st) ? 'secondary' : 'success'} onPress={() => declare('cash')} />
         </>
       ) : (
         <>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.rate}>
-            {unsent && (
+            {unsent && unsentSlow && (
               <Text variant="body14" muted accessibilityLiveRegion="polite">
                 Guardamos tu respuesta del cobro. Se enviará cuando haya conexión.
               </Text>

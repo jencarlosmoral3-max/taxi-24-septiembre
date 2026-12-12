@@ -261,7 +261,7 @@ Aprobado por: CTO en sesión (2026-12-11, plan de producción, etapa 5). Migraci
 | `delete_my_account` borra la fila y devuelve también `qr:<ruta>`; `delete-account` borra ese bucket | Eliminar la cuenta debe borrar el QR | **Requiere redeploy de `delete-account`.** Con la función vieja y la migración aplicada, la cuenta se anonimiza y el QR deja de ser legible para pasajeros (fila borrada, conductor suspendido), pero el archivo queda huérfano (la vieja intenta quitar `qr:...` de driver-docs: no existe, sin error). Las rutas quedan en `admin_audit.detail.storage_paths` para borrarlas a mano | Redesplegar la versión anterior |
 | Sin brillo automático ni `expo-brightness` | Solo se aprobó `expo-sharing` como dependencia nueva | El conductor sube el brillo a mano | — |
 
-Orden de despliegue: migración, redeploy de `delete-account`, y después el APK (la app nueva lee `payment_method`). No aplicado al remoto.
+Orden de despliegue: 1) función `delete-account` (acepta la respuesta vieja y la nueva), 2) migración `20261212120000` al remoto, 3) merge a `main` (publica el panel, que ya llama a `admin_driver_qrs`) y 4) el APK (lee `payment_method`). No aplicado al remoto. El QR vigente se fija con el id y la versión del objeto de Storage: si el dueño borra y resube el mismo nombre, o hace upsert, el pasajero deja de verlo hasta que vuelva a fijarlo con `set_my_qr`.
 
 ### Protección de `main` también para administradores (2026-12-12)
 - **Qué:** `enforce_admins` activo en la protección de `main`. Nadie mergea sin los checks `typecheck`, `lint`, `build-admin`, `db-test` y `deno-geo` en verde, tampoco los administradores del repo.

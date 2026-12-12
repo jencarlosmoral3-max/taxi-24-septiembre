@@ -80,6 +80,7 @@ const MESSAGES: Record<string, string> = {
   file_not_found: 'El QR no llegó al servidor. Inténtalo de nuevo.',
   qr_too_large: 'El QR pesa más de 1 MB. Elige una captura de pantalla de tu banco.',
   qr_forbidden: 'Solo un conductor aprobado puede guardar su QR de cobro.',
+  qr_quota: 'Tienes demasiadas imágenes guardadas y no pudimos limpiarlas. Revisa tu conexión e inténtalo de nuevo.',
   qr_format: 'Usa una imagen JPG o PNG.',
   qr_upload_failed: 'No pudimos guardar tu QR. Revisa tu conexión e inténtalo de nuevo.',
   qr_load_failed: 'No pudimos cargar el QR. Revisa tu conexión e inténtalo de nuevo.',

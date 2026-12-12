@@ -30,9 +30,10 @@ export function MyQrSection() {
     setBusy('save');
     setError(undefined);
     try {
-      await uploadMyQr(uid, a);
+      const saved = await uploadMyQr(uid, a);
       setLast(undefined);
-      await qc.invalidateQueries({ queryKey: myQrKey(uid) });
+      qc.setQueryData(myQrKey(uid), saved); // lo que ya devolvió el servidor; la relectura va aparte y no bloquea
+      void qc.invalidateQueries({ queryKey: myQrKey(uid) });
     } catch (e) {
       setLast(a);
       setError(rideErrorMessage(e));
@@ -42,7 +43,7 @@ export function MyQrSection() {
   };
   const choose = async () => {
     try {
-      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85 });
+      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85, allowsEditing: true, aspect: [1, 1] }) // recorte cuadrado: el QR entero, sin bordes;
       const a = res.canceled ? undefined : res.assets[0];
       if (a?.uri) void save(a);
     } catch {
@@ -61,7 +62,8 @@ export function MyQrSection() {
           setError(undefined);
           try {
             await removeMyQr(uid);
-            await qc.invalidateQueries({ queryKey: myQrKey(uid) });
+            qc.setQueryData(myQrKey(uid), null);
+            void qc.invalidateQueries({ queryKey: myQrKey(uid) });
           } catch (e) {
             setError(rideErrorMessage(e));
           } finally {

@@ -14,6 +14,7 @@ export function PadronView() {
   const listaRef = useRef<HTMLDivElement>(null);
   const [lista, setLista] = useState<Conductor[] | null>(null);
   const [qrs, setQrs] = useState<Map<string, Qr>>(new Map());
+  const [qrFallo, setQrFallo] = useState(false);
   const [error, setError] = useState<string>();
   const [q, setQ] = useState("");
   const [tipo, setTipo] = useState<"todos" | Enums["vehicle_kind"]>("todos");
@@ -27,6 +28,7 @@ export function PadronView() {
     if (n !== peticion.current) return; // respuesta vieja: cambió el filtro
     if (error) return setError(mensajeError(error));
     setError(qr.error ? `No se pudieron leer los QR de cobro: ${mensajeError(qr.error)}` : undefined); // el padrón sigue útil sin la columna de QR
+    setQrFallo(!!qr.error);
     setQrs(new Map((qr.data ?? []).map((x) => [x.driver_id, x])));
     setLista(data);
   }, [tipo]);
@@ -135,6 +137,7 @@ export function PadronView() {
                 <td className="td">
                   {(() => {
                     const x = qrs.get(c.driver_id);
+                    if (qrFallo) return <span className="text-text-muted" aria-label="QR no disponible">—</span>;
                     return (
                       <>
                         {x?.path ? (
