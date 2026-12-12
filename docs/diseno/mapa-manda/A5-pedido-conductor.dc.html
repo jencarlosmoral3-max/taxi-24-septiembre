@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Nuevo pedido</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+
+body{margin:0;background:#191919}
+*{box-sizing:border-box}
+.vy{font-family:Poppins,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
+.vy button{font-family:inherit}
+@keyframes vy-sheet{from{transform:translateY(28px);opacity:0}}
+@keyframes vy-rise{from{transform:translateY(16px);opacity:0}}
+@keyframes vy-fade{from{opacity:0}}
+@keyframes vy-ping{0%{transform:scale(.4);opacity:.55}100%{transform:scale(1);opacity:0}}
+@keyframes vy-spot{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.035);opacity:.55}}
+@keyframes vy-drain{to{transform:scaleX(0)}}
+@keyframes vy-dots{0%,20%{opacity:.25}50%{opacity:1}100%{opacity:.25}}
+@keyframes vy-tick{0%,88%,100%{transform:scale(1)}94%{transform:scale(1.12)}}
+.a-sheet{animation:vy-sheet 320ms cubic-bezier(.16,1,.3,1) both}
+.a-rise{animation:vy-rise 280ms cubic-bezier(.16,1,.3,1) both}
+.a-fade{animation:vy-fade 220ms ease-out both}
+.a-ping{animation:vy-ping 2000ms cubic-bezier(.2,.6,.4,1) infinite}
+.a-spot{animation:vy-spot 1600ms ease-in-out infinite}
+.a-dots{animation:vy-dots 1200ms ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){
+ .a-sheet,.a-rise,.a-fade,.a-ping,.a-spot,.a-dots,.a-drain,.a-taxi,.a-tick{animation:none!important}
+ .a-ping{opacity:.25;transform:scale(.8)}
+}
+
+</style>
+</helmet>
+<div class="vy" style="position:relative;width:360px;height:640px;overflow:hidden;background:#191919">
+<svg width="360" height="260" viewBox="0 0 360 260" style="position:absolute;left:0;top:0;display:block" aria-hidden="true"><rect width="360" height="260" fill="#1b1b1b"/><rect x="223" y="13" width="108" height="42" rx="14" fill="#1f241f"/><g transform="rotate(-18 180.0 130.0)"><line x1="-90" y1="-140" x2="-90" y2="400" stroke="#2a2a2a" stroke-width="2"/><line x1="-68" y1="-140" x2="-68" y2="400" stroke="#323232" stroke-width="4"/><line x1="-42" y1="-140" x2="-42" y2="400" stroke="#2a2a2a" stroke-width="2"/><line x1="-16" y1="-140" x2="-16" y2="400" stroke="#323232" stroke-width="4"/><line x1="30" y1="-140" x2="30" y2="400" stroke="#2a2a2a" stroke-width="2"/><line x1="56" y1="-140" x2="56" y2="400" stroke="#2a2a2a" stroke-width="2"/><line x1="78" y1="-140" x2="78" y2="400" stroke="#2a2a2a" stroke-width="2"/><line x1="104" y1="-140" x2="104" y2="400" stroke="#2a2a2a" stroke-width="2"/><line x1="142" y1="-140" x2="142" y2="400" stroke="#2a2a2a" stroke-width="2"/><line x1="168" y1="-140" x2="168" y2="400" stroke="#323232" stroke-width="4"/><line x1="190" y1="-140" x2="190" y2="400" stroke="#2a2a2a" stroke-width="2"/><line x1="228" y1="-140" x2="228" y2="400" stroke="#2a2a2a" stroke-width="2"/><line x1="254" y1="-140" x2="254" y2="400" stroke="#2a2a2a" stroke-width="2"/><line x1="284" y1="-140" x2="284" y2="400" stroke="#2a2a2a" stroke-width="2"/><line x1="310" y1="-140" x2="310" y2="400" stroke="#2a2a2a" stroke-width="2"/><line x1="336" y1="-140" x2="336" y2="400" stroke="#2a2a2a" stroke-width="2"/><line x1="382" y1="-140" x2="382" y2="400" stroke="#2a2a2a" stroke-width="2"/><line x1="404" y1="-140" x2="404" y2="400" stroke="#323232" stroke-width="4"/><line x1="434" y1="-140" x2="434" y2="400" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="-140" x2="450" y2="-140" stroke="#323232" stroke-width="4"/><line x1="-90" y1="-104" x2="450" y2="-104" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="-60" x2="450" y2="-60" stroke="#323232" stroke-width="4"/><line x1="-90" y1="-36" x2="450" y2="-36" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="0" x2="450" y2="0" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="24" x2="450" y2="24" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="48" x2="450" y2="48" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="78" x2="450" y2="78" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="108" x2="450" y2="108" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="144" x2="450" y2="144" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="174" x2="450" y2="174" stroke="#323232" stroke-width="4"/><line x1="-90" y1="194" x2="450" y2="194" stroke="#323232" stroke-width="4"/><line x1="-90" y1="224" x2="450" y2="224" stroke="#323232" stroke-width="4"/><line x1="-90" y1="268" x2="450" y2="268" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="312" x2="450" y2="312" stroke="#323232" stroke-width="4"/><line x1="-90" y1="342" x2="450" y2="342" stroke="#2a2a2a" stroke-width="2"/><line x1="-90" y1="366" x2="450" y2="366" stroke="#2a2a2a" stroke-width="2"/></g><path d="M-10 161 C 108 130, 216 192, 370 143" fill="none" stroke="#3b3b3b" stroke-width="9" stroke-linecap="round"/><path d="M65 -10 C 108 78, 43 156, 94 270" fill="none" stroke="#363636" stroke-width="7" stroke-linecap="round"/><path d="M70 150 C 120 120, 160 170, 210 120 S 280 70, 296 60" fill="none" stroke="#1b1b1b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M70 150 C 120 120, 160 170, 210 120 S 280 70, 296 60" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><text x="18" y="240" transform="rotate(-6 18 240)" font-family="Poppins,sans-serif" font-size="14" font-weight="500" letter-spacing="1" fill="#9a9a9a" stroke="#1b1b1b" stroke-width="4" paint-order="stroke">AV. BANZER</text></svg><div style="position:absolute;left:70px;top:150px;width:0;height:0"><div class="a-ping" style="position:absolute;left:-32px;top:-32px;width:64px;height:64px;border-radius:50%;background:#F6C200"></div><div style="position:absolute;left:-8.0px;top:-8.0px;width:16px;height:16px;border-radius:50%;background:#F6C200;border:3px solid #191919"></div></div><div style="position:absolute;left:296px;top:60px"><div style="position:absolute;left:-14px;top:-14px;width:28px;height:28px;border-radius:14px;background:#fff;display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#191919" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;display:block" ><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></div></div><div class="a-sheet" style="position:absolute;left:0;right:0;bottom:0;background:#242424;border-radius:20px 20px 0 0;top:236px;padding:0 16px;display:flex;flex-direction:column">
+<div style="margin:0 -16px;height:6px;border-radius:20px 20px 0 0;background:#333;overflow:hidden"><div class="a-drain" style="width:100%;height:100%;background:#1FA05A;transform-origin:left;animation:vy-drain 60s linear both;transform:scaleX(.9)"></div></div>
+<div style="margin-top:10px;display:flex;align-items:flex-end;justify-content:space-between"><div><div style="font-size:14px;line-height:20px;color:#A6A6A6">Nuevo pedido · a 0,5 km</div>
+<div style="font-size:44px;line-height:50px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-1px">Bs 16</div></div>
+<div class="a-tick" style="text-align:right;font-size:28px;line-height:34px;font-weight:600;font-variant-numeric:tabular-nums">54 s</div></div>
+<div style="margin-top:8px;display:flex;gap:12px;align-items:stretch">
+<div style="display:flex;flex-direction:column;align-items:center;padding:8px 0"><div style="width:10px;height:10px;border-radius:5px;background:#F6C200"></div><div style="flex:1;width:2px;background:#3A3A3A;margin:3px 0"></div><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;display:block" ><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></div>
+<div style="flex:1;min-width:0;font-size:16px;line-height:24px;font-weight:500"><div>Plaza 24 de Septiembre</div><div style="margin-top:4px">Ventura Mall</div></div>
+<div style="align-self:center;text-align:right;font-size:14px;line-height:20px;color:#A6A6A6">Taxi<br>3,0 km</div></div>
+<button style="margin-top:12px;height:56px;border:0;border-radius:14px;background:#178048;color:#fff;font-size:18px;font-weight:600">Aceptar Bs 16</button>
+<div style="margin-top:8px;display:flex;align-items:center;gap:8px"><span style="font-size:14px;line-height:20px;color:#A6A6A6;width:96px;flex:none">Contraofertar</span><button aria-label="Contraofertar más 1 boliviano" style="flex:1;height:48px;border:0;border-radius:14px;background:#2E2E2E;color:#fff;font-size:16px;font-weight:600">+1</button><button aria-label="Contraofertar más 2 bolivianos" style="flex:1;height:48px;border:0;border-radius:14px;background:#2E2E2E;color:#fff;font-size:16px;font-weight:600">+2</button><button aria-label="Contraofertar más 5 bolivianos" style="flex:1;height:48px;border:0;border-radius:14px;background:#2E2E2E;color:#fff;font-size:16px;font-weight:600">+5</button></div>
+<div style="height:48px;display:flex;align-items:center;justify-content:space-between;font-size:14px;color:#A6A6A6"><span>Recargo por recogida lejos</span>
+<span role="img" aria-label="Apagado" style="width:48px;height:28px;border-radius:14px;background:#3A3A3A;position:relative"><span style="position:absolute;left:4px;top:4px;width:20px;height:20px;border-radius:10px;background:#A6A6A6"></span></span></div>
+<button style="height:48px;border:0;background:transparent;color:#fff;font-size:16px;font-weight:500">Ignorar</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":640}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

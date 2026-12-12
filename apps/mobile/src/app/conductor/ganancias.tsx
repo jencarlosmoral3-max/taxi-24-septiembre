@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,11 +15,13 @@ type Range = 'today' | 'week' | 'month';
 const tripsLabel = (n: number) => `${n} ${n === 1 ? 'viaje' : 'viajes'}`;
 
 export default function Ganancias() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const [range, setRange] = useState<Range>('today');
   const { summary, loading, error, refetch } = useEarnings(range === 'month' ? 30 : 7);
   const slow = useSlow(loading);
   const total = summary?.[range === 'today' ? 'today' : 'week'] ?? { cents: 0, trips: 0 };
+  const split = summary?.[range === 'today' ? 'todaySplit' : 'weekSplit'];
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + theme.spacing.xs }]}>
@@ -41,6 +43,17 @@ export default function Ganancias() {
           <Text variant="amount32">{formatMoney(total.cents)}</Text>
           <Text muted>{tripsLabel(total.trips)}</Text>
         </View>
+
+        {!!split && total.trips > 0 && (
+          <View style={styles.list}>
+            <Row title="En efectivo" sub={tripsLabel(split.cash.trips)} cents={split.cash.cents} />
+            <Row title="Por QR" sub={tripsLabel(split.qr.trips)} cents={split.qr.cents} />
+            <Row title="Sin registrar" sub={tripsLabel(split.none.trips)} cents={split.none.cents} />
+            <Text variant="body14" muted>
+              Es lo que tú marcaste al cobrar. Vyro no confirma pagos con el banco.
+            </Text>
+          </View>
+        )}
 
         {loading && <ActivityIndicator color={theme.colors.primary} />}
         {loading && slow && (

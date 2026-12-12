@@ -77,6 +77,13 @@ const MESSAGES: Record<string, string> = {
   no_vehicle: 'Este conductor no tiene un vehículo registrado.',
   reason_required: 'Escribe el motivo para continuar.',
   sos_not_found: 'No encontramos esta alerta SOS.',
+  file_not_found: 'El QR no llegó al servidor. Inténtalo de nuevo.',
+  qr_too_large: 'El QR pesa más de 1 MB. Elige una captura de pantalla de tu banco.',
+  qr_forbidden: 'Solo un conductor aprobado puede guardar su QR de cobro.',
+  qr_quota: 'Tienes demasiadas imágenes guardadas y no pudimos limpiarlas. Revisa tu conexión e inténtalo de nuevo.',
+  qr_format: 'Usa una imagen JPG o PNG.',
+  qr_upload_failed: 'No pudimos guardar tu QR. Revisa tu conexión e inténtalo de nuevo.',
+  qr_load_failed: 'No pudimos cargar el QR. Revisa tu conexión e inténtalo de nuevo.',
 };
 
 const NETWORK = /network request failed|failed to fetch|fetch failed/i;
@@ -156,6 +163,24 @@ export function distanceM(a: LatLng, b: LatLng): number {
   const rad = (d: number) => (d * Math.PI) / 180;
   const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
   return 12742000 * Math.asin(Math.sqrt(h));
+}
+
+// Al soltar el mapa tras un gesto: el origen sigue valido solo si el centro casi no se movio (ruido del GPS); si no, se vuelve a resolver.
+export const NEAR_M = 25;
+// Sin centro final conocido (gesto cortado por foco, recarga o Centrar) el origen anterior no vale: nunca se restaura a ciegas.
+export function originAfterGesture<T extends LatLng>(prev: T | null, center: LatLng | null): T | null {
+  return prev && center && distanceM(prev, center) < NEAR_M ? prev : null;
+}
+
+// Al recuperar el foco tras un gesto cortado: el punto de recogida pasa al centro real del mapa si este ya no coincide con el actual.
+export function pickupAfterRefocus(cut: boolean, pickup: LatLng | null, center: LatLng | null): LatLng | null {
+  return cut && center && (!pickup || distanceM(pickup, center) >= NEAR_M) ? center : null;
+}
+
+// Un DidChange cierra el gesto si hay uno pendiente o trae userInteraction: el nativo marca como programatico (sin userInteraction) el
+// easeTo que interrumpe la inercia, así que exigir el dato dejaba el gesto abierto para siempre.
+export function closesGesture(pending: boolean, userInteraction: boolean): boolean {
+  return pending || userInteraction;
 }
 
 // PostgREST devuelve `geography` como GeoJSON o como EWKB en hex segun la version; se aceptan ambos. shortcut: solo Point.

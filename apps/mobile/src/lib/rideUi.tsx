@@ -2,11 +2,11 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Camera, GeoJSONSource, Layer, Marker, type LngLat } from '@maplibre/maplibre-react-native';
 import * as Location from 'expo-location';
-import { router, useFocusEffect, useNavigation } from 'expo-router';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useMutation, useMutationState } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AccessibilityInfo, Alert, Animated, BackHandler, Linking, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Alert, Animated, BackHandler, Linking, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Button, Text, VyroMap } from '@/components';
 import { socioTag } from '@/lib/driverCore';
@@ -17,10 +17,12 @@ import { rideErrorMessage, uuidv4 } from '@/lib/rideCore';
 import { triggerSos } from '@/lib/rides';
 import { stopSharing, TOO_MANY_SHARES, tripLink } from '@/lib/tripShare';
 import { placeOf, useActiveRide, type RideStatus, type TripDriver } from '@/lib/useRide';
+import { useReduceMotion } from '@/lib/useReduceMotion';
 import { useTripDraft, type Place } from '@/store/tripDraft';
 import { theme } from '@/theme/theme';
 
 // Si no hay origen en el borrador (p. ej. recarga de la app), las pantallas del viaje usan el centro de Santa Cruz de la Sierra en vez de quedar en blanco.
+export { useReduceMotion }; // vive en su archivo para que los componentes lo usen sin ciclo con este
 const FALLBACK_ORIGIN: Place = { name: 'Mi ubicación', address: 'Santa Cruz de la Sierra', lat: -17.7833, lng: -63.1821 };
 // Origen y destino del viaje: los del viaje (servidor) si existen; si no, el borrador local.
 export function useTripPoints(): { origin: Place; destination: Place | undefined } {
@@ -40,20 +42,6 @@ export function useNow(ms = 1000): number {
     return () => clearInterval(id);
   }, [ms]);
   return now;
-}
-
-export function useReduceMotion(): boolean {
-  const [reduce, setReduce] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    AccessibilityInfo.isReduceMotionEnabled().then((v) => alive && setReduce(v), () => {});
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
-    return () => {
-      alive = false;
-      sub.remove();
-    };
-  }, []);
-  return reduce;
 }
 
 // Atrás de hardware: ejecuta onBack en lugar de salir de la pantalla. Tambien desactiva el gesto de atras de iOS.
@@ -224,7 +212,10 @@ export function SosConfirm({ onSend, onCancel }: { onSend: () => void; onCancel:
   );
 }
 
-export const goToCancel = () => router.navigate('/viaje/cancelar');
+export function useGoToCancel() {
+  const router = useRouter();
+  return useCallback(() => router.navigate('/viaje/cancelar'), [router]);
+}
 
 export function routeFor(s: RideStatus) {
   if (s === 'requested') return '/viaje/esperando';
@@ -238,6 +229,7 @@ export function routeFor(s: RideStatus) {
 // Las acciones de las pantallas solo cambian el estado: esta es la unica navegacion entre pasos.
 export function useRideGuard(allowed: RideStatus[]): boolean {
   const { status, loading } = useActiveRide();
+  const router = useRouter();
   const ok = allowed.includes(status);
   // useFocusEffect: corre al enfocar y al cambiar el estado estando enfocada (sin redirigir si no es la pantalla activa).
   useFocusEffect(
@@ -246,7 +238,7 @@ export function useRideGuard(allowed: RideStatus[]): boolean {
       const to = routeFor(status);
       if (to) router.replace(to);
       else router.dismissTo('/');
-    }, [ok, loading, status]),
+    }, [ok, loading, status, router]),
   );
   return ok;
 }

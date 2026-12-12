@@ -271,14 +271,14 @@ isOneToOne: false
                   ]
                 },"rides": {
                   Row: {
-                    "accepted_offer_id": string | null,"assigned_at": string | null,"cancel_reason": string | null,"cancelled_at": string | null,"comment": string | null,"completed_at": string | null,"created_at": string,"destination": unknown,"destination_text": string | null,"driver_arrived_at": string | null,"driver_id": string | null,"expires_at": string,"fare_raises": number,"fare_zone": Database["public"]['Enums']["fare_zone"],"final_fare_cents": number | null,"id": string,"offered_fare_cents": number,"origin": unknown,"origin_text": string | null,"passenger_count": number,"passenger_id": string,"service_kind": Database["public"]['Enums']["vehicle_kind"],"started_at": string | null,"status": Database["public"]['Enums']["ride_status"],"vehicle_id": string | null
+                    "accepted_offer_id": string | null,"assigned_at": string | null,"cancel_reason": string | null,"cancelled_at": string | null,"comment": string | null,"completed_at": string | null,"created_at": string,"destination": unknown,"destination_text": string | null,"driver_arrived_at": string | null,"driver_id": string | null,"expires_at": string,"fare_raises": number,"fare_zone": Database["public"]['Enums']["fare_zone"],"final_fare_cents": number | null,"id": string,"offered_fare_cents": number,"origin": unknown,"origin_text": string | null,"passenger_count": number,"passenger_id": string,"payment_method": string | null,"service_kind": Database["public"]['Enums']["vehicle_kind"],"started_at": string | null,"status": Database["public"]['Enums']["ride_status"],"vehicle_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "accepted_offer_id"?: string | null,"assigned_at"?: string | null,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"comment"?: string | null,"completed_at"?: string | null,"created_at"?: string,"destination": unknown,"destination_text"?: string | null,"driver_arrived_at"?: string | null,"driver_id"?: string | null,"expires_at": string,"fare_raises"?: number,"fare_zone"?: Database["public"]['Enums']["fare_zone"],"final_fare_cents"?: number | null,"id"?: string,"offered_fare_cents": number,"origin": unknown,"origin_text"?: string | null,"passenger_count"?: number,"passenger_id": string,"service_kind"?: Database["public"]['Enums']["vehicle_kind"],"started_at"?: string | null,"status"?: Database["public"]['Enums']["ride_status"],"vehicle_id"?: string | null
+                    "accepted_offer_id"?: string | null,"assigned_at"?: string | null,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"comment"?: string | null,"completed_at"?: string | null,"created_at"?: string,"destination": unknown,"destination_text"?: string | null,"driver_arrived_at"?: string | null,"driver_id"?: string | null,"expires_at": string,"fare_raises"?: number,"fare_zone"?: Database["public"]['Enums']["fare_zone"],"final_fare_cents"?: number | null,"id"?: string,"offered_fare_cents": number,"origin": unknown,"origin_text"?: string | null,"passenger_count"?: number,"passenger_id": string,"payment_method"?: string | null,"service_kind"?: Database["public"]['Enums']["vehicle_kind"],"started_at"?: string | null,"status"?: Database["public"]['Enums']["ride_status"],"vehicle_id"?: string | null
                   }
                   Update: {
-                    "accepted_offer_id"?: string | null,"assigned_at"?: string | null,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"comment"?: string | null,"completed_at"?: string | null,"created_at"?: string,"destination"?: unknown,"destination_text"?: string | null,"driver_arrived_at"?: string | null,"driver_id"?: string | null,"expires_at"?: string,"fare_raises"?: number,"fare_zone"?: Database["public"]['Enums']["fare_zone"],"final_fare_cents"?: number | null,"id"?: string,"offered_fare_cents"?: number,"origin"?: unknown,"origin_text"?: string | null,"passenger_count"?: number,"passenger_id"?: string,"service_kind"?: Database["public"]['Enums']["vehicle_kind"],"started_at"?: string | null,"status"?: Database["public"]['Enums']["ride_status"],"vehicle_id"?: string | null
+                    "accepted_offer_id"?: string | null,"assigned_at"?: string | null,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"comment"?: string | null,"completed_at"?: string | null,"created_at"?: string,"destination"?: unknown,"destination_text"?: string | null,"driver_arrived_at"?: string | null,"driver_id"?: string | null,"expires_at"?: string,"fare_raises"?: number,"fare_zone"?: Database["public"]['Enums']["fare_zone"],"final_fare_cents"?: number | null,"id"?: string,"offered_fare_cents"?: number,"origin"?: unknown,"origin_text"?: string | null,"passenger_count"?: number,"passenger_id"?: string,"payment_method"?: string | null,"service_kind"?: Database["public"]['Enums']["vehicle_kind"],"started_at"?: string | null,"status"?: Database["public"]['Enums']["ride_status"],"vehicle_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -385,6 +385,11 @@ isOneToOne: false
 "admin_close_ride":
 { Args: { "p_reason": string,"p_ride_id": string }; Returns: undefined
                            },
+"admin_driver_qrs":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "driver_id": string,"path": string,"updated_at": string
+            }[]
+                           },
 "admin_get_sos_contact":
 { Args: { "p_sos_id": string }; Returns: {
               "name": string,"phone": string
@@ -428,11 +433,17 @@ isOneToOne: false
 "cancel_ride":
 { Args: { "p_reason"?: string,"p_ride_id": string }; Returns: undefined
                            },
+"clear_my_qr":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
 "clear_my_trusted_contact":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "complete_ride":
 { Args: { "p_ride_id": string }; Returns: undefined
+                           },
+"confirm_payment":
+{ Args: { "p_method": string,"p_ride_id": string }; Returns: undefined
                            },
 "consume_geo_quota":
 { Args: Record<PropertyKey, never>; Returns: undefined
@@ -463,6 +474,11 @@ isOneToOne: false
 "get_my_phone":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
+"get_my_qr":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "path": string,"updated_at": string
+            }[]
+                           },
 "get_my_ride_pin":
 { Args: { "p_ride_id": string }; Returns: string
                            },
@@ -481,6 +497,9 @@ isOneToOne: false
                            },
 "get_ride_offers":
 { Args: { "p_ride_id": string }; Returns: Json[]
+                           },
+"get_ride_qr":
+{ Args: { "p_ride_id": string }; Returns: string
                            },
 "get_shared_trip":
 { Args: { "p_token": string }; Returns: Json
@@ -524,6 +543,9 @@ isOneToOne: false
                            },
 "set_my_phone":
 { Args: { "p_phone": string }; Returns: undefined
+                           },
+"set_my_qr":
+{ Args: { "p_path": string }; Returns: string
                            },
 "set_my_trusted_contact":
 { Args: { "p_name": string,"p_phone": string }; Returns: undefined

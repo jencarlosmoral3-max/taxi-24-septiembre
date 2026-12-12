@@ -41,6 +41,8 @@ export const PIN_DEMO = '4821';
 const UID = '00000000-0000-4000-8000-0000000000d0';
 const PAX = '00000000-0000-4000-8000-0000000000d9';
 const PHONE = '59100000001';
+// Cobro con QR: la ruta 'demo:' no es una imagen (QrView dibuja un tablero que ninguna cámara lee, con la palabra DEMO) ni abre nada al escanearlo.
+export const QR_DEMO_PATH = 'demo:qr-conductor';
 const DEMO_SOS_ID = '00000000-0000-4000-8000-0000000000f1';
 const VEH_PROPIO = 'demo-veh-propio';
 const PLAZA: Pt = { lat: -17.7833, lng: -63.1821 };
@@ -86,14 +88,14 @@ type Viaje = {
   passenger_id: string; driver_id: string | null; vehicle_id: string | null;
   offered: number; final: number | null; origin: Pt; dest: Pt; origin_text: string; dest_text: string;
   passengers: number; comment: string | null; created: number; expires: number;
-  assigned: number | null; completed: number | null; cancelled: number | null; subidas: number; fallos: number;
+  assigned: number | null; completed: number | null; cancelled: number | null; subidas: number; fallos: number; pago: 'cash' | 'qr' | null;
 };
 type Pedido = { id: string; origin: Pt; dest: Pt; origin_text: string; dest_text: string; fare: number; passengers: number; comment: string | null };
 type Oferta = { id: string; price: number; created: number; expires: number; status: 'active' | 'accepted' | 'withdrawn'; pedido: Pedido };
 type Mensaje = { id: string; ride_id: string; code: string; at: number }; // solo los del usuario; la respuesta del otro se deriva
 type Estado = {
   viajes: Viaje[]; ofertas: Oferta[]; stars: Record<string, number>; contacto: { name: string; phone: string } | null;
-  pos: Pt; online: boolean; lote: number; n: number; pedidos: Map<string, Pedido>; sosAtendido: boolean; mensajes: Mensaje[];
+  pos: Pt; online: boolean; lote: number; n: number; pedidos: Map<string, Pedido>; sosAtendido: boolean; mensajes: Mensaje[]; qr: { path: string; at: number } | null;
 };
 
 function nuevoEstado(): Estado {
@@ -104,7 +106,7 @@ function nuevoEstado(): Estado {
     vehicle_id: rol === 'conductor' ? VEH_PROPIO : d === null ? null : vehDe(d, 'taxi'), offered: final ?? 2000, final,
     origin: LUGARES[desde], dest: LUGARES[hasta], origin_text: LUGARES[desde].name, dest_text: LUGARES[hasta].name, passengers: 1, comment: null,
     created: h(hace) - 20 * 60_000, expires: h(hace), assigned: d === null && rol === 'pasajero' ? null : h(hace) - 15 * 60_000,
-    completed: status === 'completed' ? h(hace) : null, cancelled: status.startsWith('cancelled') ? h(hace) : null, subidas: 0, fallos: 0,
+    completed: status === 'completed' ? h(hace) : null, cancelled: status.startsWith('cancelled') ? h(hace) : null, subidas: 0, fallos: 0, pago: null,
   });
   return {
     viajes: [
@@ -114,9 +116,9 @@ function nuevoEstado(): Estado {
       base('demo-viaje-c1', 'conductor', 0, 2, 3, 'completed', 1800, null),
       base('demo-viaje-c2', 'conductor', 4, 7, 28, 'completed', 2500, null),
       base('demo-viaje-c3', 'conductor', 5, 0, 100, 'completed', 3200, null),
-    ],
+    ].map((v) => (v.id === 'demo-viaje-c1' ? { ...v, pago: 'cash' as const } : v.id === 'demo-viaje-c2' ? { ...v, pago: 'qr' as const } : v)), // c3 queda sin registrar
     ofertas: [], stars: {}, contacto: { name: 'Contacto Demo', phone: '59100000003' },
-    pos: PLAZA, online: false, lote: 0, n: 0, pedidos: new Map(), sosAtendido: false, mensajes: [],
+    pos: PLAZA, online: false, lote: 0, n: 0, pedidos: new Map(), sosAtendido: false, mensajes: [], qr: { path: QR_DEMO_PATH, at: t - 2 * 86_400_000 },
   };
 }
 const est = () => (estado ??= nuevoEstado());
@@ -133,7 +135,7 @@ function avanzar(e: Estado) {
     e.viajes.push({
       id: p.id, rol: 'conductor', status: 'assigned', kind: 'taxi', passenger_id: PAX, driver_id: UID, vehicle_id: VEH_PROPIO,
       offered: p.fare, final: o.price, origin: p.origin, dest: p.dest, origin_text: p.origin_text, dest_text: p.dest_text, passengers: p.passengers, comment: p.comment,
-      created: o.created - 20_000, expires: o.created + 600_000, assigned: o.created + ACEPTA_MS, completed: null, cancelled: null, subidas: 0, fallos: 0,
+      created: o.created - 20_000, expires: o.created + 600_000, assigned: o.created + ACEPTA_MS, completed: null, cancelled: null, subidas: 0, fallos: 0, pago: null,
     });
   }
   for (const v of e.viajes) {
@@ -216,7 +218,7 @@ function rpc(nombre: string, a: Args = {}) {
           id, rol: 'pasajero', status: 'requested', kind: kindDe(a.p_service_kind), passenger_id: UID, driver_id: null, vehicle_id: null,
           offered: Number(a.p_offered_fare_cents), final: null, origin: { lat: Number(a.p_origin_lat), lng: Number(a.p_origin_lng) }, dest: { lat: Number(a.p_dest_lat), lng: Number(a.p_dest_lng) },
           origin_text: String(a.p_origin_text ?? ''), dest_text: String(a.p_dest_text ?? ''), passengers: Number(a.p_passenger_count) || 1, comment: a.p_comment ? String(a.p_comment) : null,
-          created: t, expires: t + 600_000, assigned: null, completed: null, cancelled: null, subidas: 0, fallos: 0,
+          created: t, expires: t + 600_000, assigned: null, completed: null, cancelled: null, subidas: 0, fallos: 0, pago: null,
         });
         return ok(id);
       }
@@ -356,6 +358,31 @@ function rpc(nombre: string, a: Args = {}) {
         v.fallos++;
         return ok(v.fallos >= 5 ? { ok: false, error: 'pin_locked' } : { ok: false, error: 'invalid_pin', attempts_left: 5 - v.fallos });
       }
+      case 'get_my_qr':
+        return ok(e.qr ? [{ path: e.qr.path, updated_at: iso(e.qr.at) }] : []);
+      case 'set_my_qr': {
+        const p = String(a.p_path ?? '');
+        if (!p.startsWith('demo:')) falla('invalid_input');
+        e.qr = { path: p, at: t };
+        return ok(iso(t));
+      }
+      case 'clear_my_qr':
+        e.qr = null;
+        return ok(null);
+      case 'get_ride_qr': {
+        // Como el servidor: solo el pasajero del viaje, en curso o hasta 24 h después de terminar, y solo si el conductor tiene QR.
+        const v = viajeDe(e, a.p_ride_id);
+        const vivo = v.status === 'in_progress' || (v.status === 'completed' && v.completed !== null && t - v.completed < 86_400_000);
+        return ok(v.rol === 'pasajero' && vivo ? QR_DEMO_PATH : null);
+      }
+      case 'confirm_payment': {
+        const v = viajeDe(e, a.p_ride_id);
+        if (a.p_method !== 'cash' && a.p_method !== 'qr') falla('invalid_input');
+        if (v.rol !== 'conductor') falla('not_allowed');
+        if (v.status !== 'completed' || v.completed === null || t - v.completed >= 86_400_000) falla('invalid_transition');
+        v.pago = a.p_method as 'cash' | 'qr';
+        return ok(null);
+      }
       case 'complete_ride': {
         const v = viajeDe(e, a.p_ride_id);
         if (v.rol !== 'conductor' || v.status !== 'in_progress') falla('invalid_transition');
@@ -379,7 +406,7 @@ function tabla(nombre: string): Fila[] {
       return e.viajes.map((v) => ({
         id: v.id, status: v.status, service_kind: v.kind, offered_fare_cents: v.offered, final_fare_cents: v.final, origin_text: v.origin_text, destination_text: v.dest_text,
         origin: pt(v.origin), destination: pt(v.dest), passenger_count: v.passengers, comment: v.comment, passenger_id: v.passenger_id, driver_id: v.driver_id, vehicle_id: v.vehicle_id,
-        created_at: iso(v.created), expires_at: iso(v.expires), assigned_at: v.assigned ? iso(v.assigned) : null, completed_at: v.completed ? iso(v.completed) : null, cancelled_at: v.cancelled ? iso(v.cancelled) : null, cancel_reason: null,
+        created_at: iso(v.created), expires_at: iso(v.expires), assigned_at: v.assigned ? iso(v.assigned) : null, completed_at: v.completed ? iso(v.completed) : null, cancelled_at: v.cancelled ? iso(v.cancelled) : null, cancel_reason: null, payment_method: v.pago,
       }));
     case 'ride_offers':
       return e.ofertas.map((o) => ({ id: o.id, ride_id: o.pedido.id, price_cents: o.price, created_at: iso(o.created), expires_at: iso(o.expires), driver_id: UID, status: o.status }));
@@ -485,7 +512,7 @@ export const clienteDemo = {
   functions: {
     invoke: async (n: string, o?: { body?: Args }) => (n === 'geo' ? geo(o?.body ?? {}) : n === 'delete-account' ? ok({}) : fallo('Función no disponible en modo prueba')),
   },
-  storage: { from: () => ({ upload: async () => ok({ path: '' }), list: async () => ok([]), remove: async () => ok([]) }) },
+  storage: { from: () => ({ upload: async () => ok({ path: '' }), list: async () => ok([]), remove: async () => ok([]), download: async () => fallo('Función no disponible en modo prueba') }) },
   // Canal mudo: confirma la suscripción y nunca emite; el respaldo por sondeo (5 s) mantiene la app al día.
   channel: (): Canal => {
     // unsubscribe/teardown: tras salir de la demo, removeChannel del cliente real los llama sobre este canal falso.

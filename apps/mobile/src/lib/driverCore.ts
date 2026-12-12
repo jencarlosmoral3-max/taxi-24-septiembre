@@ -1,6 +1,7 @@
 // Parte pura del flujo del conductor (sin react-native): armado/lectura de la solicitud, pedidos cercanos, PIN y ganancias.
 // La corre el check de Node: node --experimental-strip-types src/lib/__checks__/driverCore.check.mjs
 import { KIND_LABEL, type FareZone, type VehicleKind } from './labels.ts';
+import { splitByMethod, type PaymentMethod } from './qrCore.ts';
 import { distanceM, type LatLng } from './rideCore.ts';
 
 export type Ownership = 'owner' | 'hired';
@@ -208,7 +209,7 @@ export const heartbeatFailure = (code: string | undefined, inRide: boolean): 'of
   code && FATAL.includes(code) ? (inRide ? 'ignore' : 'offline') : code === 'implausible_location' ? 'ignore' : 'count';
 
 // Ganancias: viajes completados del conductor -> hoy y ultimos 7 dias (dia local).
-export type EarnedRide = { id: string; from: string; to: string; cents: number; at: number };
+export type EarnedRide = { id: string; from: string; to: string; cents: number; at: number; method?: PaymentMethod | null };
 export type DayTotal = { label: string; trips: number; cents: number };
 
 const dayStart = (t: number) => {
@@ -230,7 +231,12 @@ export function summarizeEarnings(rides: EarnedRide[], now: number, nDays = 7) {
   }
   todayRides.sort((a, b) => b.at - a.at);
   const week = days.reduce((a, d) => ({ cents: a.cents + d.cents, trips: a.trips + d.trips }), { cents: 0, trips: 0 });
-  return { today: { cents: days[0].cents, trips: days[0].trips }, week, days, todayRides };
+  // Desglose por forma de cobro de los mismos viajes que suman `today` y `week` (sin método = "sin registrar").
+  const inRange = (n: number) => rides.filter((r) => {
+    const d = Math.round((today0 - dayStart(r.at)) / 86_400_000);
+    return d >= 0 && d < n;
+  }).map((r) => ({ cents: r.cents, method: r.method ?? null }));
+  return { today: { cents: days[0].cents, trips: days[0].trips }, week, days, todayRides, todaySplit: splitByMethod(inRange(1)), weekSplit: splitByMethod(inRange(nDays)) };
 }
 
 // Metros que faltan por la ruta ([lng, lat][]) desde el punto de la ruta mas cercano a pos, mas la distancia hasta ese punto.

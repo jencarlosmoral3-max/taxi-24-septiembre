@@ -2,7 +2,7 @@
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
-import { router, usePathname, type Href } from 'expo-router';
+import { usePathname, useRouter, type Href } from 'expo-router';
 import { useEffect } from 'react';
 import { Alert, AppState, Platform } from 'react-native';
 
@@ -107,7 +107,7 @@ export async function unregisterPush() {
 }
 
 let handledId: string | null = null;
-function open(r: Notifications.NotificationResponse | null | undefined) {
+function open(r: Notifications.NotificationResponse | null | undefined, router: ReturnType<typeof useRouter>) {
   if (!r || r.notification.request.identifier === handledId) return;
   const kind = parseKind(r.notification.request.content.data);
   const route = kind && routeFor(kind, useAppMode.getState().mode, r.notification.request.content.data);
@@ -126,6 +126,7 @@ export function PushSync() {
   const mode = useAppMode((s) => s.mode);
   const admin = useIsAdmin();
   const current = usePathname();
+  const router = useRouter(); // contexto: el global queda sin enlazar al recrearse la actividad
   useEffect(() => {
     pathname = current;
   }, [current]);
@@ -150,12 +151,12 @@ export function PushSync() {
   }, [uid, mode, admin]);
 
   useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener(open); // con la app abierta: al instante
+    const sub = Notifications.addNotificationResponseReceivedListener((r) => open(r, router)); // con la app abierta: al instante
     return () => sub.remove();
-  }, []);
+  }, [router]);
   // App abierta desde cerrada al tocar el aviso: solo con la ruta asentada (open() es de una sola vez por aviso, ver handledId).
   useEffect(() => {
-    if (startupRouteSettled(mode, current)) open(Notifications.getLastNotificationResponse());
-  }, [mode, current]);
+    if (startupRouteSettled(mode, current)) open(Notifications.getLastNotificationResponse(), router);
+  }, [mode, current, router]);
   return null;
 }

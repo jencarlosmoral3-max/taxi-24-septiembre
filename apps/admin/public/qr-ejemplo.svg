@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 270 270" role="img" aria-label="QR de ejemplo del modo prueba. No sirve para pagar.">
+  <rect width="270" height="270" fill="#fff"/>
+  <g fill="#000">
+    <rect x="30" y="30" width="30" height="30"/><rect x="90" y="60" width="30" height="30"/><rect x="150" y="30" width="30" height="30"/>
+    <rect x="210" y="90" width="30" height="30"/><rect x="30" y="120" width="30" height="30"/><rect x="120" y="150" width="30" height="30"/>
+    <rect x="180" y="180" width="30" height="30"/><rect x="60" y="210" width="30" height="30"/><rect x="210" y="30" width="30" height="30"/>
+    <rect x="90" y="120" width="30" height="30"/><rect x="150" y="90" width="30" height="30"/><rect x="30" y="180" width="30" height="30"/>
+  </g>
+  <rect x="35" y="105" width="200" height="60" rx="8" fill="#fff" stroke="#000" stroke-width="4"/>
+  <text x="135" y="134" font-family="Arial, sans-serif" font-size="26" font-weight="700" text-anchor="middle" fill="#000">DEMO</text>
+  <text x="135" y="154" font-family="Arial, sans-serif" font-size="14" text-anchor="middle" fill="#000">No sirve para pagar</text>
+</svg>

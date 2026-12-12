@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { handle } from "./lib.ts";
 
 const url = Deno.env.get("SUPABASE_URL")!;
-// service_role solo para borrar archivos de driver-docs; la baja de la cuenta usa el JWT del llamante (verify_jwt=true).
+// service_role solo para borrar archivos de driver-docs y driver-qr; la baja de la cuenta usa el JWT del llamante (verify_jwt=true).
 const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 
 Deno.serve((req) =>
@@ -11,6 +11,6 @@ Deno.serve((req) =>
       const user = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false } });
       return await user.rpc("delete_my_account");
     },
-    removeFiles: async (paths) => await admin.storage.from("driver-docs").remove(paths),
+    removeFiles: async (bucket, paths) => await admin.storage.from(bucket).remove(paths),
   })
 );

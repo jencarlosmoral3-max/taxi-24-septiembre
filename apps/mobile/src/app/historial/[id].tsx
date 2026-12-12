@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { Button, RatingStars, Text } from '@/components';
@@ -23,6 +23,7 @@ function Field({ label, value }: { label: string; value: string }) {
 }
 
 export default function DetalleViaje() {
+  const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const trips = useTrips();
   const asDriver = useAppMode((s) => s.mode) === 'driver';

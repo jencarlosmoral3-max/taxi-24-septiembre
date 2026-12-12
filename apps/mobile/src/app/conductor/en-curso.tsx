@@ -40,8 +40,11 @@ function EnCursoSinMapa({ rideId, origin, destination, dropoff }: { rideId: stri
   const { ask: askSos, status: sosStatus } = useSos(rideId);
   useBackConfirm('Viaje en curso', BACK_MSG);
   return (
-    <NoMapPanel origin={origin} destination={destination}>
-      {sosStatus}
+    <NoMapPanel
+      origin={origin}
+      destination={destination}
+      footer={
+        <>
       <View style={styles.row}>
         {dropoff && <Button label="Navegar" variant="secondary" style={styles.flex} onPress={() => openNavigation(dropoff.lat, dropoff.lng)} />}
         <Button label="SOS" variant="danger" style={styles.flex} accessibilityLabel="SOS, enviar alerta de emergencia" onPress={askSos} />
@@ -51,6 +54,10 @@ function EnCursoSinMapa({ rideId, origin, destination, dropoff }: { rideId: stri
         loading={busy}
         onPress={() => confirmAction('¿Finalizar el viaje?', 'Pasarás a cobrar al pasajero.', 'Finalizar', () => run(() => completeRide(rideId), { to: 'completed', rideId }))}
       />
+        </>
+      }
+    >
+      {sosStatus}
     </NoMapPanel>
   );
 }
@@ -59,6 +66,7 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
   const kind = useDriverApplication().data?.vehicle?.kind ?? 'taxi';
   const { run, busy } = useDriverAction();
   const live = useDriverLocal((s) => s.pos);
+  const gpsAlert = useDriverLocal((s) => s.gpsFailing || !!s.gpsLost); // el aviso flotante de GPS ocupa el mismo lugar y tiene prioridad
   const [bearing, setBearing] = useState(0);
   const reduce = useReduceMotion();
   const { height } = useWindowDimensions();
@@ -97,6 +105,19 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
     <MapScreen
       center={pos}
       zoom={ZOOM}
+      footer={
+        <>
+      <View style={styles.row}>
+        <Button label="Navegar" variant="secondary" style={styles.flex} onPress={() => openNavigation(dropoff.lat, dropoff.lng)} />
+        <Button label="SOS" variant="danger" style={styles.flex} accessibilityLabel="SOS, enviar alerta de emergencia" onPress={askSos} />
+      </View>
+      <Button
+        label="Finalizar viaje"
+        loading={busy}
+        onPress={() => confirmAction('¿Finalizar el viaje?', 'Pasarás a cobrar al pasajero.', 'Finalizar', () => run(() => completeRide(rideId), { to: 'completed', rideId }))}
+      />
+        </>
+      }
       pins={[{ lngLat: [dropoff.lng, dropoff.lat], kind: 'dropoff', label: `Destino: ${dropoff.name}` }]}
       route={geometry ? [pos, ...geometry] : [pos, [dropoff.lng, dropoff.lat]]}
       camera={
@@ -113,6 +134,7 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
         </Marker>
       }
       top={
+        gpsAlert ? undefined : (
         <View style={styles.banner} accessible accessibilityLabel={`${banner}, ${dropoff.name}`}>
           <MaterialCommunityIcons name={arrived ? 'flag-checkered' : 'navigation-variant'} size={theme.size.starInput} color={theme.colors.primary} />
           <View style={styles.flex}>
@@ -122,6 +144,7 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
             </Text>
           </View>
         </View>
+        )
       }
     >
       <View style={styles.stats}>
@@ -133,15 +156,6 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
         Destino: {dropoff.name}
       </Text>
       {sosStatus}
-      <View style={styles.row}>
-        <Button label="Navegar" variant="secondary" style={styles.flex} onPress={() => openNavigation(dropoff.lat, dropoff.lng)} />
-        <Button label="SOS" variant="danger" style={styles.flex} accessibilityLabel="SOS, enviar alerta de emergencia" onPress={askSos} />
-      </View>
-      <Button
-        label="Finalizar viaje"
-        loading={busy}
-        onPress={() => confirmAction('¿Finalizar el viaje?', 'Pasarás a cobrar al pasajero.', 'Finalizar', () => run(() => completeRide(rideId), { to: 'completed', rideId }))}
-      />
     </MapScreen>
   );
 }
