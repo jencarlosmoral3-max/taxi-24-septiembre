@@ -249,3 +249,16 @@ El CTO eligió la propuesta A, "El mapa manda", completa. Se descartó la mezcla
 - **Por qué:** coordinar la recogida sin mostrar teléfonos y sin un chat que moderar. Elegido por el CTO el 2026-12-11.
 - **Riesgo:** quien necesite decir otra cosa tiene que llamar.
 - **Cómo revertir:** quitar `QuickMessages` de la app y revocar `send_ride_message`.
+
+### Cobro con QR del conductor (2026-12-12)
+Aprobado por: CTO en sesión (2026-12-11, plan de producción, etapa 5). Migración `20261212120000_driver_qr`.
+
+| Decisión | Por qué | Riesgo | Cómo revertir |
+|---|---|---|---|
+| Bucket privado `driver-qr` (jpeg/png, 1 MB, tope de 3 objetos por conductor). El QR vigente vive en `private.driver_qr` (sin grants): el pasajero obtiene la ruta solo por `get_ride_qr`. Lectura: dueño, admin y el pasajero del viaje (in_progress, o completed hasta 24 h), solo del QR vigente de un conductor aprobado | Que nadie más lea una cuenta bancaria; la regla es la misma en la política de Storage y en la RPC | Un pasajero con viaje reciente puede guardar el QR (es su propósito) | Quitar las políticas `driver_qr_*` y las RPC |
+| `rides.payment_method` ('cash' / 'qr', null = sin registrar) solo por `confirm_payment`, corregible 24 h | Ganancias separa lo que el conductor declara. Vyro no confirma pagos y las pantallas lo dicen | Es una declaración, no una prueba | Dejar de leer la columna |
+| Los objetos viejos los borra la app antes y después de subir (SQL no puede borrar de Storage) | Igual que `driver-docs` | Si la app muere a mitad quedan hasta 2 objetos ilegibles para pasajeros | — |
+| `delete_my_account` borra la fila y devuelve también `qr:<ruta>`; `delete-account` borra ese bucket | Eliminar la cuenta debe borrar el QR | **Requiere redeploy de `delete-account`.** Con la función vieja y la migración aplicada, la cuenta se anonimiza y el QR deja de ser legible para pasajeros (fila borrada, conductor suspendido), pero el archivo queda huérfano (la vieja intenta quitar `qr:...` de driver-docs: no existe, sin error). Las rutas quedan en `admin_audit.detail.storage_paths` para borrarlas a mano | Redesplegar la versión anterior |
+| Sin brillo automático ni `expo-brightness` | Solo se aprobó `expo-sharing` como dependencia nueva | El conductor sube el brillo a mano | — |
+
+Orden de despliegue: migración, redeploy de `delete-account`, y después el APK (la app nueva lee `payment_method`). No aplicado al remoto.

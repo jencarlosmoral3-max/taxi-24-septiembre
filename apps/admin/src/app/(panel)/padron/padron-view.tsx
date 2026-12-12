@@ -3,15 +3,17 @@
 import type { Database } from "@vyro/db-types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Vigencia } from "@/components/vigencia";
-import { miles, telefono, vencido } from "@/lib/format";
+import { fechaCompleta, fechaIso, miles, telefono, vencido } from "@/lib/format";
 import { PROPIEDAD_LABEL, TIPO_LABEL, type Enums } from "@/lib/labels";
 import { mensajeError, supabase } from "@/lib/supabase";
 
 type Conductor = Database["public"]["Functions"]["admin_list_drivers"]["Returns"][number];
+type Qr = Database["public"]["Functions"]["admin_driver_qrs"]["Returns"][number];
 
 export function PadronView() {
   const listaRef = useRef<HTMLDivElement>(null);
   const [lista, setLista] = useState<Conductor[] | null>(null);
+  const [qrs, setQrs] = useState<Map<string, Qr>>(new Map());
   const [error, setError] = useState<string>();
   const [q, setQ] = useState("");
   const [tipo, setTipo] = useState<"todos" | Enums["vehicle_kind"]>("todos");
@@ -21,10 +23,11 @@ export function PadronView() {
   const [ocupado, setOcupado] = useState(false);
   const cargar = useCallback(async () => {
     const n = ++peticion.current;
-    const { data, error } = await supabase().rpc("admin_list_drivers", tipo === "todos" ? {} : { p_kind: tipo });
+    const [{ data, error }, qr] = await Promise.all([supabase().rpc("admin_list_drivers", tipo === "todos" ? {} : { p_kind: tipo }), supabase().rpc("admin_driver_qrs")]);
     if (n !== peticion.current) return; // respuesta vieja: cambió el filtro
     if (error) return setError(mensajeError(error));
-    setError(undefined);
+    setError(qr.error ? `No se pudieron leer los QR de cobro: ${mensajeError(qr.error)}` : undefined); // el padrón sigue útil sin la columna de QR
+    setQrs(new Map((qr.data ?? []).map((x) => [x.driver_id, x])));
     setLista(data);
   }, [tipo]);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial: el setState ocurre tras el await
@@ -38,6 +41,14 @@ export function PadronView() {
     else await cargar();
     setOcupado(false);
     if (estado !== "todos") listaRef.current?.focus();
+  }
+
+  const [msgQr, setMsgQr] = useState<string>();
+  async function verQr(path: string) {
+    setMsgQr(undefined);
+    const { data, error } = await supabase().storage.from("driver-qr").createSignedUrl(path, 300);
+    if (error || !data) return setMsgQr(`No se pudo abrir el QR: ${error?.message ?? "sin acceso"}`);
+    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
   }
 
   const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
@@ -54,6 +65,7 @@ export function PadronView() {
       <h1 className="text-2xl font-semibold">Padrón de conductores</h1>
       <p className="mt-1 text-text-muted">{lista.length} conductores registrados</p>
       {error && <p role="alert" className="msg-error mt-2 text-sm">{error}</p>}
+      {msgQr && <p role="alert" className="msg-error mt-2 text-sm">{msgQr}</p>}
 
       <form role="search" onSubmit={(e) => e.preventDefault()} className="mt-6 flex flex-wrap gap-4">
         <div className="min-w-64 flex-1">
@@ -79,7 +91,7 @@ export function PadronView() {
       </form>
 
       <div ref={listaRef} tabIndex={-1} role="region" aria-label="Resultados" className="card mt-6 overflow-x-auto p-0">
-        <table className="w-full min-w-[1100px] border-collapse">
+        <table className="w-full min-w-[1250px] border-collapse">
           <caption className="sr-only">Conductores y vehículos del sindicato</caption>
           <thead>
             <tr>
@@ -90,6 +102,7 @@ export function PadronView() {
               <th scope="col" className="th">Condición</th>
               <th scope="col" className="th">Placa</th>
               <th scope="col" className="th">Vigencias</th>
+              <th scope="col" className="th">QR de cobro</th>
               <th scope="col" className="th text-right">Viajes</th>
               <th scope="col" className="th">Estado</th>
               <th scope="col" className="th"><span className="sr-only">Acción</span></th>
@@ -119,6 +132,21 @@ export function PadronView() {
                   </span>
                   {sinVigencia && <span className="sr-only">Hay documentos vencidos o sin fecha.</span>}
                 </td>
+                <td className="td">
+                  {(() => {
+                    const x = qrs.get(c.driver_id);
+                    return (
+                      <>
+                        {x?.path ? (
+                          <button type="button" onClick={() => verQr(x.path!)} className="btn-secondary" aria-label={`Ver el QR de cobro de ${c.full_name ?? "conductor"}`}>Ver QR</button>
+                        ) : (
+                          <span className="text-text-muted">{x ? "Lo quitó" : "Sin QR"}</span>
+                        )}
+                        {x && <span className="mt-1 block text-xs text-text-muted">Último cambio: {fechaCompleta(fechaIso(x.updated_at))}</span>}
+                      </>
+                    );
+                  })()}
+                </td>
                 <td className="td text-right tabular-nums">{miles(Number(c.completed_rides))}</td>
                 <td className="td">
                   <span className={`chip ${c.status === "approved" ? "bg-success-strong text-white" : "bg-danger-strong text-white"}`}>
@@ -136,7 +164,7 @@ export function PadronView() {
               </tr>
             );})}
             {filtrados.length === 0 && (
-              <tr><td colSpan={10} className="td py-10 text-center text-text-muted">Ningún conductor coincide con la búsqueda.</td></tr>
+              <tr><td colSpan={11} className="td py-10 text-center text-text-muted">Ningún conductor coincide con la búsqueda.</td></tr>
             )}
           </tbody>
         </table>
