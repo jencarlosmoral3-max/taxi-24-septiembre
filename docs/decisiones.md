@@ -232,3 +232,6 @@ Costo: ninguno.
 - **Evidencia:** ensayo con `rollback` sin errores; huella de las 15 funciones igual a la del repo; ambos cron en `succeeded`; 401 en `push` sin secreto.
 - **No verificado:** SOS real en el teléfono del admin.
 - **Cómo revertir:** migración correctiva con las definiciones anteriores de las RPC y `cron.unschedule('vyro-push-sos')`; redesplegar `push` desde 7fb2900.
+
+### Dirección visual (2026-12-12)
+El CTO eligió la propuesta A, "El mapa manda", completa. Se descartó la mezcla con la B que recomendaba el agente (placa dibujada, PIN en casillas, sello de socio y "Aceptar" verde para el pasajero). Motivo de A: más clara y liviana en teléfonos baratos. Cómo revertir: cada flujo va en su propio PR.
