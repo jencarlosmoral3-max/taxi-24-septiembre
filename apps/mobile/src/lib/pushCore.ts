@@ -1,8 +1,8 @@
 // Lógica pura de las notificaciones push (sin React Native): a dónde lleva cada tipo y cuándo no mostrar el aviso.
-export type PushKind = 'ride_requested' | 'offer_received' | 'offer_accepted' | 'ride_assigned' | 'driver_arrived' | 'ride_cancelled' | 'driver_approved' | 'driver_rejected' | 'sos';
+export type PushKind = 'ride_requested' | 'offer_received' | 'offer_accepted' | 'ride_assigned' | 'driver_arrived' | 'ride_cancelled' | 'driver_approved' | 'driver_rejected' | 'sos' | 'ride_message';
 export type PushMode = 'passenger' | 'driver';
 
-const KINDS: PushKind[] = ['ride_requested', 'offer_received', 'offer_accepted', 'ride_assigned', 'driver_arrived', 'ride_cancelled', 'driver_approved', 'driver_rejected', 'sos'];
+const KINDS: PushKind[] = ['ride_requested', 'offer_received', 'offer_accepted', 'ride_assigned', 'driver_arrived', 'ride_cancelled', 'driver_approved', 'driver_rejected', 'sos', 'ride_message'];
 
 export const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
@@ -37,6 +37,11 @@ export function routeFor(kind: PushKind, mode: PushMode, data?: unknown): string
       const id = (data as { event_id?: unknown } | null | undefined)?.event_id; // la pantalla es solo de admins (guarda en _layout y require_admin en el servidor)
       return isUuid(id) ? `/sos/${id}` : null;
     }
+    case 'ride_message': {
+      const from = (data as { from?: unknown } | null | undefined)?.from; // quien lo mandó: el destinatario es el otro rol
+      if (from === 'driver') return mode === 'passenger' ? '/viaje/en-camino' : null;
+      return from === 'passenger' && mode === 'driver' ? '/conductor/recoger' : null;
+    }
     case 'driver_approved':
     case 'driver_rejected':
       return '/'; // /conductor* es ruta protegida: open() cambia a modo conductor y el index resuelve la pantalla
@@ -53,9 +58,21 @@ const SCREENS: Record<PushKind, string[]> = {
   ride_cancelled: ['/viaje/esperando', '/viaje/en-camino', '/conductor/esperando', '/conductor/recoger', '/conductor/solicitud'],
   driver_approved: ['/conductor'],
   driver_rejected: ['/conductor/pendiente'],
+  ride_message: [], // depende de quién lo mandó: ver MESSAGE_SCREEN
   sos: [], // un SOS se muestra siempre, también con la app abierta
 };
-export const suppressInForeground = (kind: PushKind | null, pathname: string) => !!kind && SCREENS[kind].includes(pathname);
+// Un mensaje rápido solo se oculta en la pantalla de su destinatario (donde está QuickMessages): el conductor lo manda y el pasajero lo recibe en en-camino, y al revés.
+const MESSAGE_SCREEN: Record<string, string> = { driver: '/viaje/en-camino', passenger: '/conductor/recoger' };
+export function suppressInForeground(kind: PushKind | null, pathname: string, data?: unknown): boolean {
+  if (!kind) return false;
+  if (kind !== 'ride_message') return SCREENS[kind].includes(pathname);
+  const from = (data as { from?: unknown } | null | undefined)?.from;
+  return typeof from === 'string' && Object.hasOwn(MESSAGE_SCREEN, from) && MESSAGE_SCREEN[from] === pathname;
+}
+
+// Al tocar un aviso: si ya se está en el destino no se navega (no apilar la misma pantalla); si no, router.navigate, que no duplica pantallas de la pila.
+// Un SOS con otro id es otra ruta (/sos/<id>): se abre.
+export const openAction = (route: string, current: string): 'stay' | 'navigate' => (route === current ? 'stay' : 'navigate');
 
 // Registra cada par usuario+token una sola vez (también si está en vuelo): getDevicePushTokenAsync emite el evento de token y sin esto el listener entra en bucle.
 // El uid va en la clave: si entra otra cuenta con el mismo teléfono (cierre de sesión involuntario) el token se registra de nuevo.

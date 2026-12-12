@@ -120,4 +120,28 @@ has "$TMP/5" "SOS "
 saved=$(count "select count(*) from public.sos_events where user_id = '$PS' and client_event_id = '$EV'")
 echo "SOS guardado=$saved en ${secs}s con el perfil del admin bloqueado 5 s"
 [ "$saved" = 1 ] && awk -v s="$secs" 'BEGIN { exit !(s < 4) }' || fail "escenario 5"
+echo "== Escenario 6: dos send_ride_message simultáneos del mismo remitente: solo uno entra (${ITER:-10} rondas) =="
+as_msg() { # $1 uid, $2 ride id, $3 archivo, $4 pausa con el lock del viaje tomado
+  psql "$URL" -X -At -v ON_ERROR_STOP=0 > "$3" 2>&1 <<SQL
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', '$1', 'role', 'authenticated')::text, true);
+select 'SENT' || public.send_ride_message('$2', 'arriving', gen_random_uuid());
+select pg_sleep($4);
+commit;
+SQL
+}
+for i in $(seq 1 "${ITER:-10}"); do
+  PA=$(new); DA=$(new); RA=$(new); OA=$(new)
+  seed_user "$PA"; seed_driver "$DA"; seed_ride "$RA" "$PA"; seed_offer "$OA" "$RA" "$DA"
+  q -c "update public.rides set status = 'assigned', driver_id = '$DA', accepted_offer_id = '$OA', assigned_at = now(),
+    vehicle_id = (select id from public.vehicles where driver_id = '$DA') where id = '$RA';"
+  as_msg "$DA" "$RA" "$TMP/6a" 0.3 & as_msg "$DA" "$RA" "$TMP/6b" 0.3 & wait
+  if grep -qi "deadlock" "$TMP/6a" "$TMP/6b"; then cat "$TMP/6a" "$TMP/6b"; fail "deadlock en escenario 6 (ronda $i)"; fi
+  ok=$(cat "$TMP/6a" "$TMP/6b" | grep -c "^SENT") || true
+  lim=$(cat "$TMP/6a" "$TMP/6b" | grep -c "message_rate_limited") || true
+  n=$(count "select count(*) from public.ride_messages where ride_id = '$RA'")
+  [ "$ok" = 1 ] && [ "$lim" = 1 ] && [ "$n" = 1 ] || fail "escenario 6 ronda $i: enviados=$ok rechazados=$lim filas=$n (debe ser 1, 1, 1)"
+done
+echo "escenario 6: $(( ${ITER:-10} )) rondas con exactamente un mensaje guardado y el otro rechazado por límite"
 echo "OK: exactamente una aceptación gana en los escenarios 1 y 2; sin deadlocks en el 3"

@@ -8,7 +8,7 @@ import { Alert, AppState, Platform } from 'react-native';
 
 import { useAppMode } from '@/store/appMode';
 import { useIsAdmin, useSession } from './auth';
-import { createRegistrar, parseKind, routeFor, startupRouteSettled, suppressInForeground } from './pushCore';
+import { createRegistrar, openAction, parseKind, routeFor, startupRouteSettled, suppressInForeground } from './pushCore';
 import { esDemo } from './demo';
 import { supabase } from './supabase';
 
@@ -23,7 +23,7 @@ const registrar = createRegistrar(async (token, signal) => {
 
 Notifications.setNotificationHandler({
   handleNotification: async (n) => {
-    const hide = suppressInForeground(parseKind(n.request.content.data), pathname);
+    const hide = suppressInForeground(parseKind(n.request.content.data), pathname, n.request.content.data);
     return { shouldShowBanner: !hide, shouldShowList: !hide, shouldPlaySound: !hide, shouldSetBadge: false };
   },
 });
@@ -112,11 +112,11 @@ function open(r: Notifications.NotificationResponse | null | undefined) {
   const kind = parseKind(r.notification.request.content.data);
   const route = kind && routeFor(kind, useAppMode.getState().mode, r.notification.request.content.data);
   if (!route) return;
-  handledId = r.notification.request.identifier; // solo si se navega: un aviso sin ruta no se marca como atendido
+  handledId = r.notification.request.identifier; // solo si hay destino: un aviso sin ruta no se marca como atendido
   if (kind === 'driver_approved' || kind === 'driver_rejected') {
     useAppMode.getState().setMode('driver'); // antes de navegar: sin modo conductor las rutas /conductor no existen
     router.replace('/');
-  } else router.push(route as Href);
+  } else if (openAction(route, pathname) === 'navigate') router.navigate(route as Href); // ya en el destino: no se apila
 }
 
 // Se monta cuando la app ya está lista (sesión + registro completos): ahí las rutas protegidas existen.

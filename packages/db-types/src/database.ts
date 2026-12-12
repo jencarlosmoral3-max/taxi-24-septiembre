@@ -197,6 +197,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"ride_messages": {
+                  Row: {
+                    "code": string,"created_at": string,"id": string,"ride_id": string,"sender_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code": string,"created_at"?: string,"id": string,"ride_id": string,"sender_id": string
+                  }
+                  Update: {
+                    "code"?: string,"created_at"?: string,"id"?: string,"ride_id"?: string,"sender_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ride_messages_ride_id_fkey"
+      columns: ["ride_id"]
+isOneToOne: false
+      referencedRelation: "rides"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ride_messages_sender_id_fkey"
+      columns: ["sender_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"ride_offers": {
                   Row: {
                     "created_at": string,"driver_id": string,"expires_at": string,"id": string,"price_cents": number,"ride_id": string,"status": Database["public"]['Enums']["offer_status"]
@@ -492,6 +518,9 @@ isOneToOne: false
                            },
 "revoke_trip_shares":
 { Args: { "p_ride_id": string }; Returns: undefined
+                           },
+"send_ride_message":
+{ Args: { "p_client_id": string,"p_code": string,"p_ride_id": string }; Returns: undefined
                            },
 "set_my_phone":
 { Args: { "p_phone": string }; Returns: undefined

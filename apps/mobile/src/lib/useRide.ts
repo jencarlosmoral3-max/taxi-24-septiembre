@@ -181,6 +181,7 @@ export function RideSync(): null {
   const refresh = () => {
     qc.invalidateQueries({ queryKey: rideKey(uid) });
     qc.invalidateQueries({ queryKey: ['offers'] });
+    qc.invalidateQueries({ queryKey: ['ride-messages'] }); // aviso 'ride_message' del conductor
   };
 
   // Aviso al pasajero cuando su viaje abierto termina sin el: el guarda de ruta lo lleva a inicio.

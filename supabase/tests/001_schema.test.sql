@@ -1,7 +1,7 @@
 begin;
 select plan(38);
 
-select is((select count(*)::int from pg_tables where schemaname = 'public'), 15, '15 tablas en public');
+select is((select count(*)::int from pg_tables where schemaname = 'public'), 16, '16 tablas en public');
 select is(
   (select array_agg(c.relname::text order by c.relname) from pg_class c
     join pg_namespace n on n.oid = c.relnamespace
