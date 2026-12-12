@@ -45,7 +45,8 @@ export const suppressInForeground = (kind: PushKind | null, pathname: string) =>
 
 // Registra cada par usuario+token una sola vez (también si está en vuelo): getDevicePushTokenAsync emite el evento de token y sin esto el listener entra en bucle.
 // El uid va en la clave: si entra otra cuenta con el mismo teléfono (cierre de sesión involuntario) el token se registra de nuevo.
-export function createRegistrar(send: (token: string) => Promise<void>) {
+export function createRegistrar(send: (token: string, signal: AbortSignal) => Promise<void>) {
+  let ctl = new AbortController(); // reset() aborta los vuelos que sigan: un registro tardío de la cuenta anterior no puede devolverle el token tras el cierre de sesión
   let uid: string | null = null;
   let token: string | null = null;
   let flight: Promise<void> = Promise.resolve();
@@ -57,7 +58,7 @@ export function createRegistrar(send: (token: string) => Promise<void>) {
       if (u === uid && t === token) return flight;
       uid = u;
       token = t;
-      const p: Promise<void> = send(t).catch((e) => {
+      const p: Promise<void> = send(t, ctl.signal).catch((e) => {
         if (uid === u && token === t && flight === p) uid = token = null; // sin marcar como registrado: la próxima llamada reintenta
         throw e;
       });
@@ -73,6 +74,8 @@ export function createRegistrar(send: (token: string) => Promise<void>) {
       await Promise.allSettled([...flights]);
     },
     reset() {
+      ctl.abort();
+      ctl = new AbortController();
       stopped = false;
       uid = token = null;
       flight = Promise.resolve();

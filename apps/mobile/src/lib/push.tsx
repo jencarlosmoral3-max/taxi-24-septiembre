@@ -16,8 +16,8 @@ const CHANNEL = 'pedidos'; // mismo id que android.notification.channel_id de la
 
 let pathname = '/';
 let uidNow: string | undefined; // cuenta con sesión en PushSync: el registro del token es por cuenta
-const registrar = createRegistrar(async (token) => {
-  const { error } = await supabase.rpc('register_push_token', { p_token: token, p_platform: 'android' });
+const registrar = createRegistrar(async (token, signal) => {
+  const { error } = await supabase.rpc('register_push_token', { p_token: token, p_platform: 'android' }).abortSignal(signal);
   if (error) throw error;
 });
 
@@ -52,6 +52,7 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined;
 function registerWithRetry(attempt = 0) {
   clearTimeout(retryTimer);
   register().catch((e) => {
+    if (e?.name === 'AbortError') return; // cierre de sesión: no se reintenta
     console.warn('[push] registro fallido (¿build sin GOOGLE_SERVICES_JSON?)', e);
     if (attempt < RETRY_MS.length) retryTimer = setTimeout(() => registerWithRetry(attempt + 1), RETRY_MS[attempt]);
   });

@@ -2,17 +2,17 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Chip, MoneyField, Text, TextField } from '@/components';
 import { KIND_LABEL, MAX_PASSENGERS, ZONE_LABEL } from '@/lib/labels';
 import { useRoute } from '@/lib/geo';
 import { formatKm, formatMoney } from '@/lib/money';
-import { distanceM, rideErrorMessage } from '@/lib/rideCore';
+import { conflictIsBenign, distanceM, rideErrorMessage } from '@/lib/rideCore';
 import { useRideGuard } from '@/lib/rideUi';
 import { createRide, quoteFare, type VehicleKind } from '@/lib/rides';
-import { useRefreshRide } from '@/lib/useRide';
+import { useActiveRide, useRefreshRide } from '@/lib/useRide';
 import { useTripDraft } from '@/store/tripDraft';
 import { theme } from '@/theme/theme';
 
@@ -26,6 +26,7 @@ export default function Tarifa() {
   const origin = useTripDraft((s) => s.origin);
   const destination = useTripDraft((s) => s.destination);
   const refreshRide = useRefreshRide();
+  const { rawId, rawStatus } = useActiveRide();
   const ok = useRideGuard(['idle']);
   const [fare, setFare] = useState<number | null | undefined>(undefined); // undefined = aun la sugerida
   const [kind, setKind] = useState<VehicleKind>('taxi');
@@ -68,6 +69,14 @@ export default function Tarifa() {
     const t = setInterval(() => void refreshRide(false), 3000);
     return () => clearInterval(t);
   }, [created, refreshRide]);
+  // El viaje creado ya venció o se canceló cuando por fin se relee: la guarda deja la pantalla en idle y RideSync no avisa (nunca lo vio abierto).
+  const { reset } = request;
+  const closed = created && rawId === request.data && conflictIsBenign(rawStatus);
+  useEffect(() => {
+    if (!closed) return;
+    reset();
+    Alert.alert('Tu pedido ya no está activo', 'Venció o se canceló. Puedes pedir de nuevo.');
+  }, [closed, reset]);
 
   if (!destination) return <Redirect href="/" />;
   if (!ok) return null;

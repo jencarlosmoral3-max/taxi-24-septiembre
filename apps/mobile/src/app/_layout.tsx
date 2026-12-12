@@ -72,6 +72,11 @@ function Gate() {
   }, [legacyAnon]);
   const session = legacyAnon ? null : stored;
   const phone = useMyPhone(session?.user.id);
+  // refetch({cancelRefetch}) solo cancela si la consulta ya tiene datos: sin ellos devolvería la lectura colgada. Se cancela primero y se vuelve a pedir.
+  const retryPhone = async () => {
+    await queryClient.cancelQueries({ queryKey: ['my-phone', session?.user.id] });
+    void phone.refetch();
+  };
   const sessionLoaded = session !== undefined;
   const mode = useAppMode((s) => s.mode);
   const seenOnboarding = useOnboarding((s) => s.seen);
@@ -105,7 +110,7 @@ function Gate() {
         <ActivityIndicator color={theme.colors.primary} />
         {slow && (
           <>
-            <Button label="Reintentar" variant="secondary" onPress={() => phone.refetch({ cancelRefetch: true })} />
+            <Button label="Reintentar" variant="secondary" onPress={retryPhone} />
             <Button label="Cerrar sesión" variant="secondary" onPress={() => signOut().catch(() => Alert.alert('No se pudo cerrar sesión', 'Inténtalo de nuevo.'))} />
           </>
         )}
@@ -118,7 +123,7 @@ function Gate() {
         <Text variant="title20">No pudimos cargar tu cuenta</Text>
         <Text muted>Revisa tu conexión e inténtalo de nuevo.</Text>
         {/* Sin `loading`: con la lectura colgada el botón debe poder tocarse; cancela la consulta en vuelo y vuelve a pedir. */}
-        <Button label={phone.isFetching ? 'Reintentando…' : 'Reintentar'} onPress={() => phone.refetch({ cancelRefetch: true })} />
+        <Button label={phone.isFetching ? 'Reintentando…' : 'Reintentar'} onPress={retryPhone} />
         <Button label="Cerrar sesión" variant="secondary" onPress={() => signOut().catch(() => Alert.alert('No se pudo cerrar sesión', 'Inténtalo de nuevo.'))} />
       </View>
     );

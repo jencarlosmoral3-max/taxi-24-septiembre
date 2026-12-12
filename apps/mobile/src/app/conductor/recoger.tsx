@@ -46,7 +46,7 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
       const r = await startRide(ride.id, pin);
       if (r.ok) {
         setSheet(false);
-        return await run(async () => {}, { to: 'in_progress' }); // escribe y relee el viaje: pasa a "en curso"
+        return await run(async () => {}, { to: 'in_progress', rideId: ride.id }); // escribe y relee el viaje: pasa a "en curso"
       }
       setPin('');
       setLocked(r.error === 'pin_locked');
@@ -59,7 +59,7 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
       setPinBusy(false);
     }
   };
-  const doCancel = () => run(() => cancelRide(ride.id, 'Cancelado por el conductor'), { to: 'cancelled_driver' });
+  const doCancel = () => run(() => cancelRide(ride.id, 'Cancelado por el conductor'), { to: 'cancelled_driver', rideId: ride.id });
   const ask = () => confirmAction('¿Cancelar el viaje?', 'El pasajero será avisado.', 'Cancelar viaje', doCancel);
   const call = () =>
     run(async () => {
@@ -97,7 +97,7 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
         <Button label="Llamar" variant="secondary" style={styles.action} onPress={call} disabled={busy} />
         <Button label="SOS" variant="danger" style={styles.action} accessibilityLabel="SOS, enviar alerta de emergencia" onPress={askSos} />
       </View>
-      {here ? <Button label="Iniciar viaje" onPress={() => setSheet(true)} /> : <Button label="Llegué" loading={busy} onPress={() => run(() => driverArrived(ride.id), { to: 'driver_arrived' })} />}
+      {here ? <Button label="Iniciar viaje" onPress={() => setSheet(true)} /> : <Button label="Llegué" loading={busy} onPress={() => run(() => driverArrived(ride.id), { to: 'driver_arrived', rideId: ride.id })} />}
       <Pressable accessibilityRole="button" accessibilityLabel="Cancelar viaje" disabled={busy} onPress={ask} style={styles.cancel}>
         <Text variant="body16Medium" color={theme.colors.danger}>
           Cancelar viaje

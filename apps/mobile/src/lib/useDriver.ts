@@ -644,7 +644,7 @@ export function useDriverAction() {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const inflight = useRef(false); // ref: dos toques seguidos no se cuelan antes de que React pinte `busy`
-  const run = async <T,>(fn: () => Promise<T>, opts: { silent?: boolean; to?: RideStatus } = {}): Promise<T | undefined> => {
+  const run = async <T,>(fn: () => Promise<T>, opts: { silent?: boolean; to?: RideStatus; rideId?: string } = {}): Promise<T | undefined> => {
     if (inflight.current) return undefined;
     inflight.current = true;
     setBusy(true);
@@ -653,7 +653,7 @@ export function useDriverAction() {
       const out = await fn();
       const { to } = opts;
       // 'completed' no se escribe: final_fare_cents nace en complete_ride y el cobro mostraría la tarifa ofrecida en vez de la aceptada hasta la relectura.
-      if (to && to !== 'completed') qc.setQueryData<DriverRide | null>(driverRideKey(uid), (r) => (r ? { ...r, status: to } : r));
+      if (to && to !== 'completed') qc.setQueryData<DriverRide | null>(driverRideKey(uid), (r) => (r && (!opts.rideId || r.id === opts.rideId) ? { ...r, status: to } : r)); // solo el viaje que se accionó
       return out;
     } catch (e) {
       if (!opts.silent) {
@@ -663,7 +663,9 @@ export function useDriverAction() {
           reread = true;
           void qc.refetchQueries({ queryKey: driverRideKey(uid) }).then(() => {
             const failed = qc.getQueryState(driverRideKey(uid))?.status === 'error';
-            if (failed || !conflictIsBenign(qc.getQueryData<DriverRide | null>(driverRideKey(uid))?.status, opts.to)) Alert.alert('No se pudo completar', rideErrorMessage(e));
+            const cur = qc.getQueryData<DriverRide | null>(driverRideKey(uid));
+            const other = !!cur && !!opts.rideId && cur.id !== opts.rideId; // la relectura trae otro viaje: el accionado ya no es el actual
+            if (failed || (!other && !conflictIsBenign(cur?.status, opts.to))) Alert.alert('No se pudo completar', rideErrorMessage(e));
           });
         }
       }

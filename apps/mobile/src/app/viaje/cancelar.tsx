@@ -37,7 +37,9 @@ export default function Cancelar() {
       // Se relee: si el viaje ya esta cerrado la guarda mueve al usuario sin alarmar; si sigue en curso o la relectura falla, se avisa.
       void refreshRide().then(() => {
         const failed = qc.getQueryState(rideKey(uid))?.status === 'error';
-        if (failed || !conflictIsBenign(qc.getQueryData<ActiveRide | null>(rideKey(uid))?.status)) Alert.alert('No se pudo cancelar', rideErrorMessage(e));
+        const cur = qc.getQueryData<ActiveRide | null>(rideKey(uid));
+        const other = !!cur && cur.id !== ride?.id; // la relectura trae otro viaje: el que se cancelaba ya no es el actual
+        if (failed || (!other && !conflictIsBenign(cur?.status))) Alert.alert('No se pudo cancelar', rideErrorMessage(e));
       });
     },
   });

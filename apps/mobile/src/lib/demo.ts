@@ -425,7 +425,11 @@ type Canal = { on: (...a: unknown[]) => Canal; subscribe: (cb?: (s: string) => v
 
 // Solo lo que usa la app hoy. Una RPC no soportada devuelve error; un método ausente lanza TypeError: una API nueva de la app debe añadirse aquí.
 export const clienteDemo = {
-  rpc: (n: string, a?: Args) => Promise.resolve(rpc(n, a)),
+  // abortSignal: lo encadena el cliente real (useMyPhone, push); en demo no hay red que abortar y devuelve la misma promesa.
+  rpc: (n: string, a?: Args) => {
+    const p = Object.assign(Promise.resolve(rpc(n, a)), { abortSignal: () => p });
+    return p;
+  },
   from: (t: string) => new Consulta(t),
   functions: {
     invoke: async (n: string, o?: { body?: Args }) => (n === 'geo' ? geo(o?.body ?? {}) : n === 'delete-account' ? ok({}) : fallo('Función no disponible en modo prueba')),

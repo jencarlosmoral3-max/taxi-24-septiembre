@@ -69,4 +69,13 @@ rel.t2.rej();
 await assert.rejects(p2);
 await stop3;
 assert.deepEqual(done, ['t1', 't2', 'stop']);
+// reset() aborta los vuelos colgados (cierre de sesión lento) y los nuevos usan una señal fresca
+const signals = [];
+const r4 = createRegistrar((t, signal) => (signals.push(signal), new Promise(() => {})));
+r4.register('u', 'z').catch(() => {});
+assert.equal(signals[0].aborted, false);
+r4.reset();
+assert.equal(signals[0].aborted, true);
+r4.register('u2', 'z').catch(() => {});
+assert.equal(signals[1].aborted, false);
 console.log('pushCore ok');
