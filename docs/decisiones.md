@@ -249,3 +249,10 @@ El CTO eligió la propuesta A, "El mapa manda", completa. Se descartó la mezcla
 - **Por qué:** coordinar la recogida sin mostrar teléfonos y sin un chat que moderar. Elegido por el CTO el 2026-12-11.
 - **Riesgo:** quien necesite decir otra cosa tiene que llamar.
 - **Cómo revertir:** quitar `QuickMessages` de la app y revocar `send_ride_message`.
+
+### Protección de `main` también para administradores (2026-12-12)
+- **Qué:** `enforce_admins` activo en la protección de `main`. Nadie mergea sin los checks `typecheck`, `lint`, `build-admin`, `db-test` y `deno-geo` en verde, tampoco los administradores del repo.
+- **Aprobado por:** CTO en sesión (2026-12-12).
+- **Por qué:** el PR #72 se mergeó 3 segundos antes de que GitHub registrara los checks de su último commit (solo documentación; el CI de `main` terminó en verde).
+- **Riesgo:** en una urgencia con el CI caído no se puede mergear.
+- **Cómo revertir:** `gh api -X DELETE repos/jencarlosmoral3-max/taxi-24-septiembre/branches/main/protection/enforce_admins`.
