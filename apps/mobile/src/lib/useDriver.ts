@@ -451,7 +451,7 @@ export function DriverSync(): null {
   const approved = useApplicationState().state === 'approved';
   const inRide = !!ride && OPEN.includes(ride.status);
   const refresh = () => {
-    for (const k of [driverRideKey(uid), ['driver-offer', uid], nearbyKey(uid), driverAppKey(uid)]) qc.invalidateQueries({ queryKey: k });
+    for (const k of [driverRideKey(uid), ['driver-offer', uid], nearbyKey(uid), driverAppKey(uid), ['ride-messages']]) qc.invalidateQueries({ queryKey: k });
   };
 
   const prev = useRef<{ id: string | null; status: RideStatus | null }>({ id: null, status: null });

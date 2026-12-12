@@ -4,6 +4,7 @@ import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { BottomSheet, Button, RatingStars, Text, TextField } from '@/components';
 import { MapScreen } from '@/components/driver/MapScreen';
 import { NoMapPanel } from '@/components/driver/NoMapPanel';
+import { QuickMessages } from '@/components/QuickMessages';
 import { useSos } from '@/components/driver/useSos';
 import { PIN_DEMO, esDemo } from '@/lib/demo';
 import { driverArrived, startRide } from '@/lib/driver';
@@ -91,6 +92,7 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
           </Text>
         </View>
       </View>
+      <QuickMessages role="driver" rideId={ride.id} />
       {sosStatus}
       <View style={styles.row}>
         {at && <Button label="Navegar" variant="secondary" style={styles.action} onPress={() => openNavigation(at.lat, at.lng)} />}

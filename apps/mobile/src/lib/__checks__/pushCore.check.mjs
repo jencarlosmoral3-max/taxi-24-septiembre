@@ -109,3 +109,15 @@ assert.equal(signals[0].aborted, true);
 r4.register('u2', 'z').catch(() => {});
 assert.equal(signals[1].aborted, false);
 console.log('pushCore ok');
+
+// Mensajes rápidos: el destinatario es el rol contrario a `from`
+assert.equal(parseKind({ kind: 'ride_message', ride_id: 'r', from: 'driver' }), 'ride_message');
+assert.equal(routeFor('ride_message', 'passenger', { from: 'driver' }), '/viaje/en-camino');
+assert.equal(routeFor('ride_message', 'driver', { from: 'passenger' }), '/conductor/recoger');
+assert.equal(routeFor('ride_message', 'driver', { from: 'driver' }), null);
+assert.equal(routeFor('ride_message', 'passenger', { from: 'passenger' }), null);
+assert.equal(routeFor('ride_message', 'passenger', {}), null);
+assert.equal(routeFor('ride_message', 'driver'), null);
+assert.equal(suppressInForeground('ride_message', '/viaje/en-camino'), true);
+assert.equal(suppressInForeground('ride_message', '/conductor/recoger'), true);
+assert.equal(suppressInForeground('ride_message', '/conductor'), false);

@@ -1,8 +1,8 @@
 // Lógica pura de las notificaciones push (sin React Native): a dónde lleva cada tipo y cuándo no mostrar el aviso.
-export type PushKind = 'ride_requested' | 'offer_received' | 'offer_accepted' | 'ride_assigned' | 'driver_arrived' | 'ride_cancelled' | 'driver_approved' | 'driver_rejected' | 'sos';
+export type PushKind = 'ride_requested' | 'offer_received' | 'offer_accepted' | 'ride_assigned' | 'driver_arrived' | 'ride_cancelled' | 'driver_approved' | 'driver_rejected' | 'sos' | 'ride_message';
 export type PushMode = 'passenger' | 'driver';
 
-const KINDS: PushKind[] = ['ride_requested', 'offer_received', 'offer_accepted', 'ride_assigned', 'driver_arrived', 'ride_cancelled', 'driver_approved', 'driver_rejected', 'sos'];
+const KINDS: PushKind[] = ['ride_requested', 'offer_received', 'offer_accepted', 'ride_assigned', 'driver_arrived', 'ride_cancelled', 'driver_approved', 'driver_rejected', 'sos', 'ride_message'];
 
 export const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
@@ -37,6 +37,11 @@ export function routeFor(kind: PushKind, mode: PushMode, data?: unknown): string
       const id = (data as { event_id?: unknown } | null | undefined)?.event_id; // la pantalla es solo de admins (guarda en _layout y require_admin en el servidor)
       return isUuid(id) ? `/sos/${id}` : null;
     }
+    case 'ride_message': {
+      const from = (data as { from?: unknown } | null | undefined)?.from; // quien lo mandó: el destinatario es el otro rol
+      if (from === 'driver') return mode === 'passenger' ? '/viaje/en-camino' : null;
+      return from === 'passenger' && mode === 'driver' ? '/conductor/recoger' : null;
+    }
     case 'driver_approved':
     case 'driver_rejected':
       return '/'; // /conductor* es ruta protegida: open() cambia a modo conductor y el index resuelve la pantalla
@@ -53,6 +58,7 @@ const SCREENS: Record<PushKind, string[]> = {
   ride_cancelled: ['/viaje/esperando', '/viaje/en-camino', '/conductor/esperando', '/conductor/recoger', '/conductor/solicitud'],
   driver_approved: ['/conductor'],
   driver_rejected: ['/conductor/pendiente'],
+  ride_message: ['/viaje/en-camino', '/conductor/recoger'], // ahí está QuickMessages: muestra el mensaje y vibra
   sos: [], // un SOS se muestra siempre, también con la app abierta
 };
 export const suppressInForeground = (kind: PushKind | null, pathname: string) => !!kind && SCREENS[kind].includes(pathname);

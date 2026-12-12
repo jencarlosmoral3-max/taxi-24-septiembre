@@ -5,6 +5,7 @@ import { ActivityIndicator, Alert, Linking, Modal, ScrollView, StyleSheet, useWi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, RatingStars, Text } from '@/components';
+import { QuickMessages } from '@/components/QuickMessages';
 import { socioTag } from '@/lib/driverCore';
 import { VEHICLE_NOUN } from '@/lib/labels';
 import { distanceM, rideErrorMessage, staleMinutes } from '@/lib/rideCore';
@@ -144,6 +145,7 @@ export default function EnCamino() {
           </View>
         )}
 
+        <QuickMessages role="passenger" rideId={ride.id} />
         {arrived && <Button label="SOS" variant="danger" accessibilityLabel="SOS, pedir ayuda" onPress={() => setSos('confirm')} />}
         <Button label="Compartir viaje" variant="secondary" loading={sharing} disabled={!driverQ.data} onPress={() => share(driver, destination?.name ?? 'Sin destino')} />
         {shared && <Button label="Dejar de compartir" variant="secondary" onPress={() => stopSharing(ride.id)} />}
