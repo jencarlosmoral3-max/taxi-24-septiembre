@@ -9,7 +9,9 @@ import { TrustedContactSection } from '@/components/TrustedContactSection';
 import { CommonScreen, rowStyles } from '@/components/CommonScreen';
 import { maskPhone } from '@/lib/commonExtras';
 import { useMyPhone, useSession } from '@/lib/auth';
+import { openUrl } from '@/lib/driverFlow';
 import { signOut } from '@/lib/googleSignIn';
+import { LEGAL_BASE_URL } from '@/lib/tripShare';
 import { useDriverApplication, useDriverLocal, useDriverPhase } from '@/lib/useDriver';
 import { supabase } from '@/lib/supabase';
 import { useAppMode, type AppMode } from '@/store/appMode';
@@ -135,6 +137,8 @@ export default function Perfil() {
       {mode === 'passenger' && <TrustedContactSection />}
       <Row icon="history" label="Historial" onPress={() => router.push('/historial')} />
       <Row icon="lifebuoy" label="Soporte" onPress={() => router.push('/soporte')} />
+      <Row icon="shield-lock-outline" label="Política de privacidad" onPress={() => openUrl(`${LEGAL_BASE_URL}privacidad/`)} />
+      <Row icon="file-document-outline" label="Términos de uso" onPress={() => openUrl(`${LEGAL_BASE_URL}terminos/`)} />
       <Row icon="logout" label="Cerrar sesión" onPress={confirmSignOut} />
       <Row icon="account-remove" label={deleting ? 'Eliminando…' : 'Eliminar cuenta'} onPress={confirmDelete} danger busy={deleting} />
       {deleteError && (
