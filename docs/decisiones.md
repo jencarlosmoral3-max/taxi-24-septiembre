@@ -243,3 +243,9 @@ El CTO eligió la propuesta A, "El mapa manda", completa. Se descartó la mezcla
 | Se muestra nombre de pila, placa y n.º de socio del conductor | Es lo que permite reconocer el taxi en una emergencia | Expone al conductor ante quien reciba el enlace. Se le informa en sus preguntas frecuentes; debe ir también en los términos (etapa 7) | Quitar campos de la función |
 | El enlace vence a las 12 h y 2 h después de terminar el viaje | Un viaje abandonado antes de empezar no lo cierra el cron | Un viaje de más de 12 h exige compartir de nuevo | Cambiar el intervalo |
 | `cancel_ride` rechaza los motivos `admin_closed` y `auto_closed` | Un conductor podía hacer pasar su cancelación por un cierre del sindicato | Ninguno conocido: la app no los envía | — |
+
+### Mensajes rápidos (2026-12-12)
+- **Qué:** solo frases fijas, guardadas como código. Pasajero: "Estoy en la puerta", "Voy en 2 min", "No te encuentro". Conductor: "Ya estoy llegando", "Estoy afuera", "Hay tráfico, demoro un poco". Se pueden enviar desde que hay conductor asignado hasta que empieza el viaje.
+- **Por qué:** coordinar la recogida sin mostrar teléfonos y sin un chat que moderar. Elegido por el CTO el 2026-12-11.
+- **Riesgo:** quien necesite decir otra cosa tiene que llamar.
+- **Cómo revertir:** quitar `QuickMessages` de la app y revocar `send_ride_message`.

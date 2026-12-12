@@ -19,7 +19,12 @@ Documento vivo. Se actualiza al cerrar cada iteración o PR.
     - 993 pgTAP. La review Opus encontró que la función fallaba en viajes terminados según la conexión; corregido, con una prueba que falla sin el arreglo.
     - **Desplegado el 2026-12-12** (OK por adelantado del CTO): versión remota `20261212100000`; 4 funciones con la misma huella que el repo; por HTTP sin cuenta, un enlace inventado da `null` y `create_trip_share` da 401. La página se publica sola al mergear; falta el APK.
     - **No verificado:** compartir y dejar de compartir en un teléfono.
-  - **Siguiente paso concreto:** revisar y mergear la base visual de la etapa 2; después la etapa 4 (mensajes rápidos); SOS de prueba con el teléfono del admin.
+  - **Etapa 4 (este PR):** mensajes rápidos entre pasajero y conductor antes de que empiece el viaje. Tres frases fijas por rol, sin texto libre ni teléfonos. Migración `20261212110000_ride_messages` (tabla `ride_messages`, `send_ride_message`, `private.notify` con el aviso nuevo) y kind `ride_message` en la función `push`. Límite: 1 cada 5 s y 20 por persona y viaje.
+    - 1.041 pgTAP y un escenario de carrera nuevo. Cada regla se rompió a propósito para comprobar que la prueba la detecta. Review Opus con criterio de seguridad: sin vulnerabilidades. Codex sin cuota.
+    - La review detectó que los mensajes sacaban el SOS del pasajero de la pantalla en el J7: ahora el SOS va en un pie fijo.
+    - **Orden de despliegue:** función `push`, migración, app ([`runbook-push.md`](runbook-push.md)).
+    - **No verificado:** pantalla en emulador o teléfono, avisos reales y TalkBack.
+  - **Siguiente paso concreto:** mergear la base visual de la etapa 2 (`feat/ui-base`), después las pantallas del pasajero; SOS de prueba con el teléfono del admin.
 
 - **2026-12-10 · Modo demo en la app móvil:** botón "Probar la app (demo)" en el login: pasajero y conductor completos con datos ficticios en memoria, sin cuenta y sin backend. Plan y resultado: [`docs/plan-demo-movil.md`](plan-demo-movil.md); decisiones y riesgos aceptados en [`decisiones.md`](decisiones.md#2026-12-10--modo-demo-en-la-app-móvil). Al agregar una RPC o un método nuevo de `supabase` en la app hay que sumarlo a `apps/mobile/src/lib/demo.ts`. **APK release probado (2026-12-10):**
   - **Archivo:** `~/Documents/taxi-24-septiembre-apk/vyro-2026-12-10-universal.apk`.
