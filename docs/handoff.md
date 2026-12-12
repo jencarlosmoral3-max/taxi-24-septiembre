@@ -13,8 +13,13 @@ Documento vivo. Se actualiza al cerrar cada iteración o PR.
     - Pendiente menor: con varios admins, si el perfil de uno está bloqueado más de 1 s ninguno recibe el push (el SOS se guarda igual). Al sumar admins, encolar uno por uno.
   - **Etapa 1, app y panel (PR #70):** "Dejar de esperar" retira la oferta en el servidor; avisos e historial distinguen los cierres del sindicato; pantalla `/sos/[id]` para admins al tocar el push; el nombre del pasajero se guarda en `profiles.full_name` (antes solo en el teléfono, el conductor no lo veía); "Cerrar viaje" con motivo en el panel. Revisiones: `/code-review`, dos pasadas Opus (la final con criterio de seguridad: SHIP). Codex sin cuota. El registro vale por cuenta: quien ya tiene la app confirma su nombre una vez. **No verificado en emulador ni teléfono**, sobre todo abrir el push SOS con la app cerrada. Llega a los usuarios con el próximo APK.
   - **Etapa 2 (en curso):** el CTO eligió la propuesta A, "El mapa manda" (2026-12-12). Plan `docs/plan-ui-mapa-manda.md` y diseño en `docs/diseno/mapa-manda/`, en la rama `feat/ui-base`; cuatro PR: base, pasajero, conductor y comunes.
-  - **Etapa 3 (en curso):** viaje en vivo por link, rama `feat/viaje-en-vivo`.
-  - **Siguiente paso concreto:** revisar y mergear la etapa 3 y la base visual de la etapa 2; SOS de prueba con el teléfono del admin.
+  - **Etapa 3 (este PR):** viaje en vivo por link. "Compartir viaje" manda un enlace que abre `/viaje/` en el sitio del panel, sin app ni cuenta. Muestra estado, mapa, placa, nombre de pila del conductor, n.º de socio y destino; nunca teléfonos, tarifa, PIN ni datos del pasajero. Migración `20261212100000_trip_shares` (`create_trip_share`, `revoke_trip_shares`, `get_shared_trip`).
+    - `get_shared_trip` es la **única función de `public` ejecutable sin cuenta**; la prueba 021 falla si se abre otra o si cambia la lista de campos.
+    - El enlace lleva 128 bits al azar tras `#` (no llega a logs), la base guarda solo su hash, vence a las 12 h y se puede revocar.
+    - 993 pgTAP. La review Opus encontró que la función fallaba en viajes terminados según la conexión; corregido, con una prueba que falla sin el arreglo.
+    - **Orden de despliegue:** migración, página, APK.
+    - **No verificado:** compartir y dejar de compartir en un teléfono.
+  - **Siguiente paso concreto:** revisar y mergear la base visual de la etapa 2; después la etapa 4 (mensajes rápidos); SOS de prueba con el teléfono del admin.
 
 - **2026-12-10 · Modo demo en la app móvil:** botón "Probar la app (demo)" en el login: pasajero y conductor completos con datos ficticios en memoria, sin cuenta y sin backend. Plan y resultado: [`docs/plan-demo-movil.md`](plan-demo-movil.md); decisiones y riesgos aceptados en [`decisiones.md`](decisiones.md#2026-12-10--modo-demo-en-la-app-móvil). Al agregar una RPC o un método nuevo de `supabase` en la app hay que sumarlo a `apps/mobile/src/lib/demo.ts`. **APK release probado (2026-12-10):**
   - **Archivo:** `~/Documents/taxi-24-septiembre-apk/vyro-2026-12-10-universal.apk`.

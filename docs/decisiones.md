@@ -235,3 +235,11 @@ Costo: ninguno.
 
 ### Dirección visual (2026-12-12)
 El CTO eligió la propuesta A, "El mapa manda", completa. Se descartó la mezcla con la B que recomendaba el agente (placa dibujada, PIN en casillas, sello de socio y "Aceptar" verde para el pasajero). Motivo de A: más clara y liviana en teléfonos baratos. Cómo revertir: cada flujo va en su propio PR.
+
+### Viaje en vivo por link (2026-12-12)
+| Decisión | Por qué | Riesgo | Cómo revertir |
+|---|---|---|---|
+| Una función de la base queda abierta sin cuenta: `get_shared_trip` | El familiar abre el enlace sin instalar nada (elegido por el CTO el 2026-12-11) | Quien tenga el enlace ve dónde está el taxi mientras dura el viaje | `revoke execute ... from anon`, y todos los enlaces dejan de funcionar |
+| Se muestra nombre de pila, placa y n.º de socio del conductor | Es lo que permite reconocer el taxi en una emergencia | Expone al conductor ante quien reciba el enlace. Se le informa en sus preguntas frecuentes; debe ir también en los términos (etapa 7) | Quitar campos de la función |
+| El enlace vence a las 12 h y 2 h después de terminar el viaje | Un viaje abandonado antes de empezar no lo cierra el cron | Un viaje de más de 12 h exige compartir de nuevo | Cambiar el intervalo |
+| `cancel_ride` rechaza los motivos `admin_closed` y `auto_closed` | Un conductor podía hacer pasar su cancelación por un cierre del sindicato | Ninguno conocido: la app no los envía | — |
