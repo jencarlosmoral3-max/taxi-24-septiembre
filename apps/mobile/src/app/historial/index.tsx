@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { Button, Text } from '@/components';
@@ -13,6 +13,7 @@ import { useAppMode } from '@/store/appMode';
 import { theme } from '@/theme/theme';
 
 export default function Historial() {
+  const router = useRouter();
   const trips = useTrips();
   const list = trips.data ?? [];
   const driver = useAppMode((s) => s.mode) === 'driver';

@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, KeyboardAvoidingView, Linking, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -114,6 +114,7 @@ function withDraft(base: { form: Form; photos: Photos; dates: Dates }, d: Driver
 }
 
 export default function Registro() {
+  const router = useRouter();
   const uid = useSession()?.user.id;
   const app = useDriverApplication();
   const name = useMyName(uid);
@@ -155,6 +156,7 @@ export default function Registro() {
 const FIELD_ORDER = ['name', 'ci', 'member', 'ownership', 'ownerName', 'plate', 'brand', 'model', 'color', 'year', 'ruat', 'soat', 'inspection', 'photos'];
 
 function RegistroForm({ base, ignoreDraft }: { base: { form: Form; photos: Photos; dates: Dates }; ignoreDraft: boolean }) {
+  const router = useRouter();
   const uid = useSession()?.user.id;
   const { paso } = useLocalSearchParams<{ paso?: string }>();
   const [initial] = useState(() => {

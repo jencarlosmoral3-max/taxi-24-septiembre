@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,6 +15,7 @@ type Range = 'today' | 'week' | 'month';
 const tripsLabel = (n: number) => `${n} ${n === 1 ? 'viaje' : 'viajes'}`;
 
 export default function Ganancias() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const [range, setRange] = useState<Range>('today');
   const { summary, loading, error, refetch } = useEarnings(range === 'month' ? 30 : 7);

@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import { SAVED_KINDS, SAVED_LABEL, useTripDraft, type Place } from '@/store/trip
 import { theme } from '@/theme/theme';
 
 export default function Destino() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const origin = useTripDraft((s) => s.origin);
   const allRecents = useTripDraft((s) => s.recents);

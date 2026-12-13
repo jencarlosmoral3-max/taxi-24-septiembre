@@ -5,8 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/Text';
 import { theme } from '@/theme/theme';
 
-// Reemplazo de MapScreen cuando el viaje no trae coordenadas: solo los textos de origen y destino, y los botones de la fase.
-export function NoMapPanel({ origin, destination, children }: { origin: string; destination?: string; children: ReactNode }) {
+// Reemplazo de MapScreen cuando el viaje no trae coordenadas: textos de origen y destino y el cuerpo de la fase en un área desplazable;
+// `footer` (SOS, acción principal, cancelar) queda fijo abajo, como en la hoja del mapa: con letra grande nunca se corta.
+export function NoMapPanel({ origin, destination, children, footer }: { origin: string; destination?: string; children?: ReactNode; footer?: ReactNode }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.root, { paddingTop: insets.top + theme.spacing.xl, paddingBottom: insets.bottom + theme.spacing.md }]}>
@@ -24,8 +25,9 @@ export function NoMapPanel({ origin, destination, children }: { origin: string; 
             <Text variant="title18">{destination}</Text>
           </>
         )}
+        {children}
       </ScrollView>
-      <View style={styles.actions}>{children}</View>
+      {!!footer && <View style={styles.actions}>{footer}</View>}
     </View>
   );
 }
