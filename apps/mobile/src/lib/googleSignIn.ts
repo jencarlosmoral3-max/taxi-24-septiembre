@@ -99,14 +99,10 @@ async function modoGuardado(): Promise<AppMode | null> {
   return m === 'driver' || m === 'passenger' ? m : null;
 }
 
-// Si mataron la app en plena demo, los stores persistidos conservan datos ficticios: se limpian al arrancar.
-export async function limpiarDemoPendiente() {
-  if (esDemo()) return;
-  const guardado = await AsyncStorage.getItem(DEMO_KEY).catch(() => null);
-  if (guardado === null) return;
-  // Esperar la hidratacion: si no, restauraria los datos viejos encima de la limpieza.
-  // Con tope de 4 s (igual que Gate): un store que no reporte hidratacion no debe colgar esto.
-  await Promise.race([
+// Esperar la hidratacion: si no, restauraria los datos viejos encima de la limpieza.
+// Con tope de 4 s (igual que Gate): un store que no reporte hidratacion no debe colgar esto.
+const hidratados = () =>
+  Promise.race([
     Promise.all(
       [useAppMode, useTripDraft, useProfileSetup, useDriverDraft, useRideSession, usePendingPayments].map(
         (st) => new Promise<void>((ok) => (st.persist.hasHydrated() ? ok() : void st.persist.onFinishHydration(() => ok()))),
@@ -114,6 +110,13 @@ export async function limpiarDemoPendiente() {
     ),
     new Promise<void>((ok) => setTimeout(ok, 4000)),
   ]);
+
+// Si mataron la app en plena demo, los stores persistidos conservan datos ficticios: se limpian al arrancar.
+export async function limpiarDemoPendiente() {
+  if (esDemo()) return;
+  const guardado = await AsyncStorage.getItem(DEMO_KEY).catch(() => null);
+  if (guardado === null) return;
+  await hidratados();
   if (esDemo()) return; // el usuario entro a una demo nueva mientras esperabamos
   const { data } = await supabase.auth.getSession();
   if (data.session) return; // sesion real: no se toca nada
@@ -122,7 +125,26 @@ export async function limpiarDemoPendiente() {
   await AsyncStorage.removeItem(DEMO_KEY).catch(() => {});
 }
 
+// Sesión caída sin pasar por signOut (refresh token revocado, SIGNED_OUT): los datos de la cuenta anterior no pasan a la siguiente.
+// Un fallo de red no emite SIGNED_OUT (supabase-js conserva la sesión), así que esto no borra por quedarse sin señal.
+export async function limpiarSesionCaida() {
+  if (cerrando || esDemo()) return; // signOut() ya limpia por su cuenta; la demo no tiene sesión real
+  await hidratados();
+  if (cerrando || esDemo()) return;
+  await limpiarLocal('passenger');
+}
+
+let cerrando = false;
 export async function signOut() {
+  cerrando = true;
+  try {
+    await cerrarSesion();
+  } finally {
+    cerrando = false;
+  }
+}
+
+async function cerrarSesion() {
   const demo = esDemo(); // la demo no tiene servidor: sin avisos de fuera de linea ni borrado de token
   if (!demo && useDriverLocal.getState().online) await goOfflineNow(); // antes de cerrar la sesion: despues el servidor ya no acepta el aviso
   await stopBackgroundLocation(); // sin sesion la tarea no podria enviar y el servicio seguiria con su aviso

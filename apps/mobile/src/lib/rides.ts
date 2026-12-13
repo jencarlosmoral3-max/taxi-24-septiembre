@@ -85,12 +85,28 @@ type OfferJson = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const num = (v: unknown) => (typeof v === 'number' ? v : Number(v) || 0);
 
+const offerSeen = new Map<string, number>(); // oferta -> cuándo la vio este teléfono (reloj local)
+
+// get_ride_offers solo trae expires_at; created_at sale de ride_offers (RLS: el pasajero lee las ofertas de su viaje). Si esa lectura falla se usa expires_at tal cual.
 export async function getRideOffers(rideId: string): Promise<RideOffer[]> {
-  const rows = (await unwrap(supabase.rpc('get_ride_offers', { p_ride_id: rideId }))) as OfferJson[];
+  const [rows, created] = await Promise.all([
+    unwrap(supabase.rpc('get_ride_offers', { p_ride_id: rideId })) as Promise<OfferJson[]>,
+    Promise.resolve(supabase.from('ride_offers').select('id,created_at').eq('ride_id', rideId)).then((r) => new Map((r.data ?? []).map((x) => [x.id, Date.parse(x.created_at)]))).catch(() => new Map<string, number>()),
+  ]);
+  const nowLocal = Date.now();
+  // Vigencia con el reloj del servidor: (expires_at - created_at) desde que el teléfono vio la oferta; expiresAt queda en hora local. Inmune al desfase del reloj.
+  const expiresLocal = (id: string, expires: number) => {
+    const c = created.get(id);
+    if (c === undefined || !Number.isFinite(c) || !Number.isFinite(expires)) return expires;
+    const seen = offerSeen.get(id) ?? nowLocal;
+    offerSeen.set(id, seen);
+    if (offerSeen.size > 50) offerSeen.delete(offerSeen.keys().next().value!);
+    return seen + (expires - c);
+  };
   return rows.map((o) => ({
     id: str(o.offer_id),
     priceCents: num(o.price_cents),
-    expiresAt: Date.parse(str(o.expires_at)),
+    expiresAt: expiresLocal(str(o.offer_id), Date.parse(str(o.expires_at))),
     driverName: str(o.driver_full_name) || 'Conductor',
     rating: num(o.rating_avg),
     ratingCount: num(o.rating_count),

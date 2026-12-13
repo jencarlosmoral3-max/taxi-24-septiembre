@@ -84,7 +84,8 @@ export function useActiveRide(poll = false) {
     queryKey: rideKey(uid),
     enabled: !!uid,
     // Respaldo del canal: mientras haya viaje abierto se relee cada 5 s (solo en primer plano, ver RideSync).
-    refetchInterval: poll ? (query) => (query.state.data && OPEN.includes(query.state.data.status) ? 5000 : false) : false,
+    // Sin ninguna lectura lograda (arranque en frío sin red) también reintenta: `undefined` = nunca leído; `null` = leído y sin viaje.
+    refetchInterval: poll ? (query) => (query.state.data === undefined || (query.state.data && OPEN.includes(query.state.data.status)) ? 5000 : false) : false,
     queryFn: async (): Promise<ActiveRide | null> => {
       const { data, error } = await supabase.from('rides').select(COLS).eq('passenger_id', uid!).order('created_at', { ascending: false }).limit(1).maybeSingle();
       if (error) throw new RideError(error);

@@ -64,6 +64,16 @@ function PassengerHome() {
   const lastCenter = useRef<LngLat | null>(null);
   const pickupRef = useRef<LngLat | null>(null);
   const goAfterConfirm = useRef(false);
+  // Doble toque: la primera pantalla de tarifa tapa el inicio, así que el cerrojo se suelta al recuperar el foco (al volver atrás).
+  const going = useRef(false);
+  const toTarifa = useCallback(() => {
+    if (going.current) return;
+    going.current = true;
+    router.push('/viaje/tarifa');
+  }, [router]);
+  useEffect(() => {
+    if (focused) going.current = false;
+  }, [focused]);
   const prevOrigin = useRef<Place | null>(null); // origen vigente al empezar un gesto: se restaura si el mapa no llegó a moverse
   const gesture = useRef(false); // hay un gesto abierto (Will con userInteraction sin su Did)
   const [settling, setSettling] = useState(false); // gesto del usuario en curso: sin geocodificar ni dar por bueno el origen viejo
@@ -154,9 +164,9 @@ function PassengerHome() {
   useEffect(() => {
     if (focused && goAfterConfirm.current && origin && destination) {
       goAfterConfirm.current = false;
-      router.push('/viaje/tarifa');
+      toTarifa();
     }
-  }, [focused, origin, destination, router]);
+  }, [focused, origin, destination, toTarifa]);
 
   // Cierra un gesto abierto sin esperar su DidChange (Centrar, recarga del mapa, pérdida de foco). El origen NO se restaura: no se sabe dónde quedó el mapa.
   const cutGesture = useRef(false); // el gesto se cortó sin su DidChange: al volver el foco se toma el centro real
@@ -325,7 +335,7 @@ function PassengerHome() {
                 }}
               />
             ) : origin && destination ? (
-              <Button label="Continuar" onPress={() => router.push('/viaje/tarifa')} />
+              <Button label="Continuar" onPress={() => toTarifa()} />
             ) : undefined
           }
         >
@@ -373,7 +383,7 @@ function PassengerHome() {
                 place={saved[k]}
                 onPick={(p) => {
                   setDestination(p);
-                  if (origin) router.push('/viaje/tarifa');
+                  if (origin) toTarifa();
                   else goAfterConfirm.current = true; // el punto nuevo aún se resuelve: se sigue solo cuando quede listo
                 }}
               />
@@ -385,7 +395,7 @@ function PassengerHome() {
             accessibilityLabel={`${recent.name}. ${recent.address}`}
             onPress={() => {
               setDestination(recent);
-              if (origin) router.push('/viaje/tarifa');
+              if (origin) toTarifa();
               else goAfterConfirm.current = true;
             }}
             style={styles.recent}

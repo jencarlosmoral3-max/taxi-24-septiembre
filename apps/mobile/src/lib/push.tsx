@@ -10,6 +10,8 @@ import { useAppMode } from '@/store/appMode';
 import { useIsAdmin, useSession } from './auth';
 import { createRegistrar, openAction, parseKind, routeFor, startupRouteSettled, suppressInForeground } from './pushCore';
 import { esDemo } from './demo';
+import { queryClient } from './queryClient';
+import { modeSwitchGate } from './rideCore';
 import { supabase } from './supabase';
 
 const CHANNEL = 'pedidos'; // mismo id que android.notification.channel_id de la Edge Function push
@@ -114,6 +116,9 @@ function open(r: Notifications.NotificationResponse | null | undefined, router: 
   if (!route) return;
   handledId = r.notification.request.identifier; // solo si hay destino: un aviso sin ruta no se marca como atendido
   if (kind === 'driver_approved' || kind === 'driver_rejected') {
+    // Pasajero con viaje abierto: cambiar de modo desmontaría RideSync (PIN, avisos, SOS); se queda y cambia luego desde Perfil.
+    const abierto = queryClient.getQueryData<{ status: string } | null>(['ride', uidNow])?.status;
+    if (useAppMode.getState().mode === 'passenger' && modeSwitchGate(abierto, false) === 'open') return;
     useAppMode.getState().setMode('driver'); // antes de navegar: sin modo conductor las rutas /conductor no existen
     router.replace('/');
   } else if (openAction(route, pathname) === 'navigate') router.navigate(route as Href); // ya en el destino: no se apila
