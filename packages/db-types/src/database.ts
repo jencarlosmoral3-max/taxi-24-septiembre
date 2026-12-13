@@ -403,6 +403,11 @@ isOneToOne: false
               "name": string,"phone": string
             }[]
                            },
+"admin_get_sos_phones":
+{ Args: { "p_sos_id": string }; Returns: {
+              "is_reporter": boolean,"name": string,"phone": string,"role": string
+            }[]
+                           },
 "admin_get_vehicle_docs":
 { Args: { "p_vehicle_id": string }; Returns: {
               "inspection_expires_at": string,"kind": Database["public"]['Enums']["vehicle_kind"],"owner_name": string,"ownership": Database["public"]['Enums']["vehicle_ownership"],"ruat": string,"soat_expires_at": string
