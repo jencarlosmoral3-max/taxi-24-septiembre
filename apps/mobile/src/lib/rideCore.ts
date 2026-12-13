@@ -131,6 +131,8 @@ export const conflictIsBenign = (status: string | null | undefined, wanted?: str
 // Qué hacer tras releer por un invalid_transition: 'silent' (la pantalla se corrige sola), 'cancelled' (el viaje terminó sin el usuario: aviso de cancelación) o 'warn' (error con texto claro).
 // Un viaje distinto solo es inofensivo si está abierto; cerrado o terminado el usuario volvería al inicio sin explicación.
 const OPEN_STATUS = ['requested', 'assigned', 'driver_arrived', 'in_progress'];
+// Pasajero que quiere pasar a modo conductor: con viaje abierto (o sin poder leerlo) se desmontaría RideSync y se perderían PIN, avisos y SOS. Uno completado pendiente de calificar no bloquea.
+export const modeSwitchGate = (status: string | null | undefined, unknown: boolean): 'open' | 'unknown' | 'free' => (status && OPEN_STATUS.includes(status) ? 'open' : unknown ? 'unknown' : 'free');
 export type ConflictOutcome = 'silent' | 'cancelled' | 'warn';
 export function conflictOutcome(cur: { id: string; status: string; cancelReason?: string | null } | null | undefined, rideId?: string, wanted?: string, readFailed = false): ConflictOutcome {
   if (readFailed || !cur) return 'warn';

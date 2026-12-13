@@ -10,12 +10,13 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 
 import { DEMO_BANNER_H, esDemo, onDemoChange } from '@/lib/demo';
 import { SessionProvider, useIsAdmin, useMyPhone, useSession } from '@/lib/auth';
-import { limpiarDemoPendiente, signOut } from '@/lib/googleSignIn';
+import { limpiarBorradorAjeno, limpiarDemoPendiente, limpiarSesionCaida, signOut } from '@/lib/googleSignIn';
 import { ProfileNameSync } from '@/lib/profileName';
 import { profileDoneFor } from '@/lib/profileNameCore';
 import { PushSync } from '@/lib/push';
 import { queryClient } from '@/lib/queryClient';
 import { captureRenderError, initErrorReporting } from '@/lib/errorReporting';
+import { supabase } from '@/lib/supabase';
 import { LocationBanner } from '@/components/driver/LocationBanner';
 import { DriverPhaseRedirect } from '@/lib/driverFlow';
 import { DriverSync } from '@/lib/useDriver';
@@ -53,6 +54,15 @@ export default function RootLayout() {
   // Una demo cortada al matar la app deja stores persistidos con datos ficticios: limpiarlos antes del siguiente login.
   useEffect(() => {
     limpiarDemoPendiente().catch(() => {});
+  }, []);
+
+  // Sesión caída sin signOut(): se limpian los datos locales de esa cuenta.
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((e, session) => {
+      if (e === 'SIGNED_OUT') limpiarSesionCaida().catch(() => {});
+      else if (session && (e === 'SIGNED_IN' || e === 'INITIAL_SESSION')) limpiarBorradorAjeno(session.user.id);
+    });
+    return () => data.subscription.unsubscribe();
   }, []);
 
   if (!ready) return null;

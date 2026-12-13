@@ -84,7 +84,8 @@ export function useActiveRide(poll = false) {
     queryKey: rideKey(uid),
     enabled: !!uid,
     // Respaldo del canal: mientras haya viaje abierto se relee cada 5 s (solo en primer plano, ver RideSync).
-    refetchInterval: poll ? (query) => (query.state.data && OPEN.includes(query.state.data.status) ? 5000 : false) : false,
+    // Sin ninguna lectura lograda (arranque en frío sin red) también reintenta: `undefined` = nunca leído; `null` = leído y sin viaje.
+    refetchInterval: poll ? (query) => (query.state.data === undefined || (query.state.data && OPEN.includes(query.state.data.status)) ? 5000 : false) : false,
     queryFn: async (): Promise<ActiveRide | null> => {
       const { data, error } = await supabase.from('rides').select(COLS).eq('passenger_id', uid!).order('created_at', { ascending: false }).limit(1).maybeSingle();
       if (error) throw new RideError(error);
@@ -112,7 +113,7 @@ export function useActiveRide(poll = false) {
   });
   const ride = hydrated && q.data && isCurrent(q.data, dismissed) ? q.data : null;
   // rawStatus: estado del ultimo viaje aunque ya no sea "actual" (para avisar cancelaciones/vencimientos).
-  return { ride, status: (ride?.status ?? 'idle') as RideStatus, rawStatus: q.data?.status ?? null, rawReason: q.data?.cancelReason ?? null, rawId: q.data?.id ?? null, loading: (q.isPending || !hydrated) && !!uid, error: q.error };
+  return { ride, status: (ride?.status ?? 'idle') as RideStatus, rawStatus: q.data?.status ?? null, rawReason: q.data?.cancelReason ?? null, rawId: q.data?.id ?? null, loading: (q.isPending || !hydrated) && !!uid, error: q.error, unknown: !!uid && q.data === undefined, refetch: q.refetch }; // unknown = nunca leído (null = leído y sin viaje)
 }
 
 // Relee el viaje: las pantallas navegan por el estado. Los llamadores no la esperan (`void`) para no dejar spinners colgados si la red va lenta.

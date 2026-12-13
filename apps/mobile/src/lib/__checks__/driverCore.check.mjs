@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/driverCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { pendingApplication, applicationState, heartbeatFailure, locationIntervalMs, buildApplication, DOC_TYPE, fromYmd, toYmd, docPath, driverTag, MAX_PHOTO_BYTES, offerRemainingMs, parseApplication, parseRequest, parseStartResult, photoMeta, PHOTO_KEYS, remainingM, summarizeEarnings, uploadErrorCode } from '../driverCore.ts';
+import { draftIsForeign, pendingApplication, applicationState, heartbeatFailure, locationIntervalMs, buildApplication, DOC_TYPE, fromYmd, toYmd, docPath, driverTag, MAX_PHOTO_BYTES, offerRemainingMs, offerExpiresAtLocal, parseApplication, parseRequest, parseStartResult, photoMeta, PHOTO_KEYS, remainingM, summarizeEarnings, uploadErrorCode } from '../driverCore.ts';
 import { rideErrorCode, rideErrorMessage, staleMinutes, GENERIC_ERROR } from '../rideCore.ts';
 
 const UID = '11111111-2222-3333-4444-555555555555';
@@ -128,6 +128,8 @@ assert.equal(uploadErrorCode(new Error('Network request failed')), 'upload_faile
 // Vigencia de oferta con el reloj del servidor: 60 s de vida, vista hace 20 s en local.
 assert.equal(offerRemainingMs(1_000_000, 1_060_000, 5_000, 25_000), 40_000);
 assert.equal(offerRemainingMs(1_000_000, 1_060_000, 5_000, 99_000), 0);
+assert.equal(offerExpiresAtLocal(0, 50_000), null); // vencida: no reaparece como vigente
+assert.equal(offerExpiresAtLocal(40_000, 50_000), 90_000);
 // Pedido: expires_in_s del servidor.
 assert.equal(parseRequest({ ride_id: 'r', expires_in_s: 42 }).expiresInS, 42);
 // Ubicacion vieja del conductor: aviso solo pasados 60 s.
@@ -153,3 +155,9 @@ assert.equal(pend.vehicle.ownerName, 'Juan');
 assert.equal(pend.vehicle.soatExpiresAt, '2030-01-05');
 assert.equal(pend.vehicle.inspectionExpiresAt, null);
 console.log('driverCore.check OK');
+
+// Borrador de otra cuenta
+assert.equal(draftIsForeign('a', 'a'), false);
+assert.equal(draftIsForeign('a', 'b'), true);
+assert.equal(draftIsForeign(null, 'b'), false);
+assert.equal(draftIsForeign(undefined, 'b'), false);

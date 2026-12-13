@@ -134,7 +134,7 @@ export default function EnCamino() {
               {socioTag(driver.unionNumber)}
             </Text>
           </View>
-          <RatingStars value={driver.rating} />
+          {driverQ.data && <RatingStars value={driver.rating} />}
         </View>
 
         {driverQ.isError && (
