@@ -102,7 +102,7 @@ select is((select count(*) from public.rides where driver_id = pg_temp.id('b1'))
 select is((select status::text from public.ride_offers where id = pg_temp.id('c9')), 'withdrawn', 'b1: oferta viva retirada');
 select set_config('request.jwt.claims', json_build_object('sub', pg_temp.id('ad'), 'role', 'authenticated', 'is_anonymous', false, 'app_metadata', json_build_object('role', 'admin'))::text, true);
 set local role authenticated;
-select throws_ok(format($$select public.admin_set_driver_status(%L, 'approved')$$, pg_temp.id('b1')), 'P0001', 'account_deleted', 'el admin no puede re-aprobar una cuenta eliminada');
+select throws_ok(format($$select public.admin_set_driver_status(%L, 'approved')$$, pg_temp.id('b1')), 'P0001', 'invalid_state', 'el admin no puede re-aprobar una cuenta eliminada');
 reset role;
 
 -- otros usuarios intactos

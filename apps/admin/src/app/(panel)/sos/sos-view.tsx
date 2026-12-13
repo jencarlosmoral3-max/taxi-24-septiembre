@@ -1,5 +1,6 @@
 "use client";
 
+import type { Database } from "@vyro/db-types";
 import { useRef, useState } from "react";
 import { useSos } from "@/components/sos-context";
 import { fechaHora, telefono } from "@/lib/format";
@@ -7,11 +8,14 @@ import { TIPO_LABEL } from "@/lib/labels";
 import { mensajeError, supabase } from "@/lib/supabase";
 
 type Contacto = { id: string; nombre?: string; telefono?: string; vacio?: boolean; error?: string };
+type Telefonos = { id: string; cargando?: boolean; filas?: Database["public"]["Functions"]["admin_get_sos_phones"]["Returns"]; error?: string };
+const ROL: Record<string, string> = { passenger: "Pasajero", driver: "Conductor", reporter: "Quien activó la alerta" };
 
 export function SosView() {
   const { incidentes, cargando, error, atender, pendientes } = useSos();
   const [selId, setSelId] = useState<string>();
   const [contacto, setContacto] = useState<Contacto>();
+  const [telefonos, setTelefonos] = useState<Telefonos>();
   const [errorAccion, setErrorAccion] = useState<string>();
   const detRef = useRef<HTMLHeadingElement>(null);
   const sel = incidentes.find((i) => i.id === selId) ?? incidentes[0];
@@ -23,6 +27,13 @@ export function SosView() {
     const { data, error } = await supabase().rpc("admin_get_sos_contact", { p_sos_id: id });
     if (error) return setContacto({ id, error: mensajeError(error) });
     setContacto(data.length ? { id, nombre: data[0].name, telefono: data[0].phone } : { id, vacio: true });
+  }
+
+  // Cada consulta queda auditada en el servidor, por eso es a pedido y no al abrir la alerta.
+  async function verTelefonos(id: string) {
+    setTelefonos({ id, cargando: true });
+    const { data, error } = await supabase().rpc("admin_get_sos_phones", { p_sos_id: id });
+    setTelefonos(error ? { id, error: mensajeError(error) } : { id, filas: data });
   }
 
   async function resolver(id: string) {
@@ -98,6 +109,32 @@ export function SosView() {
                 ) : "Sin ubicación"}
               </dd>
             </dl>
+            <section aria-labelledby="h-telefonos" className="rounded-input border border-border bg-surface-2 p-4">
+              <h3 id="h-telefonos" className="text-base font-semibold">Llamar a los involucrados</h3>
+              {telefonos?.id !== sel.id && (
+                <button type="button" className="btn-secondary mt-3" onClick={() => verTelefonos(sel.id)}>Ver teléfonos</button>
+              )}
+              {telefonos?.id === sel.id && telefonos.cargando && <p role="status" className="mt-2 text-sm text-text-muted">Cargando teléfonos…</p>}
+              {telefonos?.id === sel.id && telefonos.error && (
+                <>
+                  <p role="alert" className="mt-2 text-sm msg-error">{telefonos.error}</p>
+                  <button type="button" className="btn-secondary mt-3" onClick={() => verTelefonos(sel.id)}>Reintentar</button>
+                </>
+              )}
+              {telefonos?.id === sel.id && telefonos.filas?.length === 0 && (
+                <p className="mt-2 text-sm text-text-muted">Ninguno tiene un teléfono registrado.</p>
+              )}
+              {telefonos?.id === sel.id && telefonos.filas?.map((f) => (
+                <div key={f.phone} className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-sm">
+                    <span className="text-text-muted">{ROL[f.role] ?? f.role}{f.is_reporter && f.role !== "reporter" ? " · activó la alerta" : ""}</span>
+                    <br />
+                    {f.name ?? "—"}
+                  </p>
+                  <a href={`tel:+${f.phone}`} className="btn-secondary">Llamar al {telefono(f.phone)}</a>
+                </div>
+              ))}
+            </section>
             <section aria-labelledby="h-contacto" className="rounded-input border border-border bg-surface-2 p-4">
               <h3 id="h-contacto" className="text-base font-semibold">Contacto de confianza</h3>
               {contacto?.id !== sel.id && (

@@ -9,6 +9,7 @@ type Conductor = Fn["admin_list_drivers"]["Returns"][number];
 type Viaje = Fn["admin_list_rides"]["Returns"][number];
 type Sos = Fn["admin_list_sos"]["Returns"][number];
 type Cuenta = Fn["admin_find_account"]["Returns"][number];
+type Telefono = Fn["admin_get_sos_phones"]["Returns"][number];
 type Err = { message: string } | null;
 type Fila = Record<string, unknown>;
 
@@ -86,11 +87,13 @@ function estadoInicial() {
     v(7, "cancelled_passenger", 700, "Av. Alemana", "Plaza 24 de Septiembre", "taxi", "urban", "Pasajero Demo Siete", 1, 1400, null),
     v(8, "expired", 1500, "Cotoca, calle demo", "Centro", "taxi", "intermunicipal", "Pasajera Ficticia Ocho", null, 3500, null),
   ];
-  const sos: (Sos & { contacto: { name: string; phone: string } })[] = [
+  const sos: (Sos & { contacto: { name: string; phone: string }; telefonos: Telefono[] })[] = [
     { id: "sos-1", created_at: hace(4), handled_at: null as never, lat: -17.7833, lng: -63.1821, ride_id: "ride-1", origin_text: "Plaza 24 de Septiembre", destination_text: "Mercado Los Pozos",
-      passenger_name: "Pasajera Ficticia Uno", driver_name: conductores[0].full_name, reporter_name: "Pasajera Ficticia Uno", service_kind: "taxi", contacto: { name: "Contacto Demo Uno", phone: "59170000091" } },
+      passenger_name: "Pasajera Ficticia Uno", driver_name: conductores[0].full_name, reporter_name: "Pasajera Ficticia Uno", service_kind: "taxi", contacto: { name: "Contacto Demo Uno", phone: "59170000091" },
+      telefonos: [{ role: "passenger", name: "Pasajera Ficticia Uno", phone: "59170000093", is_reporter: true }, { role: "driver", name: conductores[0].full_name, phone: "59170000094", is_reporter: false }] },
     { id: "sos-2", created_at: hace(2000), handled_at: hace(1990), lat: -17.79, lng: -63.17, ride_id: "ride-6", origin_text: "Mercado Abasto", destination_text: "Villa 1º de Mayo",
-      passenger_name: "Pasajera Ficticia Seis", driver_name: conductores[4].full_name, reporter_name: "Pasajera Ficticia Seis", service_kind: "moto", contacto: { name: "Contacto Demo Dos", phone: "59170000092" } },
+      passenger_name: "Pasajera Ficticia Seis", driver_name: conductores[4].full_name, reporter_name: "Pasajera Ficticia Seis", service_kind: "moto", contacto: { name: "Contacto Demo Dos", phone: "59170000092" },
+      telefonos: [{ role: "passenger", name: "Pasajera Ficticia Seis", phone: "59170000095", is_reporter: true }] },
   ];
   const t = (kind: Enums["vehicle_kind"], zone: Enums["fare_zone"], base: number, km: number, min: number, minima: number) =>
     ({ kind, zone, base_cents: base, per_km_cents: km, per_min_cents: min, min_fare_cents: minima, updated_at: hace(5000) });
@@ -129,7 +132,7 @@ function rpc(nombre: string, a: Args = {}) {
   const e = E();
   switch (nombre) {
     case "admin_list_sos":
-      return ok(e.sos.filter((s) => !a.p_only_open || !s.handled_at).map((s) => ({ ...s, contacto: undefined })));
+      return ok(e.sos.filter((s) => !a.p_only_open || !s.handled_at).map((s) => ({ ...s, contacto: undefined, telefonos: undefined })));
     case "admin_resolve_sos": {
       const s = e.sos.find((x) => x.id === a.p_sos_id);
       if (!s) return fallo("sos_not_found");
@@ -139,6 +142,10 @@ function rpc(nombre: string, a: Args = {}) {
     case "admin_get_sos_contact": {
       const s = e.sos.find((x) => x.id === a.p_sos_id);
       return s ? ok([s.contacto]) : fallo("sos_not_found");
+    }
+    case "admin_get_sos_phones": {
+      const s = e.sos.find((x) => x.id === a.p_sos_id);
+      return s ? ok(s.telefonos) : fallo("sos_not_found");
     }
     case "admin_find_account": {
       const q = String(a.p_query ?? "").trim().toLowerCase();
@@ -161,6 +168,7 @@ function rpc(nombre: string, a: Args = {}) {
       const v = e.solicitudes.find((s) => s.vehicle.id === a.p_vehicle_id)?.vehicle;
       const c = e.conductores.find((x) => x.vehicle_id === a.p_vehicle_id);
       if (!v && !c) return fallo("vehicle_not_found");
+      if ([a.p_soat_expires_at, a.p_inspection_expires_at].some((f) => typeof f === "string" && f < hoyBo())) return fallo("date_in_past");
       for (const o of [v, c]) if (o) Object.assign(o, { soat_expires_at: a.p_soat_expires_at, inspection_expires_at: a.p_inspection_expires_at });
       return ok(null);
     }
