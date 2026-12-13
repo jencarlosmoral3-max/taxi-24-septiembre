@@ -14,7 +14,7 @@ import { useSession } from './auth';
 import { getMyDriverApplication, getNearbyRequests, setDriverLocation } from './driver';
 import { flushPayments, usePrefetchMyQr } from './qr';
 import { isPaymentMethod } from './qrCore';
-import { applicationState, heartbeatFailure, locationIntervalMs, offerRemainingMs, summarizeEarnings, type EarnedRide, type NearbyRequest } from './driverCore';
+import { applicationState, heartbeatFailure, locationIntervalMs, offerExpiresAtLocal, offerRemainingMs, summarizeEarnings, type EarnedRide, type NearbyRequest } from './driverCore';
 import { esDemo } from './demo';
 import { useBroadcast } from './realtime';
 import { RideError, conflictOutcome, driverEndText, rideErrorCode, rideErrorMessage, parsePoint, type LatLng } from './rideCore';
@@ -170,7 +170,8 @@ export function useMyOffer() {
       offerSeen.set(data.id, seen);
       if (offerSeen.size > 50) offerSeen.delete(offerSeen.keys().next().value!);
       const left = offerRemainingMs(Date.parse(data.created_at), Date.parse(data.expires_at), seen, nowLocal);
-      return { id: data.id, rideId: data.ride_id, priceCents: data.price_cents, expiresAt: nowLocal + left };
+      const expiresAt = offerExpiresAtLocal(left, nowLocal);
+      return expiresAt === null ? null : { id: data.id, rideId: data.ride_id, priceCents: data.price_cents, expiresAt };
     },
   });
   const offer = q.data && q.data.expiresAt > now ? q.data : null;
