@@ -120,7 +120,7 @@ function PassengerHome() {
     };
     // Centro instantaneo con la ultima posicion conocida (<2 min, <100 m); el watch afina el dato del punto azul.
     Location.getLastKnownPositionAsync({ maxAge: 120_000, requiredAccuracy: 100 }).then((l) => !gone && l && onFix(l.coords), () => {});
-    Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, distanceInterval: 10 }, ({ coords }) => onFix(coords)).then(
+    Location.watchPositionAsync({ accuracy: Location.Accuracy.High, distanceInterval: 10 }, ({ coords }) => onFix(coords)).then(
       (s) => (gone ? s.remove() : (sub = s)),
       () => setServicesOff(true),
     );

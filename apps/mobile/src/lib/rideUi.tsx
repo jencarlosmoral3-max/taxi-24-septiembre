@@ -114,7 +114,7 @@ export async function sosPosition(): Promise<{ lat: number; lng: number } | null
     if (!(await Location.getForegroundPermissionsAsync()).granted) return null;
     const p =
       (await Location.getLastKnownPositionAsync()) ??
-      (await Promise.race([Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), new Promise<null>((r) => setTimeout(() => r(null), 2500))]));
+      (await Promise.race([Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }), new Promise<null>((r) => setTimeout(() => r(null), 2500))]));
     return p ? { lat: p.coords.latitude, lng: p.coords.longitude } : null;
   } catch {
     return null;

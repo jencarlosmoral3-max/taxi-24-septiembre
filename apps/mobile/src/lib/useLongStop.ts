@@ -37,7 +37,7 @@ export function useLongStop(active: boolean): { stopped: boolean; minutes: numbe
     };
     (async () => {
       try {
-        const s = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, timeInterval: CHECK_MS, distanceInterval: 0 }, ({ coords }) => {
+        const s = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: CHECK_MS, distanceInterval: 0 }, ({ coords }) => {
           anchor = nextAnchor(anchor, { lat: coords.latitude, lng: coords.longitude }, Date.now());
           check();
         });
