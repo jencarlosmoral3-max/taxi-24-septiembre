@@ -9,7 +9,7 @@ import { offerRemainingMs } from '@/lib/driverCore';
 import { KIND_LABEL } from '@/lib/labels';
 import { formatMoney } from '@/lib/money';
 import { rideErrorMessage } from '@/lib/rideCore';
-import { goToCancel, Pulse, RideMap, useHardwareBack, useNow, useRideGuard, useTripPoints } from '@/lib/rideUi';
+import { Pulse, RideMap, useHardwareBack, useNow, useGoToCancel, useRideGuard, useTripPoints } from '@/lib/rideUi';
 import { acceptOffer, raiseRideFare } from '@/lib/rides';
 import { rideKey, useActiveRide, useOffers, useRefreshRide, type ActiveRide } from '@/lib/useRide';
 import { theme } from '@/theme/theme';
@@ -26,6 +26,7 @@ export default function Esperando() {
   const now = useNow();
   const [rejected, setRejected] = useState<string[]>([]);
   const [lastRaiseAt, setLastRaiseAt] = useState(0);
+  const goToCancel = useGoToCancel();
   useHardwareBack(goToCancel);
   // Vigencia inmune al reloj del telefono: duracion segun el servidor (expires_at - created_at) menos lo transcurrido localmente.
   // Al renovarse expires_at (subir tarifa) se reancla con la misma duracion.

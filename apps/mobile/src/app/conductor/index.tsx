@@ -1,9 +1,10 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Camera, type CameraRef, Marker } from '@maplibre/maplibre-react-native';
+import { useRouter } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { Button, OnlineToggle, Text } from '@/components';
+import { Button, Dots, OnlineToggle, PulseDot, RoundButton, Text } from '@/components';
 import { CancelNotice } from '@/components/driver/CancelNotice';
 import { LocationBannerInline } from '@/components/driver/LocationBanner';
 import { MapScreen } from '@/components/driver/MapScreen';
@@ -12,41 +13,62 @@ import { useDriverDraft } from '@/store/driverDraft';
 import { driverTag } from '@/lib/driverCore';
 import { useDriverPhaseGuardInfo } from '@/lib/driverFlow';
 import { formatMoney } from '@/lib/money';
-import { rideErrorMessage } from '@/lib/rideCore';
+import { distanceM, rideErrorMessage } from '@/lib/rideCore';
 import { goOnline, showBatteryTipOnce, useApplicationState, useDriverLocal, useEarnings } from '@/lib/useDriver';
+import { hapticSoft } from '@/lib/haptics';
 import { alertDriverError } from '@/lib/unionContact';
 import { theme } from '@/theme/theme';
 
 const SANTA_CRUZ: [number, number] = [-63.1821, -17.7833];
+const FOLLOW_M = 150; // la cámara solo se mueve cuando el conductor se aleja esto de donde la dejó
+
 
 export default function ConductorHome() {
+  const router = useRouter();
+  const profileButton = <RoundButton icon="account-outline" label="Perfil" onPress={() => router.push('/perfil')} />;
   const { ok: idle, loading, rideFailed, rideError, refetchRide, rideFetching, connectionLost } = useDriverPhaseGuardInfo(['idle']);
   const q = useApplicationState();
   const application = q.state;
   const profile = q.data ?? null;
   const online = useDriverLocal((s) => s.online);
+  const pos = useDriverLocal((s) => s.pos);
+  const cancelNotice = useDriverLocal((s) => s.cancelNoticeAt !== null);
   const earnings = useEarnings();
   const today = earnings.summary?.today ?? { cents: 0, trips: 0 };
+  const trips = `${today.trips} ${today.trips === 1 ? 'viaje' : 'viajes'}`;
   const [going, setGoing] = useState(false);
+  const { height } = useWindowDimensions();
+  const cam = useRef<CameraRef>(null);
+  const camAt = useRef<{ lat: number; lng: number } | null>(null); // última posición a la que se centró la cámara
+  const userMoved = useRef(false);
+  // Centra al recibir la primera posición y la sigue cuando se aleja; si el usuario movió el mapa, deja de seguirla.
+  useEffect(() => {
+    // Sin cámara montada (cargando o error: el mapa va sin Camera) no se marca nada: al montarse, el efecto vuelve a correr y centra.
+    if (!pos || !cam.current || (camAt.current && (userMoved.current || distanceM(camAt.current, pos) < FOLLOW_M))) return;
+    const first = !camAt.current;
+    camAt.current = pos;
+    const to = { center: [pos.lng, pos.lat] as [number, number], zoom: 15, padding: { bottom: height * 0.4 } };
+    if (first) cam.current.jumpTo(to);
+    else cam.current.easeTo({ ...to, duration: 600 });
+  }, [pos, height, loading, rideFailed, idle]);
   const uid = useSession()?.user.id;
   const draftReady = useDriverDraft((d) => d.hydrated);
   // Android mato la app con la camara del registro abierta: se vuelve al registro para recuperar la foto.
   useEffect(() => {
     const d = useDriverDraft.getState();
     if (draftReady && uid && d.capturing && d.uid === uid) router.push('/conductor/registro');
-  }, [draftReady, uid]);
+  }, [draftReady, uid, router]);
   if (!idle) return null;
 
   if (loading || rideFailed) {
     return (
-      <MapScreen center={SANTA_CRUZ} zoom={14} top={<Button label="Perfil" variant="secondary" onPress={() => router.push('/perfil')} />}>
+      <MapScreen center={SANTA_CRUZ} zoom={14} top={profileButton} footer={loading ? null : <Button label="Reintentar" onPress={refetchRide} loading={rideFetching} />}>
         {loading ? (
           <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Cargando tu viaje" />
         ) : (
           <>
             <Text variant="title18">No pudimos cargar tus datos de conductor</Text>
             <Text muted>{rideErrorMessage(rideError)}</Text>
-            <Button label="Reintentar" onPress={refetchRide} loading={rideFetching} />
           </>
         )}
       </MapScreen>
@@ -62,6 +84,7 @@ export default function ConductorHome() {
     setGoing(true);
     try {
       await goOnline();
+      hapticSoft();
     } catch (e) {
       alertDriverError('No pudimos ponerte en línea', e);
     } finally {
@@ -69,93 +92,112 @@ export default function ConductorHome() {
     }
   };
 
+  // Cada estado de la cuenta pone su acción principal fija abajo de la hoja.
+  const go = (label: string, href: '/conductor/registro' | '/conductor/pendiente') => <Button label={label} onPress={() => router.push(href)} />;
+  let body: React.ReactNode = null;
+  let footer: React.ReactNode = null;
+  if (q.isPending) body = <ActivityIndicator color={theme.colors.primary} />;
+  else if (q.isError && !application) {
+    // con datos viejos y un refetch fallido se sigue mostrando la cuenta
+    body = (
+      <>
+        <Text variant="title18">No pudimos cargar tu cuenta de conductor</Text>
+        <Text muted>{rideErrorMessage(q.error)}</Text>
+      </>
+    );
+    footer = <Button label="Reintentar" onPress={() => q.refetch()} loading={q.isFetching} />;
+  } else if (application === 'none') {
+    body = (
+      <>
+        <Text variant="title18">Regístrate como conductor del sindicato</Text>
+        <Text muted>Para recibir pedidos, el sindicato debe aprobar tus datos y tu vehículo.</Text>
+      </>
+    );
+    footer = go('Registrarme', '/conductor/registro');
+  } else if (application === 'pending') {
+    body = (
+      <>
+        <Text variant="title18">Tu solicitud está en revisión</Text>
+        {!!profile && <Text variant="body16Medium">{driverTag(profile)}</Text>}
+        <Text muted>Cuando el sindicato la apruebe podrás ponerte en línea.</Text>
+      </>
+    );
+    footer = go('Ver estado', '/conductor/pendiente');
+  } else if (application === 'rejected') {
+    body = (
+      <>
+        <Text variant="title18">Tu solicitud fue rechazada</Text>
+        <Text muted>Revisa el motivo, corrige tus datos y vuelve a enviarla.</Text>
+      </>
+    );
+    footer = go('Ver motivo y corregir', '/conductor/pendiente');
+  } else if (application === 'suspended') {
+    body = (
+      <>
+        <Text variant="title18">Tu cuenta está suspendida</Text>
+        <Text muted>No puedes recibir pedidos por ahora. Escribe al sindicato para saber el motivo.</Text>
+      </>
+    );
+    footer = go('Ver estado', '/conductor/pendiente');
+  } else if (application === 'approved') {
+    body = (
+      <>
+        {!!profile && <Text variant="body14" muted>{driverTag(profile)}</Text>}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Ganancias de hoy: ${formatMoney(today.cents)}, ${trips}. Ver ganancias`}
+          onPress={() => router.push('/conductor/ganancias')}
+          style={({ pressed }) => [styles.earnings, pressed && styles.pressed]}
+        >
+          <View style={styles.flex}>
+            <Text variant="body14" muted>Hoy</Text>
+            <Text variant="amount40">{formatMoney(today.cents)}</Text>
+          </View>
+          <Text variant="body16" muted>{trips}</Text>
+          <MaterialCommunityIcons name="chevron-right" size={theme.size.icon} color={theme.colors.textMuted} />
+        </Pressable>
+        {/* Un aviso a la vez: la cancelación dura 10 s y pasa primero; luego el del GPS, que no se va hasta resolverse. */}
+        {cancelNotice ? <CancelNotice /> : <LocationBannerInline />}
+      </>
+    );
+    footer = (
+      <>
+        <OnlineToggle online={online} onToggle={toggle} disabled={going} />
+        <View style={styles.hint} accessibilityLiveRegion="polite">
+          <Text muted>
+            {online ? (connectionLost ? 'Sin conexión: no recibirás pedidos hasta que vuelva la señal.' : 'Buscando pedidos') : 'Ponte en línea para recibir pedidos.'}
+          </Text>
+          {online && !connectionLost && <Dots />}
+        </View>
+      </>
+    );
+  }
+
   return (
     <MapScreen
       center={SANTA_CRUZ}
       zoom={14}
-      top={<Button label="Perfil" variant="secondary" onPress={() => router.push('/perfil')} />}
+      camera={<Camera ref={cam} initialViewState={{ center: pos ? [pos.lng, pos.lat] : SANTA_CRUZ, zoom: pos ? 15 : 14, padding: { bottom: height * 0.4 } }} />}
+      onUserMove={() => (userMoved.current = true)}
+      top={profileButton}
+      footer={footer}
+      sheetKey={`${application}`}
+      mapChildren={
+        application === 'approved' && online && pos ? (
+          <Marker lngLat={[pos.lng, pos.lat]}>
+            <PulseDot color={theme.colors.success} />
+          </Marker>
+        ) : null
+      }
     >
-      {q.isPending && <ActivityIndicator color={theme.colors.primary} />}
-      {q.isError && (
-        <>
-          <Text variant="title18">No pudimos cargar tu cuenta de conductor</Text>
-          <Text muted>{rideErrorMessage(q.error)}</Text>
-          <Button label="Reintentar" onPress={() => q.refetch()} loading={q.isFetching} />
-        </>
-      )}
-      {application === 'none' && (
-        <>
-          <Text variant="title18">Regístrate como conductor del sindicato</Text>
-          <Text muted>Para recibir pedidos, el sindicato debe aprobar tus datos y tu vehículo.</Text>
-          <Button label="Registrarme" onPress={() => router.push('/conductor/registro')} />
-        </>
-      )}
-      {application === 'pending' && (
-        <>
-          <Text variant="title18">Tu solicitud está en revisión</Text>
-          {!!profile && <Text variant="body16Medium">{driverTag(profile)}</Text>}
-          <Text muted>Cuando el sindicato la apruebe podrás ponerte en línea.</Text>
-          <Button label="Ver estado" onPress={() => router.push('/conductor/pendiente')} />
-        </>
-      )}
-      {application === 'rejected' && (
-        <>
-          <Text variant="title18">Tu solicitud fue rechazada</Text>
-          <Text muted>Revisa el motivo, corrige tus datos y vuelve a enviarla.</Text>
-          <Button label="Ver motivo y corregir" onPress={() => router.push('/conductor/pendiente')} />
-        </>
-      )}
-      {application === 'suspended' && (
-        <>
-          <Text variant="title18">Tu cuenta está suspendida</Text>
-          <Text muted>No puedes recibir pedidos por ahora. Escribe al sindicato para saber el motivo.</Text>
-          <Button label="Ver estado" onPress={() => router.push('/conductor/pendiente')} />
-        </>
-      )}
-      {application === 'approved' && (
-        <>
-          {!!profile && <Text variant="body14Medium" muted>{driverTag(profile)}</Text>}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Ganancias de hoy: ${formatMoney(today.cents)}, ${today.trips} viajes. Ver ganancias`}
-            onPress={() => router.push('/conductor/ganancias')}
-            style={({ pressed }) => [styles.earnings, pressed && styles.pressed]}
-          >
-            <View style={styles.flex}>
-              <Text variant="body14" muted>
-                Hoy
-              </Text>
-              <Text variant="amount32">{formatMoney(today.cents)}</Text>
-            </View>
-            <Text variant="body16Medium" muted>
-              {today.trips} {today.trips === 1 ? 'viaje' : 'viajes'}
-            </Text>
-            <MaterialCommunityIcons name="chevron-right" size={theme.size.icon} color={theme.colors.textMuted} />
-          </Pressable>
-          <LocationBannerInline />
-          <CancelNotice />
-          <OnlineToggle online={online} onToggle={toggle} disabled={going} />
-          <Text muted accessibilityLiveRegion="polite" style={styles.hint}>
-            {online ? (connectionLost ? 'Sin conexión: no recibirás pedidos hasta que vuelva la señal.' : 'Buscando pedidos cerca de ti…') : 'Ponte en línea para recibir pedidos.'}
-          </Text>
-        </>
-      )}
+      {body}
     </MapScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  earnings: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-    minHeight: theme.size.ctaHeight,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.xs,
-    borderRadius: theme.radii.input,
-    backgroundColor: theme.colors.surface2,
-  },
+  earnings: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs, minHeight: theme.size.touchMin },
   flex: { flex: 1 },
   pressed: { opacity: 0.8 },
-  hint: { textAlign: 'center' },
+  hint: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.spacing.xs },
 });

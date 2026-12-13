@@ -1,6 +1,6 @@
 // Marco comun (safe area + header con volver) de las pantallas comunes.
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +9,7 @@ import { Text } from '@/components';
 import { theme } from '@/theme/theme';
 
 export function CommonScreen({ title, children }: { title: string; children: ReactNode }) {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>

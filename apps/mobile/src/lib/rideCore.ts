@@ -165,6 +165,24 @@ export function distanceM(a: LatLng, b: LatLng): number {
   return 12742000 * Math.asin(Math.sqrt(h));
 }
 
+// Al soltar el mapa tras un gesto: el origen sigue valido solo si el centro casi no se movio (ruido del GPS); si no, se vuelve a resolver.
+export const NEAR_M = 25;
+// Sin centro final conocido (gesto cortado por foco, recarga o Centrar) el origen anterior no vale: nunca se restaura a ciegas.
+export function originAfterGesture<T extends LatLng>(prev: T | null, center: LatLng | null): T | null {
+  return prev && center && distanceM(prev, center) < NEAR_M ? prev : null;
+}
+
+// Al recuperar el foco tras un gesto cortado: el punto de recogida pasa al centro real del mapa si este ya no coincide con el actual.
+export function pickupAfterRefocus(cut: boolean, pickup: LatLng | null, center: LatLng | null): LatLng | null {
+  return cut && center && (!pickup || distanceM(pickup, center) >= NEAR_M) ? center : null;
+}
+
+// Un DidChange cierra el gesto si hay uno pendiente o trae userInteraction: el nativo marca como programatico (sin userInteraction) el
+// easeTo que interrumpe la inercia, así que exigir el dato dejaba el gesto abierto para siempre.
+export function closesGesture(pending: boolean, userInteraction: boolean): boolean {
+  return pending || userInteraction;
+}
+
 // PostgREST devuelve `geography` como GeoJSON o como EWKB en hex segun la version; se aceptan ambos. shortcut: solo Point.
 export function parsePoint(v: unknown): LatLng | null {
   if (v && typeof v === 'object' && (v as { type?: string }).type === 'Point') {

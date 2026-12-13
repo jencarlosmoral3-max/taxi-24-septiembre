@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/rideCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { closeLabel, closeText, conflictIsBenign, conflictOutcome, driverEndText, passengerEndText, distanceM, GENERIC_ERROR, nextAnchor, NETWORK_ERROR, TIMEOUT_ERROR, parsePoint, rideErrorCode, rideErrorMessage, RideError, stoppedLongEnough, uuidv4 } from '../rideCore.ts';
+import { closeLabel, closeText, conflictIsBenign, conflictOutcome, driverEndText, passengerEndText, distanceM, GENERIC_ERROR, originAfterGesture, pickupAfterRefocus, closesGesture, nextAnchor, NETWORK_ERROR, TIMEOUT_ERROR, parsePoint, rideErrorCode, rideErrorMessage, RideError, stoppedLongEnough, uuidv4 } from '../rideCore.ts';
 
 // Errores de PostgREST: el texto del `raise exception` llega en message.
 for (const code of ['fare_below_minimum', 'rate_limited', 'fare_raise_limit', 'phone_required', 'not_allowed', 'invalid_route', 'config_missing', 'driver_busy', 'documents_expired', 'offer_expired', 'already_rated', 'passenger_has_open_ride', 'invalid_passenger_count', 'vehicle_kind_mismatch', 'rating_window_closed', 'too_many_shares']) {
@@ -39,6 +39,23 @@ assert.equal(parsePoint({ type: 'Polygon' }), null);
 
 // Parada larga: el ancla solo se mueve si se avanza mas de 30 m.
 const A = { lat: -17.78, lng: -63.18 };
+// Gesto sobre el mapa: origen valido solo si el centro no se movio de verdad.
+assert.equal(originAfterGesture(A, { lat: A.lat + 0.00005, lng: A.lng }), A);
+assert.equal(originAfterGesture(A, { lat: A.lat + 0.001, lng: A.lng }), null);
+assert.equal(originAfterGesture(null, A), null);
+// Gesto cortado (foco, recarga, Centrar): sin centro final no se restaura el origen viejo, aunque haya uno anterior.
+assert.equal(originAfterGesture(A, null), null);
+// Origen A, arrastre a B y foco perdido: al volver el punto pasa a B (centro real), no queda A.
+const B = { lat: A.lat + 0.01, lng: A.lng };
+assert.equal(pickupAfterRefocus(true, A, B), B);
+assert.equal(pickupAfterRefocus(true, B, B), null); // el DidChange ya lo actualizó
+assert.equal(pickupAfterRefocus(true, null, B), B);
+assert.equal(pickupAfterRefocus(false, A, B), null); // sin gesto cortado no se toca
+assert.equal(pickupAfterRefocus(true, A, null), null);
+// Fin del gesto: el primer DidChange lo cierra aunque no traiga userInteraction (easeTo de Centrar); sin gesto pendiente, solo el del usuario.
+assert.equal(closesGesture(true, false), true);
+assert.equal(closesGesture(false, true), true);
+assert.equal(closesGesture(false, false), false);
 assert.ok(Math.abs(distanceM(A, { lat: -17.78 + 0.0009, lng: -63.18 }) - 100) < 1);
 let a = nextAnchor(null, A, 0);
 a = nextAnchor(a, { lat: -17.78 + 0.0001, lng: -63.18 }, 100_000); // ~11 m: sigue detenido
