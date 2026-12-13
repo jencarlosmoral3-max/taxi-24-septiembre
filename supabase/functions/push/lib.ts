@@ -118,6 +118,23 @@ export function buildMessage(token: string, kind: string, p: Record<string, unkn
   };
 }
 
+// Forma real del error FCM v1: { error: { status, details: [{ fieldViolations: [{ field }] } (google.rpc.BadRequest), { errorCode } (FcmError)] } }.
+// Solo se borra el token cuando el error lo identifica a él: UNREGISTERED, SENDER_ID_MISMATCH (403) o INVALID_ARGUMENT cuya violación
+// es el campo message.token. Un INVALID_ARGUMENT por otro campo (payload mal formado) NO borra tokens: se vaciaría la tabla de golpe.
+function tokenInvalido(txt: string): boolean {
+  let e: { status?: unknown; details?: unknown } | undefined;
+  try {
+    e = JSON.parse(txt)?.error;
+  } catch {
+    return txt.includes("UNREGISTERED"); // cuerpo que no es JSON
+  }
+  const det = (Array.isArray(e?.details) ? e.details : []) as { errorCode?: string; fieldViolations?: { field?: string }[] }[];
+  const codes = det.map((d) => d?.errorCode);
+  if (codes.some((c) => c === "UNREGISTERED" || c === "SENDER_ID_MISMATCH")) return true;
+  const invalidArg = e?.status === "INVALID_ARGUMENT" || codes.includes("INVALID_ARGUMENT");
+  return invalidArg && det.some((d) => Array.isArray(d?.fieldViolations) && d.fieldViolations.some((v) => v?.field === "message.token"));
+}
+
 // ok | unregistered (borrar token) | retry (401, 403, 429, 5xx, red o timeout) | done (cualquier otro 4xx: reintentar no sirve)
 export type SendResult = "ok" | "unregistered" | "retry" | "done";
 
@@ -135,7 +152,7 @@ export async function sendOne(f: Fetch, sa: ServiceAccount, access: string, body
   }
   if (r.ok) return "ok";
   const txt = await r.text().catch(() => "");
-  if (txt.includes("UNREGISTERED")) return "unregistered";
+  if (tokenInvalido(txt)) return "unregistered";
   // 401/403: credencial rota o caducada, no un aviso malo; reintentar (un SOS no puede quedar como hecho por esto)
   if (r.status === 401) clearCache();
   if (r.status === 401 || r.status === 403) return "retry";
