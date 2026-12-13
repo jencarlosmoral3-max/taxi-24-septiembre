@@ -54,9 +54,11 @@ export function OfferCard(p: Props) {
           </Text>
           <View style={styles.rating}>
             <RatingStars value={p.rating} />
-            <Text variant="body14" muted>
-              {p.rating.toFixed(1).replace('.', ',')}
-            </Text>
+            {p.rating > 0 && (
+              <Text variant="body14" muted>
+                {p.rating.toFixed(1).replace('.', ',')}
+              </Text>
+            )}
           </View>
         </View>
         <Text variant="amount32" maxFontSizeMultiplier={1.3}>{formatMoney(p.priceCents)}</Text>
