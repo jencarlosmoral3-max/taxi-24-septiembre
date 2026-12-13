@@ -51,7 +51,14 @@ const ERRORES: Record<string, string> = {
   driver_busy: "El conductor tiene un viaje en curso. Espera a que termine para suspenderlo.",
   invalid_transition: "El viaje ya cambió de estado (terminó o se canceló). Se actualizó la lista.",
   ride_not_found: "No se encontró el viaje.",
+  reason_invalid: "El motivo debe tener entre 3 y 300 caracteres.",
+  self_delete: "No puedes eliminar tu propia cuenta de administrador desde aquí.",
+  target_is_admin: "No se puede eliminar la cuenta de otro administrador.",
+  target_not_found: "No se encontró la cuenta.",
+  active_ride: "La cuenta tiene un viaje en curso. Espera a que termine o ciérralo desde Viajes.",
   not_allowed: "Tu cuenta no tiene permiso para esta acción.",
+  invalid_user: "La cuenta elegida no es válida. Búscala de nuevo.",
+  function_missing: "La función de baja no está desplegada en el servidor. No se borró nada: avisa al responsable técnico.",
 };
 
 // Los RPC lanzan códigos (message); PostgREST agrega el detalle de las restricciones. Se traducen o se muestran tal cual.
