@@ -1,14 +1,14 @@
 begin;
-select plan(41);
+select plan(49);
 
 -- ad admin, a2 otro admin, ab anónimo con claim admin, c0 no admin, a1 pasajero con historial y comentario, d1 conductor con documento y QR,
--- a3 pasajero con viaje activo, p4 pasajero sin datos.
+-- a3 pasajero con viaje activo, p4 pasajero sin datos, a5 ex admin (rol quitado en auth.users pero JWT todavía con el claim).
 create function pg_temp.id(p text) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-0000000000' || p)::uuid $$;
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data)
 select pg_temp.id(p), '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', p || '@x.test',
   case when p in ('ad','a2') then '{"role":"admin"}'::jsonb else '{}'::jsonb end
-from unnest(array['ad','a2','c0','a1','d1','a3','a4','e1']) p;
-insert into public.profiles (id, full_name) select pg_temp.id(p), 'U ' || p from unnest(array['ad','a2','c0','a1','d1','a3','a4','e1']) p
+from unnest(array['ad','a2','c0','a1','d1','a3','a4','e1','a5']) p;
+insert into public.profiles (id, full_name) select pg_temp.id(p), 'U ' || p from unnest(array['ad','a2','c0','a1','d1','a3','a4','e1','a5']) p
 on conflict (id) do update set full_name = excluded.full_name;
 insert into private.contact_phones (profile_id, phone) values (pg_temp.id('a1'), '59170000101'), (pg_temp.id('d1'), '59170000102'), (pg_temp.id('a4'), '59170000104');
 insert into public.drivers (profile_id, status, ci_number, license_number, union_member_number, approved_at)
@@ -49,6 +49,10 @@ reset role;
 select pg_temp.login(pg_temp.id('c0'));
 select throws_ok(format($$select public.admin_delete_account(%L, 'motivo')$$, pg_temp.id('a4')), '42501', 'not_allowed', 'no admin rechazado (borrar)');
 select throws_ok($$select * from public.admin_find_account('a4@x.test')$$, '42501', 'not_allowed', 'no admin rechazado (buscar)');
+select pg_temp.login(pg_temp.id('a5'), false, true);
+select throws_ok(format($$select public.admin_delete_account(%L, 'motivo')$$, pg_temp.id('a4')), '42501', 'not_allowed', 'JWT admin sin el rol vigente en auth.users: no puede borrar');
+reset role;
+select ok(not exists (select 1 from private.admin_audit where target = pg_temp.id('a4')) and (select deleted_at is null from public.profiles where id = pg_temp.id('a4')), 'el ex admin no dejo rastro ni borro nada');
 select pg_temp.login(pg_temp.id('ab'), true, true);
 select throws_ok(format($$select public.admin_delete_account(%L, 'motivo')$$, pg_temp.id('a4')), '42501', 'not_allowed', 'anonimo con claim admin rechazado (borrar)');
 select throws_ok($$select * from public.admin_find_account('a4@x.test')$$, '42501', 'not_allowed', 'anonimo con claim admin rechazado (buscar)');
@@ -79,6 +83,14 @@ select is((select id from public.admin_find_account('  A1@X.test ')), pg_temp.id
 select is((select count(*) from public.admin_find_account('a1@x')) + (select count(*) from public.admin_find_account('7000')) + (select count(*) from public.admin_find_account('')) + (select count(*) from public.admin_find_account(null))
   + (select count(*) from public.admin_find_account('%')), 0::bigint, 'prefijos, vacio, nulo y comodines no devuelven nada');
 select is((select is_driver and not is_admin and not deleted from public.admin_find_account('59170000102')), true, 'devuelve si es conductor, admin o eliminada');
+select is((select id from public.admin_find_account(upper(pg_temp.id('a1')::text))), pg_temp.id('a1'), 'busca por uuid exacto');
+select is((select count(*) from public.admin_find_account(left(pg_temp.id('a1')::text, 20))), 0::bigint, 'un uuid parcial no devuelve nada');
+reset role;
+select ok((select count(*) = 5 from private.admin_audit where action = 'account_search' and admin_id = pg_temp.id('ad') and target = pg_temp.id('a1')) -- 4 busquedas de a1 + el uuid
+  and not exists (select 1 from private.admin_audit where action = 'account_search' and (detail::text ~ '5917000|70000101|@x' or detail::text ilike '%a1@%')),
+  'cada busqueda queda auditada con tipo e ids, sin el telefono ni el correo buscados');
+select is((select detail ->> 'kind' from private.admin_audit where action = 'account_search' order by id limit 1), 'phone', 'la auditoria guarda el tipo de busqueda');
+select pg_temp.login(pg_temp.id('ad'), false, true);
 
 -- 5. baja de un pasajero
 select is((select public.admin_delete_account(pg_temp.id('a1'), '  Pedido por correo del titular  ')), '{}'::text[], 'baja de a1 devuelve sin archivos');
@@ -90,7 +102,7 @@ select ok((select full_name is null and deleted_at is not null from public.profi
   and (select comment is null from public.rides where id = pg_temp.id('f0')), 'a1: anonimizado igual que con delete_my_account');
 select ok((select detail ->> 'reason' = 'Pedido por correo del titular' and admin_id = pg_temp.id('ad') and target = pg_temp.id('a1') from private.admin_audit where action = 'account_deleted_by_admin' and target = pg_temp.id('a1')),
   'auditoria: admin, objetivo y motivo (sin espacios sobrantes)');
-select is((select count(*) from private.admin_audit where target = pg_temp.id('a1')), 2::bigint, 'a1: fila del cuerpo de la baja mas fila del admin');
+select is((select count(*) from private.admin_audit where target = pg_temp.id('a1') and action <> 'account_search'), 2::bigint, 'a1: fila del cuerpo de la baja mas fila del admin');
 
 -- 6. baja de un conductor con archivos (incluye qr:)
 select pg_temp.login(pg_temp.id('ad'), false, true);
@@ -103,12 +115,15 @@ select ok((select detail -> 'storage_paths' ? ('qr:' || pg_temp.id('d1') || '/qr
 select pg_temp.login(pg_temp.id('ad'), false, true);
 select is((select public.admin_delete_account(pg_temp.id('d1'), 'otra vez')), array[pg_temp.id('d1') || '/selfie.jpg', 'qr:' || pg_temp.id('d1') || '/qr.png'], 'repetir devuelve los archivos que sigan en Storage');
 reset role;
-select is((select count(*) from private.admin_audit where target = pg_temp.id('d1')), 2::bigint, 'repetir no audita ni borra de nuevo');
+select is((select count(*) from private.admin_audit where target = pg_temp.id('d1') and action in ('account_deleted', 'account_deleted_by_admin')), 2::bigint, 'repetir no borra ni audita la baja de nuevo');
+select ok((select count(*) = 1 and bool_and(admin_id = pg_temp.id('ad') and detail ->> 'reason' = 'otra vez' and detail -> 'storage_paths' ? ('qr:' || pg_temp.id('d1') || '/qr.png')) from private.admin_audit where action = 'account_files_retry' and target = pg_temp.id('d1')),
+  'el reintento sobre una cuenta ya borrada deja auditoria con admin, motivo y rutas');
 select set_config('storage.allow_delete_query', 'true', true);
 delete from storage.objects where bucket_id in ('driver-docs', 'driver-qr') and (storage.foldername(name))[1] = pg_temp.id('d1')::text;
 select pg_temp.login(pg_temp.id('ad'), false, true);
 select is((select public.admin_delete_account(pg_temp.id('d1'), 'otra vez')), '{}'::text[], 'sin archivos en Storage devuelve vacio');
 select is((select count(*) from public.admin_find_account('59170000102')), 0::bigint, 'una cuenta borrada ya no se encuentra por su telefono');
+select is((select deleted and phone is null and email is null from public.admin_find_account(pg_temp.id('d1')::text)), true, 'una cuenta borrada se encuentra por uuid para reintentar');
 reset role;
 
 -- 8. otros usuarios intactos y delete_my_account sigue igual

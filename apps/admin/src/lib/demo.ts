@@ -109,7 +109,7 @@ function estadoInicial() {
     { driver_id: "drv-2", path: "demo/drv-2/qr.png", updated_at: hace(90) },
     { driver_id: "drv-5", path: null as unknown as string, updated_at: hace(6000) },
   ];
-  // Cuentas ficticias para probar la baja: teléfono o correo exactos (59170000201, demo.pasajero@ejemplo.test, 59170000202, 59170000203).
+  // Cuentas ficticias para probar la baja: teléfono, correo o id exactos (59170000201, demo.pasajero@ejemplo.test, 59170000202, 59170000203, cta-1).
   const cuentas: Cuenta[] = [
     { id: "cta-1", full_name: "Pasajero Demo Ficticio", phone: "59170000201", email: "demo.pasajero@ejemplo.test", is_driver: false, is_admin: false, deleted: false },
     { id: "cta-2", full_name: "Conductor Demo Ficticio", phone: "59170000202", email: "demo.conductor@ejemplo.test", is_driver: true, is_admin: false, deleted: false },
@@ -143,7 +143,7 @@ function rpc(nombre: string, a: Args = {}) {
     case "admin_find_account": {
       const q = String(a.p_query ?? "").trim().toLowerCase();
       const d = q.replace(/\D/g, "");
-      return ok(e.cuentas.filter((c) => (q.includes("@") ? c.email === q : d.length >= 8 && [c.phone, c.phone?.slice(3)].includes(d))));
+      return ok(e.cuentas.filter((c) => c.id === q || (q.includes("@") ? c.email === q : d.length >= 8 && [c.phone, c.phone?.slice(3)].includes(d))));
     }
     case "admin_driver_qrs":
       return ok(e.qrs);
