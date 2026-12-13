@@ -6,14 +6,15 @@ const REDACTED = '[redacted]';
 
 // Claves cuyo valor nunca sale. Exactas (normalizadas: minúsculas, sin _ ni -) o que CONTIENEN un fragmento.
 const EXACT_KEYS = new Set(['name', 'fullname', 'firstname', 'lastname', 'username', 'displayname', 'devicename', 'servername', 'nombre', 'apellido', 'pin', 'otp', 'lat', 'lng', 'lon', 'tel', 'body', 'cookie', 'cookies', 'jwt', 'jti']);
-const KEY_FRAGMENTS = ['email', 'correo', 'phone', 'telefono', 'celular', 'whatsapp', 'address', 'direccion', 'token', 'password', 'secret', 'authorization', 'apikey', 'anonkey', 'latitude', 'longitude', 'coord', 'pickup', 'dropoff', 'destination', 'destino', 'origen', 'ubicacion', 'location', 'fragment'];
+const KEY_FRAGMENTS = ['email', 'correo', 'phone', 'telefono', 'celular', 'whatsapp', 'address', 'direccion', 'token', 'password', 'secret', 'authorization', 'apikey', 'anonkey', 'latitude', 'longitude', 'coord', 'pickup', 'dropoff', 'destination', 'destino', 'origen', 'ubicacion', 'location', 'fragment', 'origin', 'dest'];
 const isSensitiveKey = (key: string) => {
   const k = key.toLowerCase().replace(/[_-]/g, '');
   return EXACT_KEYS.has(k) || KEY_FRAGMENTS.some((f) => k.includes(f));
 };
+const redactJsonPair = (m: string, key: string) => (isSensitiveKey(key) ? `"${key}":"${REDACTED}"` : m);
 
 // Texto libre: patrones reconocibles.
-const PATTERNS: [RegExp, string][] = [
+const PATTERNS: [RegExp, string | ((m: string, key: string) => string)][] = [
   [/([a-z][\w+.-]*:\/\/[^\s?#"']+)\?[^\s#"']*/gi, '$1?[query]'], // consultas de URL (filtros con teléfono, coordenadas, tokens)
   [/#t=[^\s&"']*/gi, '#t=[token]'], // fragmento del viaje en vivo
   [/#[^\s"']*(access_token|refresh_token|token)=[^\s"']*/gi, '#[token]'], // retorno de OAuth
@@ -21,9 +22,17 @@ const PATTERNS: [RegExp, string][] = [
   [/eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/g, '[token]'], // JWT (sesión de Supabase)
   [/ExponentPushToken\[[^\]]*\]/g, '[token]'],
   [/\bbearer\s+\S+/gi, 'Bearer [token]'],
+  [/"([\w-]{1,40})"\s*:\s*(?:"(?:[^"\\]|\\.){0,300}"|[^,}\s"]{1,300})/g, redactJsonPair], // JSON dentro de texto: se decide por la clave
+  [/\b(access_token|refresh_token|id_token|token|apikey|api_key|password|secret)\s*[:=]\s*["']?[^\s&"',;}]+/gi, '$1=[redacted]'], // clave=valor fuera de URL
   [/\bpin\b\s*[:=]\s*\S+/gi, 'pin=[redacted]'],
-  [/(?<![\w.-])-?\d{1,3}\.\d{4,}\s*[,;]\s*-?\d{1,3}\.\d{4,}(?![\w-])/g, '[coords]'], // par lat,lng
+  [/\bpin\b[^\d\n]{0,25}\d{3,8}\b/gi, 'pin=[redacted]'], // "PIN 4821 incorrecto", "pin incorrecto: 4821"
+  [/\b(lat|lng|lon|latitude|longitude)\b(\s*[:=]\s*)-?\d{1,3}(?:\.\d+)?/gi, '$1$2[coord]'],
+  // shortcut: un par "a.bc, d.ef" cualquiera se toma por coordenada (borra de más, nunca de menos); si molesta, exigir signo o 3 decimales.
+  [/(?<![\w.-])-?\d{1,3}\.\d{2,}\s*[,;]\s*-?\d{1,3}\.\d{2,}(?![\w-])/g, '[coords]'], // par lat,lng
   [/(?<![\w.-])-?\d{1,3}\.\d{4,}(?![\w-])/g, '[coord]'], // coordenada suelta
+  [/(?<![\w.-])-\d{1,3}\.\d{3}(?![\w-])/g, '[coord]'], // negativa con 3 decimales (Bolivia: lat y lng son negativas)
+  [/%2B\d{6,}/gi, '[phone]'], // +591... codificado en URL
+  [/(?<=[A-Za-z]_)\d{8,}(?!\d)/g, '[phone]'], // user_71234567
   [/(?<![\w-])\+?\d[\d\s-]{5,}\d(?![\w-])/g, '[phone]'], // teléfonos (no toca UUID: sus tramos van pegados a - y letras)
   [/(?<![\w.-])[A-Za-z0-9_:-]{40,}(?![\w.-])/g, '[token]'], // claves largas (token FCM, anon key, etc.)
 ];
@@ -31,7 +40,7 @@ const PATTERNS: [RegExp, string][] = [
 // Tope antes de los patrones: acota el costo de las regex sobre textos enormes (un mensaje de error de 80 KB).
 const MAX_STRING = 4096;
 export function scrubString(s: string): string {
-  return PATTERNS.reduce((acc, [re, to]) => acc.replace(re, to), s.length > MAX_STRING ? s.slice(0, MAX_STRING) + '[truncado]' : s);
+  return PATTERNS.reduce((acc, [re, to]) => (typeof to === 'string' ? acc.replace(re, to) : acc.replace(re, to)), s.length > MAX_STRING ? s.slice(0, MAX_STRING) + '[truncado]' : s);
 }
 
 const MAX_DEPTH = 8;

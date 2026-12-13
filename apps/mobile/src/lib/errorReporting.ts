@@ -4,7 +4,8 @@ import { esDemo } from './demo';
 import { scrubBreadcrumb, scrubEvent } from './sentryScrub';
 
 // Reporte de errores. INACTIVO si falta EXPO_PUBLIC_SENTRY_DSN (el DSN es público por diseño: solo permite enviar eventos).
-// Sin trazas, sin replay, sin capturas de pantalla, sin PII por defecto; todo pasa por sentryScrub; nada en modo demo.
+// Sin trazas, sin replay, sin capturas de pantalla, sin PII por defecto; los eventos de JS pasan por sentryScrub y no salen en modo demo.
+// Solo se reportan errores de JS: el SDK nativo (cierres nativos, ANR, sesiones) NO pasa por beforeSend, así que se apaga.
 export function initErrorReporting() {
   const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN;
   if (!dsn) return;
@@ -15,6 +16,9 @@ export function initErrorReporting() {
     maxBreadcrumbs: 30,
     attachScreenshot: false,
     attachViewHierarchy: false,
+    enableNativeCrashHandling: false, // en Android quita los handlers de excepción no capturada, ANR y NDK
+    enableNdk: false,
+    enableAutoSessionTracking: false,
     beforeSend: (event) => (esDemo() ? null : scrubEvent(event)),
     beforeBreadcrumb: (crumb) => (esDemo() ? null : scrubBreadcrumb(crumb)),
   });
