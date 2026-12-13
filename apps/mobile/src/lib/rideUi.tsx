@@ -274,7 +274,13 @@ export function RideMap({ origin, destination, driver, route, panel = 0.5, kind 
           id="ruta"
           data={{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: Array.isArray(route) ? route : (road ?? [lngLat(origin), lngLat(destination)]) } }}
         >
-          <Layer id="ruta-linea" type="line" paint={{ 'line-color': theme.colors.primary, 'line-width': theme.spacing['2xs'], 'line-dasharray': straightFailed ? [2, 2] : [1, 0] }} />
+          {/* Sin line-dasharray la linea es continua ([1, 0] no pinta en nativo). Nativo no restablece props quitadas: key/id distintos al cambiar. */}
+          <Layer
+            key={straightFailed ? 'recta' : 'continua'}
+            id={straightFailed ? 'ruta-recta' : 'ruta-linea'}
+            type="line"
+            paint={straightFailed ? { 'line-color': theme.colors.primary, 'line-width': theme.spacing['2xs'], 'line-dasharray': [2, 2] } : { 'line-color': theme.colors.primary, 'line-width': theme.spacing['2xs'] }}
+          />
         </GeoJSONSource>
       )}
       <Marker lngLat={lngLat(origin)}>
