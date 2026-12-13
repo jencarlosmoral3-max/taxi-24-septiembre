@@ -1,7 +1,9 @@
 name: Android release
 
 # Solo a mano (workflow_dispatch): sin pull_request ni push, así un PR de terceros nunca lo dispara ni lee secretos.
-# Los secretos viven en el entorno `android-release` (revisor obligatorio y solo la rama main; ver docs/runbook-release.md).
+# Dos jobs: `build` (sin entorno ni clave: instala dependencias, compila SIN firmar y verifica) y `sign` (único con el entorno
+# `android-release`: sin checkout, sin node, sin pnpm; solo baja el artefacto y firma). La clave nunca comparte runner con código del repo
+# ni de dependencias. Ver docs/runbook-release.md.
 on:
   workflow_dispatch:
 
@@ -13,11 +15,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    environment: android-release
+    outputs:
+      version_name: ${{ steps.ver.outputs.version_name }}
+      version_code: ${{ steps.ver.outputs.version_code }}
     env:
       # Desfase fijo del versionCode: el APK actual en teléfonos es 1; Play exige códigos que solo crecen.
       VERSION_CODE_OFFSET: 1000
@@ -38,6 +42,7 @@ jobs:
         run: pnpm --filter @taxi24/mobile check
 
       - name: Versión y variables públicas
+        id: ver
         env:
           SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
           SUPABASE_ANON: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
@@ -47,8 +52,13 @@ jobs:
           [[ "$SUPABASE_URL" == https://* && "$SUPABASE_URL" != *localhost* && "$SUPABASE_URL" != *127.0.0.1* ]] || { echo "::error::EXPO_PUBLIC_SUPABASE_URL debe ser una URL https remota"; exit 1; }
           [[ -n "$SUPABASE_ANON" ]] || { echo "::error::falta la variable EXPO_PUBLIC_SUPABASE_ANON_KEY"; exit 1; }
           [[ -n "$CERT_SHA256" ]] || { echo "::error::falta la variable ANDROID_CERT_SHA256 (huella SHA-256 esperada de la clave de subida)"; exit 1; }
-          echo "ANDROID_VERSION_CODE=$(( GITHUB_RUN_NUMBER + VERSION_CODE_OFFSET ))" >> "$GITHUB_ENV"
-          echo "VERSION_NAME=$(node -p "require('./apps/mobile/app.json').expo.version")" >> "$GITHUB_ENV"
+          vname="$(node -p "require('./apps/mobile/app.json').expo.version")"
+          [[ "$vname" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::expo.version inválida: $vname"; exit 1; }
+          vcode=$(( GITHUB_RUN_NUMBER + VERSION_CODE_OFFSET ))
+          echo "ANDROID_VERSION_CODE=$vcode" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=$vname" >> "$GITHUB_ENV"
+          echo "version_name=$vname" >> "$GITHUB_OUTPUT"
+          echo "version_code=$vcode" >> "$GITHUB_OUTPUT"
 
       - name: Preparar google-services.json (archivo temporal)
         env:
@@ -69,7 +79,7 @@ jobs:
           EXPO_PUBLIC_SENTRY_DSN: ${{ vars.EXPO_PUBLIC_SENTRY_DSN }}
         run: npx expo prebuild --platform android --no-install
 
-      # La clave NO existe todavía: ni node, ni Gradle, ni el prebuild la ven. Gradle compila sin firmar (VYRO_SIGNING=unsigned).
+      # Este job no tiene la clave (está en el job `sign`, otro runner). Gradle compila sin firmar (VYRO_SIGNING=unsigned).
       - name: Compilar AAB y APK ARM (sin firmar)
         working-directory: apps/mobile/android
         env:
@@ -98,85 +108,37 @@ jobs:
           [[ -f "$js" ]] || { echo "::error::no se generó el bundle plano"; exit 1; }
           node scripts/verify-release-bundle.mjs "$js" "$EXPO_PUBLIC_SUPABASE_URL"
 
-      # Firma sin node: zipalign + apksigner (APK) y jarsigner (AAB). Las contraseñas van por variables de entorno, nunca por la línea de comandos.
-      - name: Firmar APK y AAB
+      # Comprobaciones sobre el APK sin firmar (aapt2 no necesita firma): paquete, versión, no depurable, solo ABIs ARM y bundle Hermes.
+      - name: Verificar APK sin firmar
         env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KSPASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KPASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          umask 077
-          ks="$RUNNER_TEMP/vyro-release.jks"
-          trap 'rm -f "$ks"' EXIT
-          printf '%s' "$KEYSTORE_B64" | base64 -d > "$ks"
-          [[ -s "$ks" ]] || { echo "::error::falta el secreto ANDROID_KEYSTORE_BASE64"; exit 1; }
-          bt="$(printf '%s\n' "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
-          out="$RUNNER_TEMP/out"; mkdir -p "$out"
-          base="vyro-${VERSION_NAME}-${ANDROID_VERSION_CODE}"
-          rel=apps/mobile/android/app/build/outputs
-
-          unsigned="$(printf '%s\n' "$rel"/apk/release/*.apk)"
-          [[ -f "$unsigned" ]] || { echo "::error::no hay APK de release"; exit 1; }
-          "$bt/zipalign" -f -P 16 4 "$unsigned" "$RUNNER_TEMP/aligned.apk"
-          "$bt/apksigner" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KSPASS --key-pass env:KPASS \
-            --out "$out/$base-arm.apk" "$RUNNER_TEMP/aligned.apk"
-
-          cp "$rel/bundle/release/app-release.aab" "$out/$base.aab"
-          jarsigner -keystore "$ks" -storepass:env KSPASS -keypass:env KPASS -sigalg SHA256withRSA -digestalg SHA-256 "$out/$base.aab" "$KEY_ALIAS" >/dev/null
-          rm -f "$ks" "$RUNNER_TEMP/aligned.apk"
-          echo "OUT=$out" >> "$GITHUB_ENV"
-          echo "BASE=$base" >> "$GITHUB_ENV"
-
-      - name: Verificar firma, versión y bundle
-        env:
-          CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
           SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
         run: |
           set -euo pipefail
           bt="$(printf '%s\n' "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
-          want="$(echo "$CERT_SHA256" | tr -d ': ' | tr 'a-f' 'A-F')"
-          apk="$OUT/$BASE-arm.apk"; aab="$OUT/$BASE.aab"
-
-          # Firma del APK: válida y con la huella esperada (no la de debug).
-          "$bt/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apksigner.txt"
-          # apksigner 35/36: "Signer #1 certificate SHA-256 digest: <hex>"; 37: "V2 Signer: certificate SHA-256 digest: <hex>"
-          got="$(grep -oiE 'certificate SHA-256 digest: *[0-9a-f]{64}' "$RUNNER_TEMP/apksigner.txt" | head -1 | grep -oE '[0-9a-fA-F]{64}$' | tr 'a-f' 'A-F' || true)"
-          [[ "$got" == "$want" ]] || { echo "::error::huella del APK ($got) distinta de la esperada ($want)"; exit 1; }
-
-          # Firma del AAB (jarsigner: el AAB usa firma JAR) y misma huella.
-          jarsigner -verify "$aab" | grep -qx 'jar verified\.' || { echo "::error::el AAB no verifica"; exit 1; }
-          gotaab="$(keytool -printcert -jarfile "$aab" | awk -F': ' '/SHA256:/ {gsub(":","",$2); print toupper($2); exit}')"
-          [[ "$gotaab" == "$want" ]] || { echo "::error::huella del AAB ($gotaab) distinta de la esperada ($want)"; exit 1; }
-
-          # Paquete, versión, no depurable y solo ABIs ARM.
+          rel=apps/mobile/android/app/build/outputs
+          apk="$(printf '%s\n' "$rel"/apk/release/*.apk)"
+          [[ -f "$apk" ]] || { echo "::error::no hay APK de release"; exit 1; }
           badging="$("$bt/aapt2" dump badging "$apk")"
           grep -q "package: name='bo.vyro.app' versionCode='$ANDROID_VERSION_CODE' versionName='$VERSION_NAME'" <<<"$badging" || { echo "::error::paquete o versión inesperados"; grep '^package:' <<<"$badging"; exit 1; }
           ! grep -q 'application-debuggable' <<<"$badging" || { echo "::error::el APK es depurable"; exit 1; }
           abis="$(unzip -Z1 "$apk" 'lib/*' | cut -d/ -f2 | sort -u | tr '\n' ' ')"
           [[ "$abis" == "arm64-v8a armeabi-v7a " ]] || { echo "::error::ABIs inesperadas: $abis"; exit 1; }
-
           # Bundle Hermes: solo host remoto presente y sin Supabase local (los literales se verificaron en el bundle plano).
           unzip -p "$apk" assets/index.android.bundle > "$RUNNER_TEMP/index.android.bundle"
           node apps/mobile/scripts/verify-release-bundle.mjs "$RUNNER_TEMP/index.android.bundle" "$SUPABASE_URL" --host-only
+          mkdir -p "$RUNNER_TEMP/unsigned"
+          cp "$apk" "$RUNNER_TEMP/unsigned/app-unsigned.apk"
+          cp "$rel/bundle/release/app-release.aab" "$RUNNER_TEMP/unsigned/app.aab"
 
-          (cd "$OUT" && sha256sum "$BASE.aab" "$BASE-arm.apk" | tee SHA256SUMS)
-          {
-            echo "### Vyro $VERSION_NAME (versionCode $ANDROID_VERSION_CODE)"
-            echo "Huella de la clave de subida (SHA-256): \`$got\`"
-            echo '```'; cat "$OUT/SHA256SUMS"; echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Subir artefactos (retención corta)
+      # Sin firmar y con retención de 1 día: el job `sign` los baja y los firma. Lo publicable es el artefacto firmado.
+      - name: Subir binarios sin firmar
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: vyro-${{ env.VERSION_NAME }}-${{ env.ANDROID_VERSION_CODE }}
+          name: vyro-unsigned
           path: |
-            ${{ env.OUT }}/*.aab
-            ${{ env.OUT }}/*.apk
-            ${{ env.OUT }}/SHA256SUMS
-          retention-days: 3
+            ${{ runner.temp }}/unsigned/app-unsigned.apk
+            ${{ runner.temp }}/unsigned/app.aab
+          retention-days: 1
           if-no-files-found: error
 
       - name: Mapas de fuentes a Sentry (solo si hay token)
@@ -190,8 +152,7 @@ jobs:
           if [[ -z "${SENTRY_AUTH_TOKEN:-}" ]]; then echo "Sin SENTRY_AUTH_TOKEN: no se suben mapas de fuentes."; exit 0; fi
           map="apps/mobile/android/app/build/generated/sourcemaps/react/release/index.android.bundle.map"
           [[ -f "$map" ]] || { echo "::warning::no se encontró $map; sin mapas de fuentes"; exit 0; }
-          mkdir -p "$RUNNER_TEMP/maps"; cp "$map" "$RUNNER_TEMP/maps/"
-          unzip -p "$OUT/$BASE-arm.apk" assets/index.android.bundle > "$RUNNER_TEMP/maps/index.android.bundle"
+          mkdir -p "$RUNNER_TEMP/maps"; cp "$map" "$RUNNER_TEMP/maps/"; cp "$RUNNER_TEMP/index.android.bundle" "$RUNNER_TEMP/maps/"
           # @sentry/cli de pnpm-lock.yaml (sus scripts de instalación están apagados en pnpm-workspace.yaml: se corre el de descarga del binario a mano)
           cli="$(cd apps/mobile && node -p "require('path').dirname(require.resolve('@sentry/cli/package.json',{paths:[require.resolve('@sentry/react-native/package.json')]}))")"
           node "$cli/scripts/install.js"
@@ -199,6 +160,107 @@ jobs:
             --release "bo.vyro.app@${VERSION_NAME}+${ANDROID_VERSION_CODE}" --dist "$ANDROID_VERSION_CODE" \
             --url-prefix 'app:///' "$RUNNER_TEMP/maps"
 
-      - name: Borrar clave y config temporales (además del borrado del paso de firma)
+      - name: Borrar config temporal
         if: always()
-        run: rm -f "$RUNNER_TEMP/vyro-release.jks" "$RUNNER_TEMP/aligned.apk" "$RUNNER_TEMP/google-services.json" "$RUNNER_TEMP/index.android.bundle"
+        run: rm -f "$RUNNER_TEMP/google-services.json" "$RUNNER_TEMP/index.android.bundle"
+
+  # Único job con la clave. Sin checkout, node ni pnpm: solo herramientas del SDK de Android y del JDK que trae el runner.
+  sign:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: android-release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vyro-unsigned
+          path: ${{ runner.temp }}/in
+
+      # Dos contraseñas iguales: keytool crea PKCS12 y ahí la clave usa la misma contraseña que el archivo.
+      - name: Firmar y verificar
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KSPASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+          VERSION_NAME: ${{ needs.build.outputs.version_name }}
+          ANDROID_VERSION_CODE: ${{ needs.build.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          umask 077
+          # Entradas del job `build` (otro runner): se validan antes de usarlas en nombres de archivo o comparaciones.
+          [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::versión inválida"; exit 1; }
+          [[ "$ANDROID_VERSION_CODE" =~ ^[0-9]{1,9}$ ]] || { echo "::error::versionCode inválido"; exit 1; }
+          [[ -n "$CERT_SHA256" ]] || { echo "::error::falta la variable ANDROID_CERT_SHA256 (huella SHA-256 esperada de la clave de subida)"; exit 1; }
+          want="$(echo "$CERT_SHA256" | tr -d ': ' | tr 'a-f' 'A-F')"
+          [[ "$want" =~ ^[0-9A-F]{64}$ ]] || { echo "::error::ANDROID_CERT_SHA256 no es una huella SHA-256"; exit 1; }
+          in="$RUNNER_TEMP/in"
+          [[ -f "$in/app-unsigned.apk" && -f "$in/app.aab" ]] || { echo "::error::faltan los binarios sin firmar"; exit 1; }
+
+          ks="$RUNNER_TEMP/vyro-release.jks"
+          trap 'rm -f "$ks" "$RUNNER_TEMP/aligned.apk"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$ks"
+          [[ -s "$ks" ]] || { echo "::error::falta el secreto ANDROID_KEYSTORE_BASE64"; exit 1; }
+          bt="$(printf '%s\n' "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          out="$RUNNER_TEMP/out"; mkdir -p "$out"
+          base="vyro-${VERSION_NAME}-${ANDROID_VERSION_CODE}"
+          apk="$out/$base-arm.apk"; aab="$out/$base.aab"
+
+          # Firma (las contraseñas van por variables de entorno, nunca por la línea de comandos)
+          "$bt/zipalign" -f -P 16 4 "$in/app-unsigned.apk" "$RUNNER_TEMP/aligned.apk"
+          "$bt/apksigner" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KSPASS --out "$apk" "$RUNNER_TEMP/aligned.apk"
+          cp "$in/app.aab" "$aab"
+          jarsigner -keystore "$ks" -storepass:env KSPASS -sigalg SHA256withRSA -digestalg SHA-256 "$aab" "$KEY_ALIAS" >/dev/null
+          rm -f "$ks" "$RUNNER_TEMP/aligned.apk"
+
+          # APK: firma válida y con la huella esperada (no la de debug).
+          "$bt/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apksigner.txt"
+          # apksigner 35/36: "Signer #1 certificate SHA-256 digest: <hex>"; 37: "V2 Signer: certificate SHA-256 digest: <hex>"
+          got="$(grep -oiE 'certificate SHA-256 digest: *[0-9a-f]{64}' "$RUNNER_TEMP/apksigner.txt" | head -1 | grep -oE '[0-9a-fA-F]{64}$' | tr 'a-f' 'A-F' || true)"
+          [[ "$got" == "$want" ]] || { echo "::error::huella del APK ($got) distinta de la esperada ($want)"; exit 1; }
+
+          # AAB: firma JAR estricta. Con certificado autofirmado jarsigner -strict no falla: dice "jar verified, with signer errors."
+          # (cadena no confiable, esperado); un AAB alterado o sin firma no llega a "jar verified". La identidad la fija la huella de abajo.
+          jv="$(jarsigner -verify -strict "$aab" 2>&1 || true)"
+          grep -qE '^jar verified(\.|, with signer errors\.)$' <<<"$jv" || { echo "::error::el AAB no verifica"; echo "$jv"; exit 1; }
+          ! grep -qiE 'unsigned entries|digest error|SecurityException' <<<"$jv" || { echo "::error::el AAB tiene entradas sin firmar o alteradas"; echo "$jv"; exit 1; }
+          gotaab="$(keytool -printcert -jarfile "$aab" | awk -F': ' '/SHA256:/ {gsub(":","",$2); print toupper($2); exit}')"
+          [[ "$gotaab" == "$want" ]] || { echo "::error::huella del AAB ($gotaab) distinta de la esperada ($want)"; exit 1; }
+
+          # APK firmado: paquete, versión, no depurable y solo ABIs ARM.
+          badging="$("$bt/aapt2" dump badging "$apk")"
+          grep -q "package: name='bo.vyro.app' versionCode='$ANDROID_VERSION_CODE' versionName='$VERSION_NAME'" <<<"$badging" || { echo "::error::paquete o versión inesperados"; grep '^package:' <<<"$badging"; exit 1; }
+          ! grep -q 'application-debuggable' <<<"$badging" || { echo "::error::el APK es depurable"; exit 1; }
+          abis="$(unzip -Z1 "$apk" 'lib/*' | cut -d/ -f2 | sort -u | tr '\n' ' ')"
+          [[ "$abis" == "arm64-v8a armeabi-v7a " ]] || { echo "::error::ABIs inesperadas: $abis"; exit 1; }
+          # AAB: el manifiesto va en proto (aapt2 no lo lee sin bundletool). Se comprueba paquete y versionName como cadenas y la ausencia de "debuggable";
+          # el versionCode (entero) del AAB no se lee aquí: sale del mismo Gradle que el APK, ya verificado.
+          unzip -p "$aab" base/manifest/AndroidManifest.xml > "$RUNNER_TEMP/aab-manifest.pb"
+          grep -aqF 'bo.vyro.app' "$RUNNER_TEMP/aab-manifest.pb" || { echo "::error::el AAB no trae el paquete esperado"; exit 1; }
+          grep -aqF "$VERSION_NAME" "$RUNNER_TEMP/aab-manifest.pb" || { echo "::error::el AAB no trae la versión esperada"; exit 1; }
+          ! grep -aqF 'debuggable' "$RUNNER_TEMP/aab-manifest.pb" || { echo "::error::el AAB declara debuggable"; exit 1; }
+
+          (cd "$out" && sha256sum "$base.aab" "$base-arm.apk" | tee SHA256SUMS)
+          {
+            echo "### Vyro $VERSION_NAME (versionCode $ANDROID_VERSION_CODE)"
+            echo "Huella de la clave de subida (SHA-256): \`$got\`"
+            echo '```'; cat "$out/SHA256SUMS"; echo '```'
+          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          echo "OUT=$out" >> "${GITHUB_ENV:-/dev/null}"
+          echo "BASE=$base" >> "${GITHUB_ENV:-/dev/null}"
+
+      - name: Subir artefactos firmados (retención corta)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vyro-${{ needs.build.outputs.version_name }}-${{ needs.build.outputs.version_code }}
+          path: |
+            ${{ env.OUT }}/*.aab
+            ${{ env.OUT }}/*.apk
+            ${{ env.OUT }}/SHA256SUMS
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Borrar clave temporal
+        if: always()
+        run: rm -f "$RUNNER_TEMP/vyro-release.jks" "$RUNNER_TEMP/aligned.apk"
