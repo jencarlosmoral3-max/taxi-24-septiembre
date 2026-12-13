@@ -50,7 +50,7 @@ export default function Perfil() {
   const { mode, setMode } = useAppMode();
   const online = useDriverLocal((s) => s.online);
   const phase = useDriverPhase().phase;
-  const { rawStatus, loading: rideLoading, error: rideError } = useActiveRide(); // lee el caché que mantiene RideSync
+  const { rawStatus, unknown: rideUnknown, refetch: refetchRide } = useActiveRide(); // lee el caché que mantiene RideSync
   const setupName = useProfileSetup((s) => localNameFor(session?.user.id, s.nameUid, s.name));
   const serverName = useMyName(session?.user.id).data; // una sola fuente: el servidor; el dispositivo y Google solo si aún no hay
   const name = serverName || setupName || (session?.user.user_metadata?.full_name as string | undefined) || 'Pasajero';
@@ -72,9 +72,12 @@ export default function Perfil() {
       }
     }
     if (m === 'driver' && mode === 'passenger') {
-      const gate = modeSwitchGate(rawStatus, rideLoading || (!!rideError && rawStatus === null));
+      const gate = modeSwitchGate(rawStatus, rideUnknown);
       if (gate === 'open') return Alert.alert('Termina tu viaje antes de cambiar de modo', 'Tienes un viaje en curso o pendiente. Al pasar a modo Conductor perderías el PIN, los avisos y el SOS.', [{ text: 'Entendido' }]);
-      if (gate === 'unknown') return Alert.alert('No pudimos revisar tu viaje', 'Revisa tu conexión e inténtalo de nuevo en unos segundos.', [{ text: 'Entendido' }]);
+      if (gate === 'unknown') {
+        void refetchRide(); // sin lectura del viaje: se relee para que el siguiente toque pueda decidir
+        return Alert.alert('No pudimos revisar tu viaje', 'Revisa tu conexión e inténtalo de nuevo en unos segundos.', [{ text: 'Entendido' }]);
+      }
     }
     if (m !== 'driver' || isDriver) return apply(); // quien ya es conductor no necesita el aviso
     Alert.alert('Cambiar a modo conductor', 'Tendrás que registrar tu vehículo si aún no lo hiciste.', [

@@ -9,6 +9,7 @@ import { goOfflineNow, stopBackgroundLocation, useDriverLocal } from '@/lib/useD
 import { useRideSession } from '@/lib/useRide';
 import { queryClient } from '@/lib/queryClient';
 import { useAppMode, type AppMode } from '@/store/appMode';
+import { draftIsForeign } from '@/lib/driverCore';
 import { useDriverDraft } from '@/store/driverDraft';
 import { usePendingPayments } from '@/store/pendingPayments';
 import { useProfileSetup } from '@/store/profileSetup';
@@ -76,21 +77,23 @@ export async function entrarDemo(): Promise<'ok' | 'sesion'> {
 
 // Privacidad: otra cuenta en el mismo telefono no debe ver recientes ni viaje anterior.
 // `modo` es el que se conserva (el elegido en el onboarding antes del login, o 'passenger').
-async function limpiarLocal(modo: AppMode) {
+// `conservarPendientes`: sesión caída, no cierre voluntario. El borrador del registro y los cobros declarados sin enviar sobreviven por si entra la misma cuenta;
+// los cobros de otra cuenta los rechaza el servidor (confirm_payment: not_allowed, se descartan) y el borrador ajeno se borra en limpiarBorradorAjeno.
+async function limpiarLocal(modo: AppMode, conservarPendientes = false) {
   useTripDraft.getState().reset();
   useProfileSetup.getState().reset();
-  useDriverDraft.getState().clear();
+  if (!conservarPendientes) useDriverDraft.getState().clear();
   useAppMode.getState().setMode(modo);
   useDriverLocal.getState().wipe(); // si cambiaron de modo durante goOnline, nadie desmonta DriverSync para limpiarlo
   useRideSession.setState({ dismissed: [], driverPos: null });
   clearQrTemp();
-  usePendingPayments.getState().wipe(); // cobros declarados sin enviar: ids de viaje de la cuenta anterior
+  if (!conservarPendientes) usePendingPayments.getState().wipe(); // cobros declarados sin enviar: ids de viaje de la cuenta anterior
   queryClient.clear();
   await useTripDraft.persist.clearStorage();
   await useProfileSetup.persist.clearStorage();
-  await useDriverDraft.persist.clearStorage();
+  if (!conservarPendientes) await useDriverDraft.persist.clearStorage();
   await useRideSession.persist.clearStorage();
-  await usePendingPayments.persist.clearStorage(); // el QR en pantalla vive solo en la caché de queryClient (arriba), nunca en disco
+  if (!conservarPendientes) await usePendingPayments.persist.clearStorage(); // el QR en pantalla vive solo en la caché de queryClient (arriba), nunca en disco
   await limpiarShares(); // tokens en memoria e indicador persistido de viaje compartido
 }
 
@@ -131,7 +134,16 @@ export async function limpiarSesionCaida() {
   if (cerrando || esDemo()) return; // signOut() ya limpia por su cuenta; la demo no tiene sesión real
   await hidratados();
   if (cerrando || esDemo()) return;
-  await limpiarLocal('passenger');
+  const { data } = await supabase.auth.getSession();
+  if (data.session) return; // ya entró una sesión nueva durante la espera: sus datos no se tocan
+  if (cerrando || esDemo()) return;
+  await limpiarLocal('passenger', true);
+}
+
+// Entra una cuenta distinta a la del borrador del registro: el borrador (fotos, datos) se descarta.
+export function limpiarBorradorAjeno(uid: string) {
+  const d = useDriverDraft.getState();
+  if (draftIsForeign(d.uid, uid)) d.clear();
 }
 
 let cerrando = false;

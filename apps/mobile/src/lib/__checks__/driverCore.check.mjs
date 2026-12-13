@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/driverCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { pendingApplication, applicationState, heartbeatFailure, locationIntervalMs, buildApplication, DOC_TYPE, fromYmd, toYmd, docPath, driverTag, MAX_PHOTO_BYTES, offerRemainingMs, parseApplication, parseRequest, parseStartResult, photoMeta, PHOTO_KEYS, remainingM, summarizeEarnings, uploadErrorCode } from '../driverCore.ts';
+import { draftIsForeign, pendingApplication, applicationState, heartbeatFailure, locationIntervalMs, buildApplication, DOC_TYPE, fromYmd, toYmd, docPath, driverTag, MAX_PHOTO_BYTES, offerRemainingMs, parseApplication, parseRequest, parseStartResult, photoMeta, PHOTO_KEYS, remainingM, summarizeEarnings, uploadErrorCode } from '../driverCore.ts';
 import { rideErrorCode, rideErrorMessage, staleMinutes, GENERIC_ERROR } from '../rideCore.ts';
 
 const UID = '11111111-2222-3333-4444-555555555555';
@@ -153,3 +153,9 @@ assert.equal(pend.vehicle.ownerName, 'Juan');
 assert.equal(pend.vehicle.soatExpiresAt, '2030-01-05');
 assert.equal(pend.vehicle.inspectionExpiresAt, null);
 console.log('driverCore.check OK');
+
+// Borrador de otra cuenta
+assert.equal(draftIsForeign('a', 'a'), false);
+assert.equal(draftIsForeign('a', 'b'), true);
+assert.equal(draftIsForeign(null, 'b'), false);
+assert.equal(draftIsForeign(undefined, 'b'), false);

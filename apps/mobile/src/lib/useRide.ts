@@ -113,7 +113,7 @@ export function useActiveRide(poll = false) {
   });
   const ride = hydrated && q.data && isCurrent(q.data, dismissed) ? q.data : null;
   // rawStatus: estado del ultimo viaje aunque ya no sea "actual" (para avisar cancelaciones/vencimientos).
-  return { ride, status: (ride?.status ?? 'idle') as RideStatus, rawStatus: q.data?.status ?? null, rawReason: q.data?.cancelReason ?? null, rawId: q.data?.id ?? null, loading: (q.isPending || !hydrated) && !!uid, error: q.error };
+  return { ride, status: (ride?.status ?? 'idle') as RideStatus, rawStatus: q.data?.status ?? null, rawReason: q.data?.cancelReason ?? null, rawId: q.data?.id ?? null, loading: (q.isPending || !hydrated) && !!uid, error: q.error, unknown: !!uid && q.data === undefined, refetch: q.refetch }; // unknown = nunca leído (null = leído y sin viaje)
 }
 
 // Relee el viaje: las pantallas navegan por el estado. Los llamadores no la esperan (`void`) para no dejar spinners colgados si la red va lenta.

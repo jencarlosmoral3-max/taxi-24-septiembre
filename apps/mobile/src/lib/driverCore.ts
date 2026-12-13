@@ -253,3 +253,6 @@ export function remainingM(geometry: [number, number][], pos: LatLng): number {
   for (let i = best; i < geometry.length - 1; i++) sum += distanceM(pt(i), pt(i + 1));
   return sum;
 }
+
+// Borrador del registro de otra cuenta: al entrar una cuenta distinta se descarta (la misma cuenta que reentra lo conserva).
+export const draftIsForeign = (draftUid: string | null | undefined, uid: string): boolean => !!draftUid && draftUid !== uid;
