@@ -179,6 +179,8 @@ function RegistroForm({ base, ignoreDraft }: { base: { form: Form; photos: Photo
   const ys = useRef<Record<string, number>>({});
   const at = (k: string) => ({ onLayout: (e: { nativeEvent: { layout: { y: number } } }) => { ys.current[k] = e.nativeEvent.layout.y; } });
   const saveDraft = useDriverDraft((d) => d.save);
+  // Cada paso abre desde arriba; el salto al error de otro paso corre a los 150 ms, despues de este.
+  useEffect(() => sv.current?.scrollTo({ y: 0, animated: false }), [step]);
   const submitted = useRef(false);
   const mounted = useRef(false); // el borrador solo se escribe tras un cambio, no al montar
   const [sendError, setSendError] = useState<string>();

@@ -14,7 +14,7 @@ import { useSession } from './auth';
 import { getMyDriverApplication, getNearbyRequests, setDriverLocation } from './driver';
 import { flushPayments, usePrefetchMyQr } from './qr';
 import { isPaymentMethod } from './qrCore';
-import { applicationState, heartbeatFailure, locationIntervalMs, offerRemainingMs, summarizeEarnings, type EarnedRide, type NearbyRequest } from './driverCore';
+import { applicationState, heartbeatFailure, locationIntervalMs, offerExpiresAtLocal, offerRemainingMs, summarizeEarnings, type EarnedRide, type NearbyRequest } from './driverCore';
 import { esDemo } from './demo';
 import { useBroadcast } from './realtime';
 import { RideError, conflictOutcome, driverEndText, rideErrorCode, rideErrorMessage, parsePoint, type LatLng } from './rideCore';
@@ -170,7 +170,8 @@ export function useMyOffer() {
       offerSeen.set(data.id, seen);
       if (offerSeen.size > 50) offerSeen.delete(offerSeen.keys().next().value!);
       const left = offerRemainingMs(Date.parse(data.created_at), Date.parse(data.expires_at), seen, nowLocal);
-      return { id: data.id, rideId: data.ride_id, priceCents: data.price_cents, expiresAt: nowLocal + left };
+      const expiresAt = offerExpiresAtLocal(left, nowLocal);
+      return expiresAt === null ? null : { id: data.id, rideId: data.ride_id, priceCents: data.price_cents, expiresAt };
     },
   });
   const offer = q.data && q.data.expiresAt > now ? q.data : null;
@@ -314,7 +315,7 @@ export async function goOnline(): Promise<boolean> {
     }
     await ensureNotificationPermission();
     // GPS frio puede tardar mucho: 10 s y se usa la ultima posicion conocida (si no es vieja).
-    const fix = await Promise.race([Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), new Promise<null>((r) => setTimeout(() => r(null), 10_000))]);
+    const fix = await Promise.race([Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }), new Promise<null>((r) => setTimeout(() => r(null), 10_000))]);
     const p = fix ?? (await Location.getLastKnownPositionAsync({ maxAge: LAST_KNOWN_MAX_AGE_MS }));
     if (!p || (!fix && Date.now() - p.timestamp > LAST_KNOWN_MAX_AGE_MS)) throw new RideError({ message: 'location_unavailable' });
     pos = { lat: p.coords.latitude, lng: p.coords.longitude };
@@ -401,7 +402,7 @@ async function startNow(inRide: boolean): Promise<boolean> {
   try {
     if (appliedRide === inRide && (await Location.hasStartedLocationUpdatesAsync(TASK))) return true;
     await Location.startLocationUpdatesAsync(TASK, {
-      accuracy: inRide ? Location.Accuracy.High : Location.Accuracy.Balanced,
+      accuracy: Location.Accuracy.High,
       timeInterval: locationIntervalMs(inRide),
       distanceInterval: 0,
       pausesUpdatesAutomatically: false,
@@ -576,7 +577,7 @@ export function DriverSync(): null {
       const my = ++gen;
       try {
         if (!(await Location.getForegroundPermissionsAsync()).granted) return void markWatchFailed();
-        const s = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, timeInterval: every, distanceInterval: 0 }, ({ coords }) => {
+        const s = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: every, distanceInterval: 0 }, ({ coords }) => {
           lastPos = { lat: coords.latitude, lng: coords.longitude };
           heading = coords.heading;
           speed = coords.speed;
@@ -642,7 +643,7 @@ export function useMyPosition(): LatLng | null {
     retry: false,
     queryFn: async (): Promise<LatLng | null> => {
       if (!(await Location.getForegroundPermissionsAsync()).granted) return null;
-      const p = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+      const p = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }));
       return p ? { lat: p.coords.latitude, lng: p.coords.longitude } : null;
     },
   });

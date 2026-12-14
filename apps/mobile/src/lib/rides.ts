@@ -85,12 +85,14 @@ type OfferJson = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const num = (v: unknown) => (typeof v === 'number' ? v : Number(v) || 0);
 
+// La vigencia sale del servidor (expires_in_s) y se ancla al reloj local en cada lectura; expires_at es respaldo si el servidor aún no está migrado.
 export async function getRideOffers(rideId: string): Promise<RideOffer[]> {
   const rows = (await unwrap(supabase.rpc('get_ride_offers', { p_ride_id: rideId }))) as OfferJson[];
+  const nowLocal = Date.now();
   return rows.map((o) => ({
     id: str(o.offer_id),
     priceCents: num(o.price_cents),
-    expiresAt: Date.parse(str(o.expires_at)),
+    expiresAt: typeof o.expires_in_s === 'number' ? nowLocal + Math.max(0, o.expires_in_s) * 1000 : Date.parse(str(o.expires_at)),
     driverName: str(o.driver_full_name) || 'Conductor',
     rating: num(o.rating_avg),
     ratingCount: num(o.rating_count),

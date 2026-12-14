@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { Button, RatingStars, Text } from '@/components';
 import { CommonScreen, rowStyles } from '@/components/CommonScreen';
-import { formatDateTime, tripDate, tripStatus } from '@/lib/commonExtras';
+import { formatDateTime, paymentLabel, tripDate, tripStatus } from '@/lib/commonExtras';
 import { formatMoney } from '@/lib/money';
 import { closeText } from '@/lib/rideCore';
 import { useTripDriver } from '@/lib/useRide';
@@ -49,7 +49,7 @@ export default function DetalleViaje() {
         <Field label="Origen" value={t.origin_text ?? '—'} />
         <Field label="Destino" value={t.destination_text ?? '—'} />
         {t.final_fare_cents !== null && <Field label="Monto" value={formatMoney(t.final_fare_cents)} />}
-        <Field label="Pago" value="En efectivo" />
+        {t.status === 'completed' && <Field label="Pago" value={paymentLabel(t.payment_method)} />}
       </View>
       {driver && (
         <View style={[rowStyles.row, styles.card]}>

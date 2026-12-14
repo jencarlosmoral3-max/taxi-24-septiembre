@@ -85,12 +85,16 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
             {pickup.name}
           </Text>
         </View>
-        <View style={styles.rating}>
-          <RatingStars value={rating} />
-          <Text variant="body14" muted>
-            {rating.toFixed(1).replace('.', ',')}
-          </Text>
-        </View>
+        {passenger && (
+          <View style={styles.rating}>
+            <RatingStars value={rating} />
+            {rating > 0 && (
+              <Text variant="body14" muted>
+                {rating.toFixed(1).replace('.', ',')}
+              </Text>
+            )}
+          </View>
+        )}
       </View>
       <QuickMessages role="driver" rideId={ride.id} />
       {sosStatus}

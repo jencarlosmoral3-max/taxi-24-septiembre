@@ -225,7 +225,7 @@ function rpc(nombre: string, a: Args = {}) {
       case 'get_ride_offers': {
         const v = viajeDe(e, a.p_ride_id);
         return ok(ofertasDe(v, t).map(({ i, at }) => ({
-          offer_id: `${v.id}:${i}`, price_cents: redondea(v.offered * FACTOR[i]), expires_at: iso(at + OFERTA_VIDA_MS),
+          offer_id: `${v.id}:${i}`, price_cents: redondea(v.offered * FACTOR[i]), expires_at: iso(at + OFERTA_VIDA_MS), expires_in_s: Math.max(0, Math.floor((at + OFERTA_VIDA_MS - t) / 1000)),
           driver_full_name: CONDUCTORES[i].name, rating_avg: CONDUCTORES[i].rating, rating_count: CONDUCTORES[i].count, union_member_number: CONDUCTORES[i].member,
           vehicle_kind: v.kind, ownership: i === 2 ? 'hired' : 'owner', vehicle_brand: CONDUCTORES[i].brand, vehicle_model: CONDUCTORES[i].model, vehicle_color: CONDUCTORES[i].color,
           vehicle_plate: `DEMO-${v.kind === 'moto' ? 2 : 1}0${i + 1}`, soat_valid: true, inspection_valid: true, ruat_registered: true,

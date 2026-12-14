@@ -299,3 +299,9 @@ Riesgos aceptados del cobro con QR (revisión de seguridad, 2026-12-12):
 - **Qué:** PR #74 reemplazó los correos personales de `backlog.md`, `decisiones.md` y `handoff.md` por "cuenta del CTO". Siguen en el historial de git.
 - **Por qué:** el repo es público (hallazgo F10 de la revisión legal).
 - **Pendiente del CTO:** decidir si se reescribe el historial (exige force push sobre `main`).
+
+### Ubicación con Accuracy.High en vez de Balanced (2026-12-13)
+- **Qué:** todas las lecturas de ubicación de la app móvil piden `Location.Accuracy.High` (antes `Balanced`, y `High` solo en viaje).
+- **Por qué:** en Android 14 con la ubicación activa pero sin "Precisión de ubicación de Google", `Balanced` no enciende ningún proveedor GPS, `last location=null` y el conductor recibía siempre "No pudimos ponerte en línea". `High` usa red y GPS a la vez. Evidencia: emulador Android 14; no verificado en teléfono real.
+- **Costo:** mayor gasto de batería, aceptado para el piloto. Pedido por el coordinador de la sesión el 2026-12-13; confirmación del CTO pendiente de anotar.
+- **Revertir:** cambiar `Location.Accuracy.High` por `Location.Accuracy.Balanced` en `app/index.tsx`, `lib/rideUi.tsx`, `lib/useDriver.ts` (4 sitios) y `lib/useLongStop.ts`, o revertir el commit `fix(mobile): pedir ubicación con GPS y no solo por red`.
