@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/rideCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { closeLabel, closeText, conflictIsBenign, conflictOutcome, driverEndText, passengerEndText, distanceM, GENERIC_ERROR, originAfterGesture, pickupAfterRefocus, closesGesture, nextAnchor, NETWORK_ERROR, TIMEOUT_ERROR, parsePoint, rideErrorCode, rideErrorMessage, RideError, stoppedLongEnough, uuidv4 } from '../rideCore.ts';
+import { closeLabel, closeText, conflictIsBenign, conflictOutcome, modeSwitchGate, driverEndText, passengerEndText, distanceM, GENERIC_ERROR, originAfterGesture, pickupAfterRefocus, closesGesture, nextAnchor, NETWORK_ERROR, TIMEOUT_ERROR, parsePoint, rideErrorCode, rideErrorMessage, RideError, stoppedLongEnough, uuidv4 } from '../rideCore.ts';
 
 // Errores de PostgREST: el texto del `raise exception` llega en message.
 for (const code of ['fare_below_minimum', 'rate_limited', 'fare_raise_limit', 'phone_required', 'not_allowed', 'invalid_route', 'config_missing', 'driver_busy', 'documents_expired', 'offer_expired', 'already_rated', 'passenger_has_open_ride', 'invalid_passenger_count', 'vehicle_kind_mismatch', 'rating_window_closed', 'too_many_shares']) {
@@ -116,4 +116,9 @@ assert.equal(driverEndText('cancelled_driver', 'Cancelado por el conductor'), nu
 assert.equal(driverEndText('completed', null), null);
 assert.equal(rideErrorCode({ message: 'offer_accepted' }), 'offer_accepted');
 assert.match(rideErrorMessage({ message: 'offer_accepted' }), /aceptó tu oferta/);
+for (const st of ['requested', 'assigned', 'driver_arrived', 'in_progress']) assert.equal(modeSwitchGate(st, false), 'open', st);
+assert.equal(modeSwitchGate('in_progress', true), 'open'); // dato viejo con error de red: sigue abierto
+assert.equal(modeSwitchGate('completed', false), 'free'); // pendiente de calificar no bloquea
+assert.equal(modeSwitchGate(null, false), 'free');
+assert.equal(modeSwitchGate(null, true), 'unknown'); // cargando o sin red: no se sabe
 console.log('rideCore.check OK');

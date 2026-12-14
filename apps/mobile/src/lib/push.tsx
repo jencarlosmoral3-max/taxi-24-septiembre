@@ -10,6 +10,8 @@ import { useAppMode } from '@/store/appMode';
 import { useIsAdmin, useSession } from './auth';
 import { createRegistrar, openAction, parseKind, routeFor, startupRouteSettled, suppressInForeground } from './pushCore';
 import { esDemo } from './demo';
+import { queryClient } from './queryClient';
+import { modeSwitchGate } from './rideCore';
 import { supabase } from './supabase';
 
 const CHANNEL = 'pedidos'; // mismo id que android.notification.channel_id de la Edge Function push
@@ -114,8 +116,28 @@ function open(r: Notifications.NotificationResponse | null | undefined, router: 
   if (!route) return;
   handledId = r.notification.request.identifier; // solo si hay destino: un aviso sin ruta no se marca como atendido
   if (kind === 'driver_approved' || kind === 'driver_rejected') {
-    useAppMode.getState().setMode('driver'); // antes de navegar: sin modo conductor las rutas /conductor no existen
-    router.replace('/');
+    const id = handledId;
+    void (async () => {
+      // Pasajero con viaje abierto: cambiar de modo desmontaría RideSync (PIN, avisos, SOS); se queda y cambia luego desde Perfil.
+      if (useAppMode.getState().mode === 'passenger') {
+        const leer = () => queryClient.getQueryData<{ status: string } | null>(['ride', uidNow]);
+        // undefined = viaje nunca leído (arranque en frío): se lee antes de decidir; si sigue sin saberse no se cambia de modo.
+        // fetchQuery y no refetchQueries: con la app recien abierta la consulta no tiene observadores y refetchQueries la omite. Un reintento (default del cliente) y se rinde.
+        if (leer() === undefined && uidNow) {
+          const uid = uidNow;
+          const { fetchActiveRide, rideKey } = await import('./useRide'); // useRide importa push: import diferido para no cerrar un ciclo
+          await queryClient.fetchQuery({ queryKey: rideKey(uid), queryFn: () => fetchActiveRide(uid) }).catch(() => undefined);
+        }
+        const viaje = leer();
+        if (viaje === undefined) {
+          if (handledId === id) handledId = null; // sin decidir no queda atendido: un nuevo intento puede reintentar
+          return;
+        }
+        if (modeSwitchGate(viaje?.status, false) === 'open') return;
+      }
+      useAppMode.getState().setMode('driver'); // antes de navegar: sin modo conductor las rutas /conductor no existen
+      router.replace('/');
+    })();
   } else if (openAction(route, pathname) === 'navigate') router.navigate(route as Href); // ya en el destino: no se apila
 }
 

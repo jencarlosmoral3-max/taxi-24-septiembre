@@ -13,7 +13,7 @@ import { socioTag } from '@/lib/driverCore';
 import { esDemo } from '@/lib/demo';
 import { useRoute } from '@/lib/geo';
 import { KIND_LABEL, VEHICLE_NOUN, type VehicleKind } from '@/lib/labels';
-import { rideErrorMessage, uuidv4 } from '@/lib/rideCore';
+import { distanceM, rideErrorMessage, uuidv4 } from '@/lib/rideCore';
 import { triggerSos } from '@/lib/rides';
 import { stopSharing, TOO_MANY_SHARES, tripLink } from '@/lib/tripShare';
 import { placeOf, useActiveRide, type RideStatus, type TripDriver } from '@/lib/useRide';
@@ -114,7 +114,7 @@ export async function sosPosition(): Promise<{ lat: number; lng: number } | null
     if (!(await Location.getForegroundPermissionsAsync()).granted) return null;
     const p =
       (await Location.getLastKnownPositionAsync()) ??
-      (await Promise.race([Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), new Promise<null>((r) => setTimeout(() => r(null), 2500))]));
+      (await Promise.race([Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }), new Promise<null>((r) => setTimeout(() => r(null), 2500))]));
     return p ? { lat: p.coords.latitude, lng: p.coords.longitude } : null;
   } catch {
     return null;
@@ -243,6 +243,8 @@ export function useRideGuard(allowed: RideStatus[]): boolean {
   return ok;
 }
 
+const MARKER_R = Math.max(theme.size.touchMin * 0.75, theme.size.starInput, theme.size.icon) / 2; // el marcador mas grande (taxi)
+
 const lngLat = (p: { lat: number; lng: number }): LngLat => [p.lng, p.lat];
 
 type MapProps = { origin: Place; destination?: Place; driver?: { lat: number; lng: number }; route?: boolean | LngLat[]; panel?: number; kind?: VehicleKind };
@@ -254,18 +256,25 @@ export function RideMap({ origin, destination, driver, route, panel = 0.5, kind 
   const roadQ = useRoute(route === true ? origin : null, route === true ? destination : null);
   const road = roadQ.data?.geometry; // recta mientras carga o si falla; un array ya trae su geometria
   const straightFailed = route === true && !road && (roadQ.isError || (roadQ.isSuccess && !roadQ.data?.geometry));
-  const pts = [origin, destination, driver].filter((p): p is { lat: number; lng: number } => !!p);
-  const bottom = height * panel; // el panel inferior tapa ~la mitad
+  // La camara solo reencuadra al aparecer el conductor o si se aleja >300 m de donde se encuadro: no en cada latido.
+  const [framed, setFramed] = useState(driver);
+  if (driver && (!framed || distanceM(driver, framed) > 300)) setFramed(driver);
+  const pts = [origin, destination, framed].filter((p): p is { lat: number; lng: number } => !!p);
   const bounds = pts.length > 1
     ? ([Math.min(...pts.map((p) => p.lng)), Math.min(...pts.map((p) => p.lat)), Math.max(...pts.map((p) => p.lng)), Math.max(...pts.map((p) => p.lat))] as [number, number, number, number])
     : null;
   const pad = theme.size.screenPadding * 2;
+  const top = (panel ? pad * 2 : pad) + topInset;
+  // El marcador se centra en el punto: el margen inferior suma su radio para que la hoja no lo tape a medias.
+  // Con la franja visible chica, top + bottom deja siempre al menos `touchMin` de alto libre.
+  const bottom = Math.max(0, Math.min(height * panel + MARKER_R, height - top - theme.size.touchMin));
   return (
     <VyroMap style={StyleSheet.absoluteFill}>
       <Camera
+        key={`${framed ? framed.lat : ''}${framed ? framed.lng : ''}${panel}`}
         initialViewState={
           bounds
-            ? { bounds, padding: { top: (panel ? pad * 2 : pad) + topInset, left: pad, right: pad, bottom } }
+            ? { bounds, padding: { top, left: pad, right: pad, bottom } }
             : { center: lngLat(origin), zoom: 15, padding: { top: 0, left: 0, right: 0, bottom } }
         }
       />
@@ -274,7 +283,13 @@ export function RideMap({ origin, destination, driver, route, panel = 0.5, kind 
           id="ruta"
           data={{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: Array.isArray(route) ? route : (road ?? [lngLat(origin), lngLat(destination)]) } }}
         >
-          <Layer id="ruta-linea" type="line" paint={{ 'line-color': theme.colors.primary, 'line-width': theme.spacing['2xs'], 'line-dasharray': straightFailed ? [2, 2] : [1, 0] }} />
+          {/* Sin line-dasharray la linea es continua ([1, 0] no pinta en nativo). Nativo no restablece props quitadas: key/id distintos al cambiar. */}
+          <Layer
+            key={straightFailed ? 'recta' : 'continua'}
+            id={straightFailed ? 'ruta-recta' : 'ruta-linea'}
+            type="line"
+            paint={straightFailed ? { 'line-color': theme.colors.primary, 'line-width': theme.spacing['2xs'], 'line-dasharray': [2, 2] } : { 'line-color': theme.colors.primary, 'line-width': theme.spacing['2xs'] }}
+          />
         </GeoJSONSource>
       )}
       <Marker lngLat={lngLat(origin)}>

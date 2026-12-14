@@ -147,6 +147,7 @@ let listening = false;
 // Una ronda: reenvía los cobros pendientes. Un rechazo definitivo los descarta; la red o el servidor los dejan para el próximo intento.
 async function flushRound(): Promise<boolean> {
   let sent = false;
+  if (!(await supabase.auth.getSession()).data.session) return false; // sin sesión el servidor respondería not_allowed y se descartarían cobros que la misma cuenta aún puede enviar
   const store = usePendingPayments.getState();
   const live = prunePayments(store.items, Date.now());
   if (Object.keys(live).length !== Object.keys(store.items).length) store.set(live);

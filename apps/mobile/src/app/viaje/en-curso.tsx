@@ -1,11 +1,11 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useState } from 'react';
-import { Linking, Modal, StyleSheet, Vibration, View } from 'react-native';
+import { Linking, Modal, ScrollView, StyleSheet, useWindowDimensions, Vibration, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text } from '@/components';
 import { RideMap, SosConfirm, SosSent, useHardwareBack, useRideGuard, useShareTrip, useSosSend, useTripPoints } from '@/lib/rideUi';
-import { useActiveRide, useTripDriver, DRIVER_PLACEHOLDER } from '@/lib/useRide';
+import { useActiveRide, useRideSession, useTripDriver, DRIVER_PLACEHOLDER } from '@/lib/useRide';
 import { useLongStop } from '@/lib/useLongStop';
 import { useTrustedContact } from '@/lib/useTrustedContact';
 import { stopSharing, useSharedLink } from '@/lib/tripShare';
@@ -13,15 +13,19 @@ import { theme } from '@/theme/theme';
 
 const noop = () => {}; // atras desactivado durante el viaje
 
+const PANEL_MAX = 0.5; // fraccion de la pantalla que ocupa el panel; el mapa reserva lo mismo
+
 const LONG_STOP_COUNTDOWN_S = 60;
 
 export default function EnCurso() {
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const { origin, destination } = useTripPoints();
   const { ride } = useActiveRide();
   const shared = useSharedLink(ride?.id);
   const driverQ = useTripDriver(ride?.driverId, ride?.vehicleId);
   const driver = driverQ.data ?? DRIVER_PLACEHOLDER;
+  const driverPos = useRideSession((s) => s.driverPos);
   const ok = useRideGuard(['in_progress']);
   // Un solo Modal para toda la secuencia (alerta de parada, confirmacion y enviada).
   const { send, start: startSos } = useSosSend(ride?.id);
@@ -60,16 +64,19 @@ export default function EnCurso() {
 
   if (!ok || !ride) return null;
   const destName = destination?.name ?? 'Tu destino';
+  const pos = driverPos?.rideId === ride.id ? driverPos : undefined;
   const name = driver.name;
   const car = [driver.brand, driver.model].filter(Boolean).join(' ');
 
   return (
     <View style={styles.root}>
-      <RideMap origin={origin} destination={destination} route kind={ride.kind} />
-      <View style={[styles.panel, { paddingBottom: insets.bottom + theme.spacing.md }]}>
+      <RideMap origin={origin} destination={destination} driver={pos} route panel={PANEL_MAX} kind={ride.kind} />
+      <View style={[styles.panel, { maxHeight: height * PANEL_MAX, paddingBottom: insets.bottom + theme.spacing.md }]}>
         <Text variant="title20" accessibilityRole="header">
           Viaje en curso
         </Text>
+        {/* Titulo y SOS fijos; el resto se desplaza en pantallas bajas (360x640). */}
+        <ScrollView style={styles.flexShrink} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View accessible accessibilityLabel={`Destino: ${destName}`}>
           <Text variant="body14" muted>
             Destino
@@ -92,9 +99,10 @@ export default function EnCurso() {
             <Button label="Abrir ajustes" variant="secondary" onPress={() => Linking.openSettings().catch(() => {})} />
           </>
         )}
-        <Button label="SOS" variant="danger" accessibilityLabel="SOS, pedir ayuda" onPress={() => setSos('confirm')} />
         <Button label="Compartir viaje" variant="secondary" loading={sharing} disabled={!driverQ.data} onPress={() => share(driver, destName)} />
         {shared && <Button label="Dejar de compartir" variant="secondary" onPress={() => stopSharing(ride.id)} />}
+        </ScrollView>
+        <Button label="SOS" variant="danger" accessibilityLabel="SOS, pedir ayuda" onPress={() => setSos('confirm')} />
       </View>
 
       <Modal visible={sos !== 'closed'} transparent animationType="fade" onRequestClose={() => {
@@ -128,6 +136,8 @@ export default function EnCurso() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.colors.bg },
+  flexShrink: { flexShrink: 1 },
+  scroll: { gap: theme.spacing.sm },
   panel: {
     position: 'absolute',
     left: 0,
