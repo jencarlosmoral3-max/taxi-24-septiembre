@@ -83,10 +83,11 @@ export type DriverRide = {
   fareCents: number; // lo que se cobra: la oferta aceptada (final) o, mientras tanto, la ofrecida
   completedAt: number | null;
   cancelReason: string | null; // código fijo de un cierre (admin_closed, auto_closed) o texto libre de una cancelación
+  paymentDeclared: boolean; // el servidor ya tiene el cobro declarado (rides.payment_method)
 };
 const OPEN: RideStatus[] = ['assigned', 'driver_arrived', 'in_progress'];
 const RATE_WINDOW_MS = 30 * 60_000;
-const RIDE_COLS = 'id,status,passenger_id,origin,destination,origin_text,destination_text,offered_fare_cents,final_fare_cents,completed_at,cancel_reason';
+const RIDE_COLS = 'id,status,passenger_id,origin,destination,origin_text,destination_text,offered_fare_cents,final_fare_cents,completed_at,cancel_reason,payment_method';
 const isCurrent = (r: DriverRide, dismissed: string[], now = Date.now()) =>
   OPEN.includes(r.status) || (r.status === 'completed' && !dismissed.includes(r.id) && now - (r.completedAt ?? 0) < RATE_WINDOW_MS);
 export const driverRideKey = (uid: string | undefined) => ['driver-ride', uid] as const;
@@ -127,6 +128,7 @@ export function useDriverRide(poll = false) {
         fareCents: data.final_fare_cents ?? data.offered_fare_cents,
         completedAt: data.completed_at ? Date.parse(data.completed_at) : null,
         cancelReason: data.cancel_reason,
+        paymentDeclared: data.payment_method != null,
       };
     },
   });
