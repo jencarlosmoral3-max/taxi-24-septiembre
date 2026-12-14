@@ -243,6 +243,8 @@ export function useRideGuard(allowed: RideStatus[]): boolean {
   return ok;
 }
 
+const MARKER_R = Math.max(theme.size.touchMin * 0.75, theme.size.starInput, theme.size.icon) / 2; // el marcador mas grande (taxi)
+
 const lngLat = (p: { lat: number; lng: number }): LngLat => [p.lng, p.lat];
 
 type MapProps = { origin: Place; destination?: Place; driver?: { lat: number; lng: number }; route?: boolean | LngLat[]; panel?: number; kind?: VehicleKind };
@@ -258,18 +260,21 @@ export function RideMap({ origin, destination, driver, route, panel = 0.5, kind 
   const [framed, setFramed] = useState(driver);
   if (driver && (!framed || distanceM(driver, framed) > 300)) setFramed(driver);
   const pts = [origin, destination, framed].filter((p): p is { lat: number; lng: number } => !!p);
-  const bottom = height * panel; // el panel inferior tapa ~la mitad
   const bounds = pts.length > 1
     ? ([Math.min(...pts.map((p) => p.lng)), Math.min(...pts.map((p) => p.lat)), Math.max(...pts.map((p) => p.lng)), Math.max(...pts.map((p) => p.lat))] as [number, number, number, number])
     : null;
   const pad = theme.size.screenPadding * 2;
+  const top = (panel ? pad * 2 : pad) + topInset;
+  // El marcador se centra en el punto: el margen inferior suma su radio para que la hoja no lo tape a medias.
+  // Con la franja visible chica, top + bottom deja siempre al menos `touchMin` de alto libre.
+  const bottom = Math.max(0, Math.min(height * panel + MARKER_R, height - top - theme.size.touchMin));
   return (
     <VyroMap style={StyleSheet.absoluteFill}>
       <Camera
         key={`${framed ? framed.lat : ''}${framed ? framed.lng : ''}${panel}`}
         initialViewState={
           bounds
-            ? { bounds, padding: { top: (panel ? pad * 2 : pad) + topInset, left: pad, right: pad, bottom } }
+            ? { bounds, padding: { top, left: pad, right: pad, bottom } }
             : { center: lngLat(origin), zoom: 15, padding: { top: 0, left: 0, right: 0, bottom } }
         }
       />
