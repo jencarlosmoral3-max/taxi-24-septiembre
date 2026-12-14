@@ -16,7 +16,8 @@ export function supabase(): SupabaseClient<Database> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) throw new Error("Falta configurar NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY.");
-  // sessionStorage: el origen github.io lo comparten otros sitios de la cuenta y localStorage les dejaría leer la sesión del admin.
+  // sessionStorage: evita que otras pestañas o sitios del origen github.io lean la sesión desde localStorage. No aísla del todo: auth-js la
+  // publica por un BroadcastChannel que cualquier página del mismo origen puede escuchar; el aislamiento completo requiere un origen propio.
   // Mismo storage para sesión y verificador PKCE (auth-js usa `storage` para ambos); el login vuelve en la misma pestaña.
   const prefijo = `sb-${new URL(url).hostname.split(".")[0]}-auth-token`; // clave por defecto de supabase-js
   for (const k of Object.keys(window.localStorage)) if (k.startsWith(prefijo)) window.localStorage.removeItem(k); // sesión vieja
