@@ -270,6 +270,19 @@ Orden de despliegue: 1) función `delete-account` (acepta la respuesta vieja y l
 - **Riesgo:** en una urgencia con el CI caído no se puede mergear.
 - **Cómo revertir:** `gh api -X DELETE repos/jencarlosmoral3-max/taxi-24-septiembre/branches/main/protection/enforce_admins`.
 
+## 2026-12-12 · Publicación Android (etapa 7)
+Propuesto por Claude, **pendiente de OK del CTO** (nada de esto se ejecutó en GitHub, Play, Firebase ni Google).
+
+| Decisión | Por qué | Cómo revertir |
+|---|---|---|
+| Firma release por 4 variables de entorno (`VYRO_*`) en un bloque agregado a `app/build.gradle` por un config plugin | Sin contraseñas en el repo; local sigue con debug y avisa; CI sin clave falla | Quitar el plugin de `app.json` |
+| `versionCode = github.run_number + 1000` (en vez de un valor versionado) | Crece solo, no depende de que alguien se acuerde de subirlo, reproducible al reintentar. Riesgo: si se recrea el workflow el contador vuelve a 1 (ver runbook) | Variable `ANDROID_VERSION_CODE` explícita |
+| `@sentry/react-native` ~8.28 en vez de un reporter propio | Sourcemaps de Hermes y crashes nativos ya resueltos. Costo medido: **+1,59 MB** de JS minificado (2,96 a 4,54 MB, antes de Hermes) y ~2,2 MB de AAR/JAR de Android antes de R8 (core 0,52 + sentry.jar 1,30 + replay 0,38, Maven Central); delta del APK no medido. Sin DSN no se inicializa (auto-init nativo apagado por el SDK) | Quitar la dependencia y `errorReporting.ts` |
+| Sin el plugin Expo ni el Gradle plugin de Sentry | Menos superficie de build; los mapas se suben desde el workflow solo con token | — |
+| Artefactos públicos con retención de 3 días | Son lo mismo que ya se reparte; verificación anti-secretos en el workflow (ver runbook) | Cifrar con gpg o publicar directo a Play |
+| AAB y APK solo con ABIs ARM | El objetivo son teléfonos ARM (J7); Play igual entrega por ABI | Quitar `-PreactNativeArchitectures` |
+
+
 Riesgos aceptados del cobro con QR (revisión de seguridad, 2026-12-12):
 - **URL firmada ya emitida:** una URL firmada creada dentro de la ventana (pasajero con viaje reciente, admin, dueño) sigue sirviendo la imagen mientras el objeto exista, aunque el viaje pase de las 24 h o el conductor deje de estar aprobado. RLS no la corta; solo la corta borrar el objeto. Es la misma imagen que el pasajero ya vio.
 - **Tope de 3 objetos:** se puede saltar con subidas concurrentes o con URLs firmadas de subida creadas antes de llegar al tope (la política cuenta al insertar). Los objetos extra no son legibles por pasajeros: solo cuenta el vigente. Es abuso de espacio, no de datos.
