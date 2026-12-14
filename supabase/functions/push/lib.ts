@@ -119,24 +119,25 @@ export function buildMessage(token: string, kind: string, p: Record<string, unkn
 }
 
 // Forma real del error FCM v1: { error: { status, details: [{ fieldViolations: [{ field }] } (google.rpc.BadRequest), { errorCode } (FcmError)] } }.
-// Solo se borra el token cuando el error lo identifica a él: UNREGISTERED, SENDER_ID_MISMATCH (403) o INVALID_ARGUMENT cuya violación
-// es el campo message.token. Un INVALID_ARGUMENT por otro campo (payload mal formado) NO borra tokens: se vaciaría la tabla de golpe.
-function tokenInvalido(txt: string): boolean {
+// Solo se borra el token cuando el error lo identifica a él: UNREGISTERED o INVALID_ARGUMENT cuya violación es el campo message.token.
+// SENDER_ID_MISMATCH (403) es ambiguo: puede ser un token de otro proyecto o nuestra cuenta de servicio de otro proyecto; lo decide handle(). Un INVALID_ARGUMENT por otro campo (payload mal formado) NO borra tokens: se vaciaría la tabla de golpe.
+function tokenInvalido(txt: string): "unregistered" | "mismatch" | null {
   let e: { status?: unknown; details?: unknown } | undefined;
   try {
     e = JSON.parse(txt)?.error;
   } catch {
-    return txt.includes("UNREGISTERED"); // cuerpo que no es JSON
+    return txt.includes("UNREGISTERED") ? "unregistered" : null; // cuerpo que no es JSON
   }
   const det = (Array.isArray(e?.details) ? e.details : []) as { errorCode?: string; fieldViolations?: { field?: string }[] }[];
   const codes = det.map((d) => d?.errorCode);
-  if (codes.some((c) => c === "UNREGISTERED" || c === "SENDER_ID_MISMATCH")) return true;
+  if (codes.includes("UNREGISTERED")) return "unregistered";
+  if (codes.includes("SENDER_ID_MISMATCH")) return "mismatch";
   const invalidArg = e?.status === "INVALID_ARGUMENT" || codes.includes("INVALID_ARGUMENT");
-  return invalidArg && det.some((d) => Array.isArray(d?.fieldViolations) && d.fieldViolations.some((v) => v?.field === "message.token"));
+  return invalidArg && det.some((d) => Array.isArray(d?.fieldViolations) && d.fieldViolations.some((v) => v?.field === "message.token")) ? "unregistered" : null;
 }
 
-// ok | unregistered (borrar token) | retry (401, 403, 429, 5xx, red o timeout) | done (cualquier otro 4xx: reintentar no sirve)
-export type SendResult = "ok" | "unregistered" | "retry" | "done";
+// ok | unregistered (borrar token) | mismatch (SENDER_ID_MISMATCH: borrar solo si otro envío del lote salió bien) | retry (401, 403, 429, 5xx, red o timeout) | done (cualquier otro 4xx: reintentar no sirve)
+export type SendResult = "ok" | "unregistered" | "mismatch" | "retry" | "done";
 
 export async function sendOne(f: Fetch, sa: ServiceAccount, access: string, body: unknown): Promise<SendResult> {
   let r: Response;
@@ -152,7 +153,8 @@ export async function sendOne(f: Fetch, sa: ServiceAccount, access: string, body
   }
   if (r.ok) return "ok";
   const txt = await r.text().catch(() => "");
-  if (tokenInvalido(txt)) return "unregistered";
+  const inv = tokenInvalido(txt);
+  if (inv) return inv;
   // 401/403: credencial rota o caducada, no un aviso malo; reintentar (un SOS no puede quedar como hecho por esto)
   if (r.status === 401) clearCache();
   if (r.status === 401 || r.status === 403) return "retry";
@@ -189,6 +191,7 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
   const done: number[] = [];
   const dead = new Set<string>();
   let sent = 0;
+  const lote: { row: Row; todo: string[]; res: SendResult[] }[] = [];
   for (const row of rows) {
     const already = new Set(row.sent_tokens ?? []);
     const todo = row.tokens.filter((t) => !already.has(t));
@@ -196,14 +199,19 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
       const body = buildMessage(token, row.kind, row.payload ?? {});
       return body ? await sendOne(d.fetch, d.sa!, access, body) : "done";
     }));
+    lote.push({ row, todo, res: results.map((r) => r.status === "fulfilled" ? r.value : "retry") });
+  }
+  // Si ningún envío del lote salió bien, un mismatch apunta a nuestra credencial (otro proyecto Firebase): no se borra nada y se reintenta.
+  const algunoOk = lote.some((l) => l.res.includes("ok"));
+  for (const { row, todo, res } of lote) {
     const handled: string[] = [];
     let retry = false;
-    results.forEach((r, i) => {
-      const res = r.status === "fulfilled" ? r.value : "retry";
-      if (res === "retry") { retry = true; return; }
+    res.forEach((r0, i) => {
+      const r = r0 === "mismatch" ? (algunoOk ? "unregistered" : "retry") : r0;
+      if (r === "retry") { retry = true; return; }
       handled.push(todo[i]);
-      if (res === "ok") sent++;
-      else if (res === "unregistered") dead.add(todo[i]);
+      if (r === "ok") sent++;
+      else if (r === "unregistered") dead.add(todo[i]);
     });
     if (!retry) done.push(row.id);
     else if (handled.length) await d.rpc("push_mark_sent", { p_id: row.id, p_tokens: handled });

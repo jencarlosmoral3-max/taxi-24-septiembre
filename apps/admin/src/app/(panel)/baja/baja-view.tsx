@@ -67,6 +67,7 @@ export function BajaView() {
         // Se conserva la cuenta, el motivo y la confirmación para reintentar el borrado de archivos (la baja ya se hizo).
         setResultado(`Cuenta eliminada. Archivos borrados: ${data?.storage_removed ?? 0}. No se pudieron borrar ${fallo}: pulsa «Reintentar archivos».`);
         setElegida({ ...elegida, deleted: true });
+        setTexto(elegida.id); // con deleted la confirmación exige el id, no el teléfono o correo que quedó escrito
       } else {
         setResultado(`Cuenta eliminada. Archivos borrados: ${data?.storage_removed ?? 0}.`);
         setElegida(undefined);
