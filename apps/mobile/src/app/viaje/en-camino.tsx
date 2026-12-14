@@ -16,6 +16,8 @@ import { useTrustedContact } from '@/lib/useTrustedContact';
 import { stopSharing, useSharedLink } from '@/lib/tripShare';
 import { theme } from '@/theme/theme';
 
+const PANEL_MAX = 0.75; // fraccion maxima de la pantalla que ocupa la hoja; el mapa reserva lo mismo
+
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export default function EnCamino() {
@@ -63,8 +65,8 @@ export default function EnCamino() {
 
   return (
     <View style={styles.root}>
-      <RideMap origin={origin} driver={pos} kind={kind} />
-      <View style={[styles.panel, { maxHeight: height * 0.75, paddingBottom: insets.bottom + theme.spacing.md }]}>
+      <RideMap origin={origin} driver={pos} panel={PANEL_MAX} kind={kind} />
+      <View style={[styles.panel, { maxHeight: height * PANEL_MAX, paddingBottom: insets.bottom + theme.spacing.md }]}>
         {arrived ? (
           <View style={styles.banner} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${cap(VEHICLE_NOUN[kind].tu)} llegó. Placa ${driver.plate}`}>
             <MaterialCommunityIcons name="check-circle" size={theme.size.starInput} color={theme.colors.text} />
