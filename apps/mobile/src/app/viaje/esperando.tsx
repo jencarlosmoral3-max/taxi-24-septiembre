@@ -1,9 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Alert, StyleSheet, View } from 'react-native';
 
-import { Button, OfferCard, Text } from '@/components';
+import { Button, MapSheet, OfferCard, Text } from '@/components';
 import { useSession } from '@/lib/auth';
 import { offerRemainingMs } from '@/lib/driverCore';
 import { KIND_LABEL } from '@/lib/labels';
@@ -15,7 +14,6 @@ import { rideKey, useActiveRide, useOffers, useRefreshRide, type ActiveRide } fr
 import { theme } from '@/theme/theme';
 
 export default function Esperando() {
-  const insets = useSafeAreaInsets();
   const { origin, destination } = useTripPoints();
   const { ride } = useActiveRide();
   const refreshRide = useRefreshRide();
@@ -25,6 +23,7 @@ export default function Esperando() {
   const offersQ = useOffers(ride?.id, ok);
   const now = useNow();
   const [rejected, setRejected] = useState<string[]>([]);
+  const [selected, setSelected] = useState<string | null>(null); // oferta abierta; por defecto la primera
   const [lastRaiseAt, setLastRaiseAt] = useState(0);
   const goToCancel = useGoToCancel();
   useHardwareBack(goToCancel);
@@ -70,10 +69,31 @@ export default function Esperando() {
       ? 'Sin ofertas por ahora. Sube la tarifa o cancela.'
       : `Buscando ${kind === 'moto' ? 'motos' : 'taxis'} cercanos…`;
 
+  const open = offers.find((o) => o.id === selected) ?? offers[0];
+  const expiresIn = (o: (typeof offers)[number]) => Math.max(0, Math.ceil((o.expiresAt - now) / 1000));
+  const busy = accept.isPending || accept.isSuccess;
+
   return (
     <View style={styles.root}>
       <RideMap origin={origin} destination={destination} kind={kind} route />
-      <View style={[styles.panel, { paddingBottom: insets.bottom + theme.spacing.md }]}>
+      <MapSheet
+        footer={
+          open ? (
+            <>
+              <Button label={`Aceptar · ${formatMoney(open.priceCents)}`} accessibilityLabel={`Aceptar la oferta de ${open.driverName} por ${formatMoney(open.priceCents)}`} loading={accept.isPending && accept.variables === open.id} disabled={busy} onPress={() => accept.mutate(open.id)} />
+              <View style={styles.actions}>
+                <Button label="Subir +1 Bs" variant="text" accessibilityLabel="Subir tarifa un boliviano" loading={raise.isPending} disabled={busy} onPress={() => raise.mutate(ride.fareCents + 100)} style={styles.flex} />
+                <Button label="Cancelar" variant="text" disabled={accept.isPending || raise.isPending} onPress={goToCancel} style={styles.flex} />
+              </View>
+            </>
+          ) : (
+            <View style={styles.actions}>
+              <Button label="Cancelar" variant="secondary" disabled={accept.isPending || raise.isPending} onPress={goToCancel} style={styles.flex} />
+              <Button label="Subir +1 Bs" accessibilityLabel="Subir tarifa un boliviano" loading={raise.isPending} disabled={busy} onPress={() => raise.mutate(ride.fareCents + 100)} style={styles.flex} />
+            </View>
+          )
+        }
+      >
         <View style={styles.head}>
           <Pulse />
           <View style={styles.flex}>
@@ -98,36 +118,29 @@ export default function Esperando() {
             )}
           </View>
         </View>
-        <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
-          {offers.map((o) => (
-            <View key={o.id} style={styles.offer}>
-              <Text variant="body14" muted>
-                Expira en {Math.max(0, Math.ceil((o.expiresAt - now) / 1000))} s
-              </Text>
-              <OfferCard
-                driverName={o.driverName}
-                rating={o.rating}
-                carModel={`${o.brand} ${o.model}`.trim()}
-                carColor={o.color}
-                plate={o.plate}
-                unionNumber={o.unionNumber}
-                priceCents={o.priceCents}
-                kind={o.kind}
-                ownership={o.ownership}
-                badges={o.badges}
-                disabled={accept.isPending || accept.isSuccess}
-                loading={accept.isPending && accept.variables === o.id}
-                onAccept={() => accept.mutate(o.id)}
-                onReject={() => setRejected((r) => [...r, o.id])}
-              />
-            </View>
-          ))}
-        </ScrollView>
-        <View style={styles.actions}>
-          <Button label="Cancelar" variant="secondary" disabled={accept.isPending || raise.isPending} onPress={goToCancel} style={styles.flex} />
-          <Button label="Subir +1 Bs" accessibilityLabel="Subir tarifa un boliviano" loading={raise.isPending} disabled={accept.isPending || accept.isSuccess} onPress={() => raise.mutate(ride.fareCents + 100)} style={styles.flex} />
-        </View>
-      </View>
+        {offers.map((o) => (
+          <OfferCard
+            key={o.id}
+            compact={o !== open}
+            inlineAccept={false}
+            onSelect={() => setSelected(o.id)}
+            driverName={o.driverName}
+            rating={o.rating}
+            carModel={`${o.brand} ${o.model}`.trim()}
+            carColor={o.color}
+            plate={o.plate}
+            unionNumber={o.unionNumber}
+            priceCents={o.priceCents}
+            expiresInS={expiresIn(o)}
+            kind={o.kind}
+            ownership={o.ownership}
+            badges={o.badges}
+            disabled={busy}
+            onAccept={() => accept.mutate(o.id)}
+            onReject={() => setRejected((r) => [...r, o.id])}
+          />
+        ))}
+      </MapSheet>
     </View>
   );
 }
@@ -135,21 +148,6 @@ export default function Esperando() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.colors.bg },
   flex: { flex: 1 },
-  panel: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    maxHeight: '75%',
-    padding: theme.size.screenPadding,
-    gap: theme.spacing.sm,
-    backgroundColor: theme.colors.surface,
-    borderTopLeftRadius: theme.radii.card,
-    borderTopRightRadius: theme.radii.card,
-  },
   head: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
-  list: { flexGrow: 0, flexShrink: 1 },
-  listContent: { gap: theme.spacing.sm },
-  offer: { gap: theme.spacing['2xs'] },
   actions: { flexDirection: 'row', gap: theme.spacing.sm },
 });
