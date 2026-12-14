@@ -70,3 +70,29 @@ jobs:
           deno-version: v2.x
       - run: deno check --node-modules-dir=auto supabase/functions/geo/index.ts supabase/functions/push/index.ts supabase/functions/delete-account/index.ts
       - run: deno test --node-modules-dir=auto supabase/functions
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile # solo para @supabase/supabase-js (el script no suma dependencias)
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.4.0
+      # La app entra solo con Google: config.jsonc deja auth.email apagado. El E2E crea usuarios de email/clave, así que se activa
+      # únicamente en la copia del runner (nunca en el repo ni en producción).
+      - run: perl -0pi -e 's/("email":\s*\{(?:\s*\/\/[^\n]*)*\s*"enabled":\s*)false/${1}true/ or die "no se encontró auth.email"' supabase/config.jsonc
+      - run: supabase start -x studio,imgproxy,vector,logflare,edge-runtime,mailpit,postgres-meta,supavisor
+      - name: Viaje completo contra Supabase local
+        run: |
+          supabase status -o env > "$RUNNER_TEMP/sb.env"
+          set -a; . "$RUNNER_TEMP/sb.env"; set +a
+          SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" node supabase/tests/e2e/viaje.mjs
+      - if: failure()
+        run: supabase status || true
