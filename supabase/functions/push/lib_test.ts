@@ -130,6 +130,31 @@ Deno.test("handle: SENDER_ID_MISMATCH (403) e INVALID_ARGUMENT sobre message.tok
   eq(t.rpcs.find(([f]) => f === "push_done"), ["push_done", { p_ids: [1] }]);
 });
 
+Deno.test("handle: lote entero con SENDER_ID_MISMATCH (credencial de otro proyecto) no borra y reintenta", async () => {
+  const t = mk({
+    rows: [{ id: 1, kind: "sos", payload: { event_id: "e" }, tokens: ["a", "b"] }, { id: 2, kind: "driver_arrived", payload: {}, tokens: ["c"] }],
+    fcm: () => fcmErr(403, "PERMISSION_DENIED", "SENDER_ID_MISMATCH"),
+  });
+  eq(await (await handle(req("s3cret"), await t.mkDeps())).json(), { sent: 0, dropped: 0 });
+  eq(t.rpcs.some(([f]) => f === "push_drop_token" || f === "push_done" || f === "push_mark_sent"), false);
+});
+
+Deno.test("handle: lote mixto borra solo el token con SENDER_ID_MISMATCH", async () => {
+  const t = mk({
+    rows: [{ id: 1, kind: "driver_arrived", payload: {}, tokens: ["otro", "bueno"] }],
+    fcm: (tok) => tok === "otro" ? fcmErr(403, "PERMISSION_DENIED", "SENDER_ID_MISMATCH") : Response.json({}),
+  });
+  eq(await (await handle(req("s3cret"), await t.mkDeps())).json(), { sent: 1, dropped: 1 });
+  eq(t.rpcs.filter(([f]) => f === "push_drop_token"), [["push_drop_token", { p_token: "otro" }]]);
+  eq(t.rpcs.find(([f]) => f === "push_done"), ["push_done", { p_ids: [1] }]);
+});
+
+Deno.test("handle: UNREGISTERED borra aunque ningún otro envío del lote salga bien", async () => {
+  const t = mk({ rows: [{ id: 1, kind: "driver_arrived", payload: {}, tokens: ["muerto"] }], fcm: () => fcmErr(404, "NOT_FOUND", "UNREGISTERED") });
+  eq(await (await handle(req("s3cret"), await t.mkDeps())).json(), { sent: 0, dropped: 1 });
+  eq(t.rpcs.find(([f]) => f === "push_done"), ["push_done", { p_ids: [1] }]);
+});
+
 Deno.test("handle: INVALID_ARGUMENT por el payload (otro campo) o sin detalle NO borra tokens", async () => {
   for (const r of [fcmErr(400, "INVALID_ARGUMENT", "INVALID_ARGUMENT", "message.android.ttl"), fcmErr(400, "INVALID_ARGUMENT", "INVALID_ARGUMENT"), new Response("INVALID_ARGUMENT", { status: 400 })]) {
     const t = mk({ rows: [{ id: 1, kind: "driver_arrived", payload: {}, tokens: ["a"] }], fcm: () => r.clone() });
