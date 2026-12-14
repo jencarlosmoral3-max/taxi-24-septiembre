@@ -26,12 +26,13 @@ El `update` debe imprimir `UPDATE 1`; si imprime `UPDATE 0`, el rol **no** se qu
 
 ## Atender un pedido de baja de cuenta (sin la app)
 Play exige que la persona pueda pedir que se borre su cuenta sin usar la app (la página `/eliminar-cuenta` lo indica).
-1. Verifica que quien escribe es la titular: responde desde el correo de la cuenta o confirma el teléfono de contacto registrado. Si no puedes, no borres.
-2. Panel > **Bajas**: busca por el teléfono de contacto o el correo **exactos** (no hay búsqueda parcial a propósito).
+1. Verifica que quien escribe es la titular. El teléfono de contacto NO se verifica con OTP, así que confirmarlo por escrito no prueba identidad. Exige una de dos: que responda desde el correo de la cuenta, o llamar tú al número registrado. Si no puedes, no borres.
+2. Panel > **Bajas**: busca por el teléfono de contacto o el correo **exactos** (no hay búsqueda parcial a propósito; también acepta el id de la cuenta). Cada búsqueda queda auditada (tipo e ids hallados, no el dato buscado). Si el panel avisa que hay más de una cuenta con ese dato, confirma con la persona cuál es la suya.
 3. **Eliminar cuenta**: escribe el teléfono (o el correo si no tiene) para confirmar y un motivo de 3 a 300 caracteres con cómo verificaste. No se puede deshacer.
-4. Resultados: «Cuenta eliminada» con los archivos borrados. Si dice que algunos no se pudieron borrar, repite la baja con la misma cuenta: es idempotente y reintenta solo los archivos pendientes. Errores: «viaje en curso» (espera o ciérralo desde Viajes), «otro administrador» o «tu propia cuenta» (no se permiten por esta vía: quita primero el rol, sección Quitar).
+4. Resultados: «Cuenta eliminada» con los archivos borrados. Si dice que algunos no se pudieron borrar, pulsa **Reintentar archivos** (el panel conserva la cuenta y el motivo; tras recargar, busca la cuenta por su id y usa el mismo botón). Es idempotente, reintenta solo los archivos pendientes y deja `account_files_retry` en la auditoría. Errores: «viaje en curso» (espera o ciérralo desde Viajes), «otro administrador» o «tu propia cuenta» (no se permiten por esta vía: quita primero el rol, sección Quitar).
 5. Queda en `private.admin_audit` (`account_deleted_by_admin`: quién, a quién y motivo; más la fila `account_deleted` con las rutas de archivos). Responde a la persona que su cuenta fue eliminada.
-Despliegue: la migración `20261212130000` y la función `delete-account` (ahora acepta `{user_id, reason}` y CORS) deben estar en el remoto antes de usar la pantalla.
+Despliegue, en este orden: (1) desplegar las funciones `delete-account` y `admin-delete-account`; (2) aplicar la migración `20261212130000`; (3) mergear el panel. El panel llama a `admin-delete-account`: si no está desplegada el gateway responde 404 y el panel muestra «no está desplegada» sin borrar nada (la `delete-account` vieja ignora el cuerpo y borraría al admin que llama; por eso el panel no la usa). Reversión, en orden inverso: (1) revertir el panel, (2) retirar la función `admin-delete-account`, (3) nueva migración que quite `admin_delete_account` y `admin_find_account`.
+La baja exige además que el rol admin siga vigente en `auth.users` (no solo en el JWT).
 
 ## No hacer
 - No dar admin por la API cliente ni por `user_metadata`.

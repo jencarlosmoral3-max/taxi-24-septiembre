@@ -68,8 +68,28 @@ Deno.test("con user_id llama a la baja del admin con ese objetivo y motivo; sin 
   const d = deps({ deleteAccount: async (_a, t) => { calls.push(t); return { data: [], error: null }; } });
   eq((await handle(post({ user_id: U, reason: "pedido" }), d)).status, 200);
   await handle(req(), d); // sin cuerpo
-  await handle(post({}), d); // cuerpo sin user_id
-  eq(calls, [{ user_id: U, reason: "pedido" }, undefined, undefined]);
+  eq(calls, [{ user_id: U, reason: "pedido" }, undefined]);
+});
+
+Deno.test("un cuerpo con contenido que no es un objeto con user_id uuid da 400 y nunca cae en la baja propia", async () => {
+  let called = 0;
+  const d = deps({ deleteAccount: async () => { called++; return { data: [], error: null }; } });
+  const raw = (b: string) => req({ method: "POST", headers: { authorization: "Bearer x" }, body: b });
+  for (const r of [raw("{roto"), raw('{"userId":"' + U + '"}'), raw("[]"), raw("{}"), raw("null"), raw("5"), raw(JSON.stringify(JSON.stringify({ user_id: U }))), post({ user_id: undefined }), post([{ user_id: U }]), raw(" {} ")]) {
+    const x = await handle(r, d);
+    eq([x.status, (await x.json()).error], [400, "invalid_user"]);
+  }
+  eq(called, 0);
+  eq((await handle(raw("  \n"), d)).status, 200); // solo espacios = cuerpo vacío = baja propia
+  eq(called, 1);
+});
+
+Deno.test("adminOnly: el cuerpo vacío no es baja propia (400) y con user_id llama a la baja del admin", async () => {
+  const calls: unknown[] = [];
+  const d = deps({ deleteAccount: async (_a, t) => { calls.push(t); return { data: [], error: null }; } });
+  eq((await handle(req(), d, true)).status, 400);
+  eq((await handle(post({ user_id: U, reason: "r" }), d, true)).status, 200);
+  eq(calls, [{ user_id: U, reason: "r" }]);
 });
 
 Deno.test("user_id que no es uuid se rechaza con 400 sin tocar la base", async () => {
