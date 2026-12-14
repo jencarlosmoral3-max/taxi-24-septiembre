@@ -52,6 +52,9 @@ export function uploadErrorCode(e: unknown): string {
 export const offerRemainingMs = (createdAt: number, expiresAt: number, seenLocal: number, nowLocal: number) =>
   Math.max(0, expiresAt - createdAt - (nowLocal - seenLocal));
 
+// Hora local de vencimiento, o null si ya vencio: una oferta vencida sigue 'active' hasta el cron y no debe reaparecer como vigente.
+export const offerExpiresAtLocal = (left: number, nowLocal: number): number | null => (left > 0 ? nowLocal + left : null);
+
 export type ApplicationForm = {
   name: string; ci: string; member: string; ownership: Ownership | ''; ownerName: string;
   kind: VehicleKind; plate: string; brand: string; model: string; color: string; year: string; ruat: string;
@@ -253,3 +256,9 @@ export function remainingM(geometry: [number, number][], pos: LatLng): number {
   for (let i = best; i < geometry.length - 1; i++) sum += distanceM(pt(i), pt(i + 1));
   return sum;
 }
+
+// Borrador del registro de otra cuenta: al entrar una cuenta distinta se descarta (la misma cuenta que reentra lo conserva).
+export const draftIsForeign = (draftUid: string | null | undefined, uid: string): boolean => !!draftUid && draftUid !== uid;
+
+// Entra una cuenta tras una sesion caida: 'reset' si no es la que estaba (modo y pendientes ajenos se descartan), 'keep' si es la misma o no se sabe.
+export const accountEntry = (prevUid: string | null | undefined, uid: string): 'keep' | 'reset' => (draftIsForeign(prevUid, uid) ? 'reset' : 'keep');

@@ -20,13 +20,14 @@ export default function Cobro() {
   const ok = useDriverPhaseGuard(['completed']);
   const { ride } = useDriverPhase();
   if (!ok || !ride) return null;
-  return <CobroView rideId={ride.id} passengerId={ride.passengerId} offered={ride.fareCents} />;
+  return <CobroView rideId={ride.id} passengerId={ride.passengerId} offered={ride.fareCents} declared={ride.paymentDeclared} />;
 }
 
-function CobroView({ rideId, passengerId, offered }: { rideId: string; passengerId: string; offered: number }) {
+function CobroView({ rideId, passengerId, offered, declared }: { rideId: string; passengerId: string; offered: number; declared: boolean }) {
   const insets = useSafeAreaInsets();
   const passenger = usePassenger(passengerId).data;
-  const [paid, setPaid] = useState(false);
+  // Cobro ya declarado (en el servidor o guardado sin enviar): al reabrir la app se sigue en "Califica". Si no se sabe, se pregunta.
+  const [paid, setPaid] = useState(() => declared || rideId in usePendingPayments.getState().items);
   const myQr = useMyQr();
   const qr = myQr.data;
   const st = qrState(myQr);

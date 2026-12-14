@@ -3,6 +3,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { theme } from '@/theme/theme';
 
+import { Text } from './Text';
+
 type Props = {
   value: number; // 0-5
   onChange?: (v: number) => void; // con onChange es input (estrellas de 48 px); sin el, solo muestra
@@ -12,6 +14,8 @@ type Props = {
 export function RatingStars({ value, onChange, size = theme.size.starDisplay }: Props) {
   const stars = [1, 2, 3, 4, 5];
   if (!onChange) {
+    // La calificacion minima es 1: 0 = sin calificaciones. Quien llama no debe pasar 0 mientras carga o si fallo.
+    if (value <= 0) return <Text variant="body14" muted accessibilityLabel="Sin calificaciones todavía">Nuevo</Text>;
     return (
       <View
         style={styles.row}

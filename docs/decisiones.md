@@ -318,3 +318,9 @@ Riesgos aceptados del cobro con QR (revisión de seguridad, 2026-12-12):
 - **Lo no verificado:** el login con Google real (solo revisado en el código de auth-js: sesión y verificador PKCE usan el `storage` configurado), el audio y el canal realtime en un navegador, el flujo contra el remoto. No aplicado al remoto.
 - **Orden de despliegue:** 1) migración `20261213100000`; 2) función `push`; 3) panel (GitHub Pages). El panel nuevo contra la base vieja falla solo al pulsar "Ver teléfonos".
 - **Revertir:** nueva migración que restaure las definiciones anteriores de las tres funciones y borre `admin_get_sos_phones`; revertir el commit del panel.
+
+### Ubicación con Accuracy.High en vez de Balanced (2026-12-13)
+- **Qué:** todas las lecturas de ubicación de la app móvil piden `Location.Accuracy.High` (antes `Balanced`, y `High` solo en viaje).
+- **Por qué:** en Android 14 con la ubicación activa pero sin "Precisión de ubicación de Google", `Balanced` no enciende ningún proveedor GPS, `last location=null` y el conductor recibía siempre "No pudimos ponerte en línea". `High` usa red y GPS a la vez. Evidencia: emulador Android 14; no verificado en teléfono real.
+- **Costo:** mayor gasto de batería, aceptado para el piloto. Pedido por el coordinador de la sesión el 2026-12-13; confirmación del CTO pendiente de anotar.
+- **Revertir:** cambiar `Location.Accuracy.High` por `Location.Accuracy.Balanced` en `app/index.tsx`, `lib/rideUi.tsx`, `lib/useDriver.ts` (4 sitios) y `lib/useLongStop.ts`, o revertir el commit `fix(mobile): pedir ubicación con GPS y no solo por red`.

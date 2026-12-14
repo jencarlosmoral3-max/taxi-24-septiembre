@@ -21,12 +21,14 @@ const useShares = create<Shares>()(
     partialize: (s) => ({ shared: s.shared }), // nunca el token
   }),
 );
-const enCurso = new Map<string, Promise<string | null>>();
+const enCurso = new Map<string, Promise<string | null>>(); // la RPC sigue viva aunque quien espera ya se haya rendido a los 3 s
+let generacion = 0; // sube al limpiar: una RPC tardía de la cuenta anterior no escribe su token
 const ESPERA_MS = 3000;
 export const TOO_MANY_SHARES = 'too_many_shares'; // tripLink lo devuelve en lugar del link (un link real empieza por https)
 
 // Privacidad: otra cuenta en el mismo teléfono no hereda links ni indicadores.
 export async function limpiarShares() {
+  generacion++;
   enCurso.clear();
   useShares.setState({ tokens: {}, shared: {} });
   await useShares.persist.clearStorage();
@@ -42,18 +44,21 @@ export function tripLink(rideId: string): Promise<string | null> {
   if (t) return Promise.resolve(`${SHARE_BASE_URL}#t=${t}`);
   let p = enCurso.get(rideId);
   if (!p) {
-    p = Promise.race([
-      unwrap(supabase.rpc('create_trip_share', { p_ride_id: rideId })).then((token) => {
+    const gen = generacion;
+    const mia: Promise<string | null> = unwrap(supabase.rpc('create_trip_share', { p_ride_id: rideId }))
+      .then((token) => {
+        if (gen !== generacion) return null; // cerraron sesión mientras tanto
         useShares.setState((s) => ({ tokens: { ...s.tokens, [rideId]: token }, shared: { [rideId]: true } })); // un solo viaje activo por pasajero
         return `${SHARE_BASE_URL}#t=${token}`;
-      }),
-      new Promise<null>((r) => setTimeout(() => r(null), ESPERA_MS)),
-    ])
-      .catch((e) => (rideErrorCode(e) === 'too_many_shares' ? TOO_MANY_SHARES : null))
-      .finally(() => enCurso.delete(rideId));
-    enCurso.set(rideId, p);
+      })
+      .catch((e) => (gen === generacion && rideErrorCode(e) === 'too_many_shares' ? TOO_MANY_SHARES : null))
+      .finally(() => {
+        if (enCurso.get(rideId) === mia) enCurso.delete(rideId);
+      });
+    enCurso.set(rideId, mia);
+    p = mia;
   }
-  return p;
+  return Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ESPERA_MS))]);
 }
 
 export async function stopSharing(rideId: string): Promise<void> {

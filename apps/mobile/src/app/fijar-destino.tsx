@@ -1,6 +1,6 @@
 import { Camera, type LngLat } from '@maplibre/maplibre-react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -44,13 +44,16 @@ export default function FijarDestino() {
     };
   }, [point, key]);
 
+  const done = useRef(false); // doble toque en Confirmar: una sola navegación (la pantalla se cierra al terminar)
   const confirm = () => {
+    if (done.current) return;
     const [lng, lat] = point;
     if (!inBolivia({ lat, lng })) {
       setOutside(true);
       return;
     }
     setOutside(false);
+    done.current = true;
     const r = resolved?.key === key ? resolved : null;
     const name = r?.name || 'Punto en el mapa';
     const address = r?.address || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;

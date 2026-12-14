@@ -179,7 +179,7 @@ export default function Tarifa() {
         <TextField label="Comentario para el conductor (opcional)" value={comment} onChangeText={setComment} maxLength={120} placeholder="Ej.: estoy en la puerta azul" />
 
         <View style={styles.card}>
-          <Row icon="cash" color={theme.colors.success} label="Forma de pago" value="Pago en efectivo" />
+          <Row icon="cash" color={theme.colors.success} label="Forma de pago" value="Al conductor, en efectivo o QR" />
         </View>
       </ScrollView>
       <View style={styles.cta}>
