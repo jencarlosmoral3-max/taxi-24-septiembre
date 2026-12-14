@@ -3,30 +3,40 @@
 Documento vivo. Se actualiza al cerrar cada iteración o PR.
 
 ## Reanudación
-- **2026-12-13 · RETOMAR AQUÍ: preparación del piloto (sesión cortada por límite de uso).** Objetivo del CTO: dejar la app lista para un piloto con público, corrigiendo errores de backend y frontend.
-  - **Nada de esto está mergeado ni desplegado.** Las ramas están subidas y la integración de todas es `integracion/piloto` (typecheck, lint, self-checks, build del panel, 54 pruebas deno y 1.230 pgTAP en verde, en local):
-    | PR / rama | Contenido | Falta |
+- **2026-12-13 · RETOMAR AQUÍ: preparación del piloto.** Objetivo del CTO: dejar la app lista para un piloto con público, corrigiendo errores de backend y frontend.
+  - **Estado:**
+    | PR | Contenido | Estado |
     |---|---|---|
-    | #81 `feat/e2e-viaje` | Viaje completo contra un Supabase real en el CI | `/code-review` y merge (CI verde) |
-    | #77 `feat/publicacion-android` | Firma, release y Sentry, con las correcciones de la review Opus | CI, review final, merge |
-    | #80 `feat/baja-por-sindicato` | Baja por el sindicato; función nueva `admin-delete-account` | CI, review final, desplegar **función, migración y después merge** |
-    | `fix/panel-sos-piloto` (sin PR; parte de #80) | Quita el aviso de demo del panel, sesión en `sessionStorage`, SOS con teléfonos, en vivo y con sonido | PR, review, migración `20261213100000`, función `push`, merge |
-    | #82 `fix/movil-piloto` | Correcciones móviles; migración `20261213110000` | CI, review final, migración, merge |
-  - **Conflictos esperados** entre #77 y #82 (`_layout.tsx`) y en `decisiones.md`: ya resueltos en `integracion/piloto`; copiar esa resolución.
-  - **Probado en dos emuladores** (pasajero y conductor, 360×640 dp, backend local, APK de `main` + #77, **sin** las correcciones): pedido, contraoferta, subir tarifa, aceptar, mensajes, llegada, PIN malo y bueno, SOS, compartir, finalizar sin red y con red, cobro en efectivo, calificaciones, cancelación de cada lado, cerrar y reabrir la app en pleno viaje, subir QR, historial y registro completo de conductor.
-  - **Errores hallados ahí y corregidos en #82, sin volver a probar en emulador:**
-    - Al vencer una oferta, la pantalla del conductor quedaba en blanco hasta 60 s (bucle entre pantallas).
-    - Sin "Precisión de ubicación de Google" el conductor no podía ponerse en línea (`Balanced` no usa GPS; ahora `High`).
-    - El pasajero no veía su taxi ni la ruta durante el viaje.
-    - Quien no tiene calificaciones aparecía con "0,0"; ahora "Nuevo".
-    - Los pasos del registro abrían a media pantalla.
-  - **Error hallado y SIN corregir:** a 360×640 el botón "Aceptar" de una oferta queda oculto y solo se ve "Subir +1 Bs" (`viaje/esperando.tsx`, `OfferCard.tsx`). Diseño aprobado: `docs/diseno/mapa-manda/A3.png`.
-  - **Registrado, no bloquea:** al rechazar una oferta, el conductor sigue esperando hasta que vence (máximo 45 s).
-  - **Siguiente paso concreto:** corregir el botón "Aceptar"; terminar la review Opus y `/code-review` (quedaron cortadas, sin resultado); compilar el APK de `integracion/piloto` (la compilación quedó cortada) y repetir en emulador los cinco errores corregidos; mergear en el orden de la tabla; generar el APK ARM contra el remoto.
-  - **Entorno de prueba:** guiones y copia de `supabase/` en `~/Documents/taxi-24-septiembre-secrets/prueba-emuladores/` (las rutas internas apuntan a la carpeta temporal de la sesión: hay que ajustarlas). AVD `vyro_pasajero` y `vyro_conductor`, apagados. En el emulador la posición se simula con `cmd location providers`.
-  - **No verificado:** panel en un navegador, cobro con QR visto por el pasajero, push real, teléfono físico y Codex (sin cuota hasta el 2027-01-03).
-  - **Depende del CTO:** clave de firma y secretos de GitHub, huellas en Google/Firebase, datos legales del sindicato (#75), tarifas y zonas, prueba en el J7 con dos cuentas y un SOS real, plan de Supabase y alta en Play.
-
+    | #81 | Viaje completo contra un Supabase real en el CI | Mergeado |
+    | #77 | Firma, release y Sentry | Mergeado |
+    | #82 | Correcciones móviles | Merge automático con CI verde; falta su migración en el remoto |
+    | #80 | Baja de cuenta por el sindicato | Revisado; **no mergear antes de desplegar** |
+    | #84 | Panel y SOS del piloto (incluye #80) | Revisado; **no mergear antes de desplegar** |
+  - **Despliegue pendiente, en este orden** (desde el worktree `.claude/worktrees/integra`, rama `integracion/piloto`). El modo automático lo bloquea al agente: lo corre o lo autoriza el CTO.
+    1. `npx supabase functions deploy delete-account admin-delete-account --project-ref mrhwceepvcjcdntvnsgs`
+    2. Migración `20261212130000_admin_delete_account.sql`, y mergear #80.
+    3. Migración `20261213100000_panel_sos_piloto.sql`.
+    4. `npx supabase functions deploy push --project-ref mrhwceepvcjcdntvnsgs --no-verify-jwt`, y mergear #84.
+    5. Migración `20261213110000_offer_expires_in.sql`. Ensayada en el remoto con `rollback`, sin errores. Sin ella la app usa un cálculo de respaldo.
+    - Después: huellas contra el repo, advisors y una prueba del panel real. Las tres migraciones solo crean o reemplazan funciones; no tocan datos.
+  - **Revisión:** Opus (SHIP WITH FIXES, corregido), seguridad sin hallazgos altos ni medios, `/code-review` y `/ponytail-review` sin bloqueantes. Codex: no verificado (sin cuota hasta el 2027-01-03).
+  - **Probado en dos emuladores** (360×640 dp, backend local, APK combinado):
+    - Viaje completo, SOS, cobro en efectivo y calificaciones.
+    - El vencimiento de una oferta ya no deja la pantalla en blanco.
+    - "Aceptar" queda a la vista, y una oferta nueva no cambia de conductor bajo el dedo (esto último solo revisado en código).
+    - El conductor se pone en línea solo con GPS.
+    - El pasajero ve el taxi al acercarse y durante el viaje.
+    - Si la sesión del conductor cae en pleno viaje, al reingresar vuelve al viaje. Otra cuenta en ese teléfono empieza como pasajero.
+  - **Probado en el panel** (navegador, backend local): aprobar un conductor, rechazo de fecha vencida, baja completa, SOS en vivo en menos de 5 s con sonido, teléfonos y cierre de la alerta.
+  - **Registrado, no bloquea:**
+    - Tras reiniciar la app sin calificar, el conductor vuelve a ver "Recibí en efectivo"; tocarlo otra vez no duplica nada.
+    - El título de la pestaña del panel queda viejo al cambiar de sección con un SOS abierto.
+    - A 360×640 se ve medio ícono del taxi sobre la hoja.
+    - Al rechazar una oferta, el conductor espera hasta que vence (máximo 45 s).
+  - **APK para teléfonos: no generado.** La compilación ARM contra el remoto se cortó por falta de memoria. Se repite en `.claude/worktrees/agent-a7b9de64897e0c119` con `GOOGLE_SERVICES_JSON`, `EXPO_PUBLIC_UNION_WHATSAPP` y `ANDROID_VERSION_CODE=2`; antes de repartirlo hay que comprobar que el bundle apunta al remoto y no a `10.0.2.2`.
+  - **No verificado:** push real, push tocado con la app cerrada, demo tras una sesión caída, cobro con QR visto por el pasajero, registro tras el cambio de desplazamiento, teléfono físico y workflow `android-release`.
+  - **Entorno de prueba:** guiones en `~/Documents/taxi-24-septiembre-secrets/prueba-emuladores/` (ajustar las rutas). Emuladores y stack local apagados.
+  - **Depende del CTO:** clave de firma, secretos y entorno `android-release` en GitHub (hoy no existe ninguno); huellas en Google/Firebase; datos legales (#75); tarifas y zonas; WhatsApp definitivo del sindicato; prueba en el J7 con dos cuentas y un SOS real; plan de Supabase; alta en Play.
 - **2026-12-11 · HITO ACTIVO, Vyro lista para producción (aprobado por el CTO):** [`plan-produccion-final.md`](plan-produccion-final.md), etapas 0 a 8; decisiones en [`decisiones.md`](decisiones.md#2026-12-11--plan-de-producción). Estado:
   - **Etapa 0 (hecha, PR #68):** bucle de `register_push_token`, cargas colgadas y estados viejos; causa y detalle en [`plan-auditoria-produccion.md`](plan-auditoria-produccion.md). Los 5 self-checks de la app corren en el CI (job `lint`) y `deno-geo` es check obligatorio.
     - Codex `verify-fix`: primera ronda `fixes_root_cause`; las siguientes **sin verificar por Codex** (sin cuota hasta el 2027-01-03).
