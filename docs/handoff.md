@@ -9,7 +9,7 @@ Documento vivo. Se actualiza al cerrar cada iteración o PR.
     |---|---|---|
     | #81 | Viaje completo contra un Supabase real en el CI | Mergeado |
     | #77 | Firma, release y Sentry | Mergeado |
-    | #82 | Correcciones móviles | Merge automático con CI verde; falta su migración en el remoto |
+    | #82, #86 | Correcciones móviles | Mergeados; falta la migración de #82 en el remoto |
     | #80 | Baja de cuenta por el sindicato | Revisado; **no mergear antes de desplegar** |
     | #84 | Panel y SOS del piloto (incluye #80) | Revisado; **no mergear antes de desplegar** |
   - **Despliegue pendiente, en este orden** (desde el worktree `.claude/worktrees/integra`, rama `integracion/piloto`). El modo automático lo bloquea al agente: lo corre o lo autoriza el CTO.
@@ -29,11 +29,9 @@ Documento vivo. Se actualiza al cerrar cada iteración o PR.
     - Si la sesión del conductor cae en pleno viaje, al reingresar vuelve al viaje. Otra cuenta en ese teléfono empieza como pasajero.
   - **Probado en el panel** (navegador, backend local): aprobar un conductor, rechazo de fecha vencida, baja completa, SOS en vivo en menos de 5 s con sonido, teléfonos y cierre de la alerta.
   - **Registrado, no bloquea:**
-    - Tras reiniciar la app sin calificar, el conductor vuelve a ver "Recibí en efectivo"; tocarlo otra vez no duplica nada.
-    - El título de la pestaña del panel queda viejo al cambiar de sección con un SOS abierto.
-    - A 360×640 se ve medio ícono del taxi sobre la hoja.
     - Al rechazar una oferta, el conductor espera hasta que vence (máximo 45 s).
-  - **APK para teléfonos: no generado.** La compilación ARM contra el remoto se cortó por falta de memoria. Se repite en `.claude/worktrees/agent-a7b9de64897e0c119` con `GOOGLE_SERVICES_JSON`, `EXPO_PUBLIC_UNION_WHATSAPP` y `ANDROID_VERSION_CODE=2`; antes de repartirlo hay que comprobar que el bundle apunta al remoto y no a `10.0.2.2`.
+  - **APK para teléfonos (prueba, clave de debug):** `~/Documents/taxi-24-septiembre-apk/vyro-2026-12-13-piloto-prueba.apk`, 76 MB, commit `1c1e038`, versionCode 2, arm64-v8a y armeabi-v7a, apunta al Supabase remoto, SHA-256 `5c8b29b1294572bec29a8bf2fd3910ceb1d06d3a590c0310bae3b4e715bf282e`. Misma firma que el APK del 2026-12-10: se instala encima. No se abrió en un teléfono; una compilación x86_64 con el mismo bundle arranca en el emulador. El emulador x86_64 no puede abrir el APK solo ARM (React Native busca `lib/x86_64`).
+  - **Para probar contra el backend local** hace falta `android:usesCleartextTraffic="true"` en el manifest generado; `expo prebuild` lo quita y la app muestra "No pudimos cargar tu cuenta". Nunca en el APK que se reparte.
   - **No verificado:** push real, push tocado con la app cerrada, demo tras una sesión caída, cobro con QR visto por el pasajero, registro tras el cambio de desplazamiento, teléfono físico y workflow `android-release`.
   - **Entorno de prueba:** guiones en `~/Documents/taxi-24-septiembre-secrets/prueba-emuladores/` (ajustar las rutas). Emuladores y stack local apagados.
   - **Depende del CTO:** clave de firma, secretos y entorno `android-release` en GitHub (hoy no existe ninguno); huellas en Google/Firebase; datos legales (#75); tarifas y zonas; WhatsApp definitivo del sindicato; prueba en el J7 con dos cuentas y un SOS real; plan de Supabase; alta en Play.
