@@ -80,12 +80,19 @@ export function SosProvider({ children }: { children: ReactNode }) {
     return error ? mensajeError(error) : undefined;
   };
   const pendientes = incidentes.filter((i) => !i.handled_at).length;
+  // Next reescribe document.title al cambiar de sección (a veces después de los efectos): se vigila y se repone el prefijo.
   useEffect(() => {
     if (!pendientes) return;
-    const antes = document.title;
-    document.title = `(${pendientes}) SOS sin atender · ${antes}`;
+    const prefijo = `(${pendientes}) SOS sin atender · `;
+    const poner = () => {
+      if (!document.title.startsWith(prefijo)) document.title = prefijo + document.title; // ya con prefijo no escribe: sin bucle
+    };
+    poner();
+    const obs = new MutationObserver(poner);
+    obs.observe(document.head, { childList: true, subtree: true, characterData: true });
     return () => {
-      document.title = antes;
+      obs.disconnect();
+      if (document.title.startsWith(prefijo)) document.title = document.title.slice(prefijo.length); // solo quita el prefijo
     };
   }, [pendientes]);
   return <SosCtx value={{ incidentes, cargando, error, atender, pendientes }}>{children}</SosCtx>;
