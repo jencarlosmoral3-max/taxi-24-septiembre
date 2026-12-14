@@ -122,7 +122,12 @@ function open(r: Notifications.NotificationResponse | null | undefined, router: 
       if (useAppMode.getState().mode === 'passenger') {
         const leer = () => queryClient.getQueryData<{ status: string } | null>(['ride', uidNow]);
         // undefined = viaje nunca leído (arranque en frío): se lee antes de decidir; si sigue sin saberse no se cambia de modo.
-        if (leer() === undefined) await queryClient.refetchQueries({ queryKey: ['ride', uidNow] }).catch(() => undefined);
+        // fetchQuery y no refetchQueries: con la app recien abierta la consulta no tiene observadores y refetchQueries la omite. Un reintento (default del cliente) y se rinde.
+        if (leer() === undefined && uidNow) {
+          const uid = uidNow;
+          const { fetchActiveRide, rideKey } = await import('./useRide'); // useRide importa push: import diferido para no cerrar un ciclo
+          await queryClient.fetchQuery({ queryKey: rideKey(uid), queryFn: () => fetchActiveRide(uid) }).catch(() => undefined);
+        }
         const viaje = leer();
         if (viaje === undefined) {
           if (handledId === id) handledId = null; // sin decidir no queda atendido: un nuevo intento puede reintentar

@@ -259,3 +259,6 @@ export function remainingM(geometry: [number, number][], pos: LatLng): number {
 
 // Borrador del registro de otra cuenta: al entrar una cuenta distinta se descarta (la misma cuenta que reentra lo conserva).
 export const draftIsForeign = (draftUid: string | null | undefined, uid: string): boolean => !!draftUid && draftUid !== uid;
+
+// Entra una cuenta tras una sesion caida: 'reset' si no es la que estaba (modo y pendientes ajenos se descartan), 'keep' si es la misma o no se sabe.
+export const accountEntry = (prevUid: string | null | undefined, uid: string): 'keep' | 'reset' => (draftIsForeign(prevUid, uid) ? 'reset' : 'keep');

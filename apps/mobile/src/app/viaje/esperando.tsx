@@ -90,7 +90,8 @@ export default function Esperando() {
 
   return (
     <View style={styles.root}>
-      <RideMap origin={origin} destination={destination} kind={kind} route />
+      {/* Con ofertas la hoja llega al 75 % (MapSheet): el mapa reserva lo mismo. */}
+      <RideMap origin={origin} destination={destination} kind={kind} route panel={offers.length ? 0.75 : 0.5} />
       <MapSheet
         footer={
           open ? (

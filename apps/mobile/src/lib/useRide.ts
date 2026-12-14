@@ -75,6 +75,32 @@ export function useRideSessionHydrated(): boolean {
   return useSyncExternalStore((cb) => useRideSession.persist.onFinishHydration(cb), () => useRideSession.persist.hasHydrated());
 }
 
+// Lectura del ultimo viaje del pasajero; la comparten el hook y push.tsx (que lo lee sin observadores).
+export async function fetchActiveRide(uid: string): Promise<ActiveRide | null> {
+  const { data, error } = await supabase.from('rides').select(COLS).eq('passenger_id', uid).order('created_at', { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new RideError(error);
+  if (!data) return null;
+  return {
+    id: data.id,
+    status: data.status,
+    kind: data.service_kind,
+    fareCents: data.offered_fare_cents,
+    finalFareCents: data.final_fare_cents,
+    originText: data.origin_text,
+    destinationText: data.destination_text,
+    origin: parsePoint(data.origin),
+    destination: parsePoint(data.destination),
+    passengers: data.passenger_count,
+    comment: data.comment,
+    driverId: data.driver_id,
+    vehicleId: data.vehicle_id,
+    createdAt: Date.parse(data.created_at),
+    expiresAt: Date.parse(data.expires_at),
+    completedAt: data.completed_at ? Date.parse(data.completed_at) : null,
+    cancelReason: data.cancel_reason,
+  };
+}
+
 // poll: solo RideSync lo pide; los demas observadores leen el cache (un temporizador por componente saturaba la red).
 export function useActiveRide(poll = false) {
   const uid = useSession()?.user.id;
@@ -86,30 +112,7 @@ export function useActiveRide(poll = false) {
     // Respaldo del canal: mientras haya viaje abierto se relee cada 5 s (solo en primer plano, ver RideSync).
     // Sin ninguna lectura lograda (arranque en frío sin red) también reintenta: `undefined` = nunca leído; `null` = leído y sin viaje.
     refetchInterval: poll ? (query) => (query.state.data === undefined || (query.state.data && OPEN.includes(query.state.data.status)) ? 5000 : false) : false,
-    queryFn: async (): Promise<ActiveRide | null> => {
-      const { data, error } = await supabase.from('rides').select(COLS).eq('passenger_id', uid!).order('created_at', { ascending: false }).limit(1).maybeSingle();
-      if (error) throw new RideError(error);
-      if (!data) return null;
-      return {
-        id: data.id,
-        status: data.status,
-        kind: data.service_kind,
-        fareCents: data.offered_fare_cents,
-        finalFareCents: data.final_fare_cents,
-        originText: data.origin_text,
-        destinationText: data.destination_text,
-        origin: parsePoint(data.origin),
-        destination: parsePoint(data.destination),
-        passengers: data.passenger_count,
-        comment: data.comment,
-        driverId: data.driver_id,
-        vehicleId: data.vehicle_id,
-        createdAt: Date.parse(data.created_at),
-        expiresAt: Date.parse(data.expires_at),
-        completedAt: data.completed_at ? Date.parse(data.completed_at) : null,
-        cancelReason: data.cancel_reason,
-      };
-    },
+    queryFn: () => fetchActiveRide(uid!),
   });
   const ride = hydrated && q.data && isCurrent(q.data, dismissed) ? q.data : null;
   // rawStatus: estado del ultimo viaje aunque ya no sea "actual" (para avisar cancelaciones/vencimientos).
