@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/driverCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { draftIsForeign, pendingApplication, applicationState, heartbeatFailure, locationIntervalMs, buildApplication, DOC_TYPE, fromYmd, toYmd, docPath, driverTag, MAX_PHOTO_BYTES, offerRemainingMs, offerExpiresAtLocal, parseApplication, parseRequest, parseStartResult, photoMeta, PHOTO_KEYS, remainingM, summarizeEarnings, uploadErrorCode } from '../driverCore.ts';
+import { accountEntry, draftIsForeign, pendingApplication, applicationState, heartbeatFailure, locationIntervalMs, buildApplication, DOC_TYPE, fromYmd, toYmd, docPath, driverTag, MAX_PHOTO_BYTES, offerRemainingMs, offerExpiresAtLocal, parseApplication, parseRequest, parseStartResult, photoMeta, PHOTO_KEYS, remainingM, summarizeEarnings, uploadErrorCode } from '../driverCore.ts';
 import { rideErrorCode, rideErrorMessage, staleMinutes, GENERIC_ERROR } from '../rideCore.ts';
 
 const UID = '11111111-2222-3333-4444-555555555555';
@@ -161,3 +161,7 @@ assert.equal(draftIsForeign('a', 'a'), false);
 assert.equal(draftIsForeign('a', 'b'), true);
 assert.equal(draftIsForeign(null, 'b'), false);
 assert.equal(draftIsForeign(undefined, 'b'), false);
+// Cuenta que entra tras una sesion caida: la misma conserva el modo; otra empieza limpia
+assert.equal(accountEntry('a', 'a'), 'keep');
+assert.equal(accountEntry('a', 'b'), 'reset');
+assert.equal(accountEntry(null, 'b'), 'keep');
