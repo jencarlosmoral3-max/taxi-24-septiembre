@@ -3,10 +3,35 @@
 Documento vivo. Se actualiza al cerrar cada iteración o PR.
 
 ## Reanudación
+- **2026-12-13 · RETOMAR AQUÍ: preparación del piloto (sesión cortada por límite de uso).** Objetivo del CTO: dejar la app lista para un piloto con público, corrigiendo errores de backend y frontend.
+  - **Nada de esto está mergeado ni desplegado.** Las ramas están subidas y la integración de todas es `integracion/piloto` (typecheck, lint, self-checks, build del panel, 54 pruebas deno y 1.230 pgTAP en verde, en local):
+    | PR / rama | Contenido | Falta |
+    |---|---|---|
+    | #81 `feat/e2e-viaje` | Viaje completo contra un Supabase real en el CI | `/code-review` y merge (CI verde) |
+    | #77 `feat/publicacion-android` | Firma, release y Sentry, con las correcciones de la review Opus | CI, review final, merge |
+    | #80 `feat/baja-por-sindicato` | Baja por el sindicato; función nueva `admin-delete-account` | CI, review final, desplegar **función, migración y después merge** |
+    | `fix/panel-sos-piloto` (sin PR; parte de #80) | Quita el aviso de demo del panel, sesión en `sessionStorage`, SOS con teléfonos, en vivo y con sonido | PR, review, migración `20261213100000`, función `push`, merge |
+    | #82 `fix/movil-piloto` | Correcciones móviles; migración `20261213110000` | CI, review final, migración, merge |
+  - **Conflictos esperados** entre #77 y #82 (`_layout.tsx`) y en `decisiones.md`: ya resueltos en `integracion/piloto`; copiar esa resolución.
+  - **Probado en dos emuladores** (pasajero y conductor, 360×640 dp, backend local, APK de `main` + #77, **sin** las correcciones): pedido, contraoferta, subir tarifa, aceptar, mensajes, llegada, PIN malo y bueno, SOS, compartir, finalizar sin red y con red, cobro en efectivo, calificaciones, cancelación de cada lado, cerrar y reabrir la app en pleno viaje, subir QR, historial y registro completo de conductor.
+  - **Errores hallados ahí y corregidos en #82, sin volver a probar en emulador:**
+    - Al vencer una oferta, la pantalla del conductor quedaba en blanco hasta 60 s (bucle entre pantallas).
+    - Sin "Precisión de ubicación de Google" el conductor no podía ponerse en línea (`Balanced` no usa GPS; ahora `High`).
+    - El pasajero no veía su taxi ni la ruta durante el viaje.
+    - Quien no tiene calificaciones aparecía con "0,0"; ahora "Nuevo".
+    - Los pasos del registro abrían a media pantalla.
+  - **Error hallado y SIN corregir:** a 360×640 el botón "Aceptar" de una oferta queda oculto y solo se ve "Subir +1 Bs" (`viaje/esperando.tsx`, `OfferCard.tsx`). Diseño aprobado: `docs/diseno/mapa-manda/A3.png`.
+  - **Registrado, no bloquea:** al rechazar una oferta, el conductor sigue esperando hasta que vence (máximo 45 s).
+  - **Siguiente paso concreto:** corregir el botón "Aceptar"; terminar la review Opus y `/code-review` (quedaron cortadas, sin resultado); compilar el APK de `integracion/piloto` (la compilación quedó cortada) y repetir en emulador los cinco errores corregidos; mergear en el orden de la tabla; generar el APK ARM contra el remoto.
+  - **Entorno de prueba:** guiones y copia de `supabase/` en `~/Documents/taxi-24-septiembre-secrets/prueba-emuladores/` (las rutas internas apuntan a la carpeta temporal de la sesión: hay que ajustarlas). AVD `vyro_pasajero` y `vyro_conductor`, apagados. En el emulador la posición se simula con `cmd location providers`.
+  - **No verificado:** panel en un navegador, cobro con QR visto por el pasajero, push real, teléfono físico y Codex (sin cuota hasta el 2027-01-03).
+  - **Depende del CTO:** clave de firma y secretos de GitHub, huellas en Google/Firebase, datos legales del sindicato (#75), tarifas y zonas, prueba en el J7 con dos cuentas y un SOS real, plan de Supabase y alta en Play.
+
 - **2026-12-11 · HITO ACTIVO, Vyro lista para producción (aprobado por el CTO):** [`plan-produccion-final.md`](plan-produccion-final.md), etapas 0 a 8; decisiones en [`decisiones.md`](decisiones.md#2026-12-11--plan-de-producción). Estado:
   - **Etapa 0 (hecha, PR #68):** bucle de `register_push_token`, cargas colgadas y estados viejos; causa y detalle en [`plan-auditoria-produccion.md`](plan-auditoria-produccion.md). Los 5 self-checks de la app corren en el CI (job `lint`) y `deno-geo` es check obligatorio.
     - Codex `verify-fix`: primera ronda `fixes_root_cause`; las siguientes **sin verificar por Codex** (sin cuota hasta el 2027-01-03).
     - **No verificado:** emulador ni teléfono. Antes de generar el próximo APK hay que recorrer demo, pedir viaje, finalizar con contraoferta y cerrar sesión con red lenta.
+  - **Etapa 7, publicación Android (rama `feat/publicacion-android`, sin PR todavía):** firma propia por variables de entorno (`apps/mobile/plugins/withReleaseSigning.js`), `versionCode = run_number + 1000`, `dev-components` fuera del bundle (`metro.config.js`), workflow manual `android-release.yml`, Sentry inactivo sin DSN (`src/lib/sentryScrub.ts`, `errorReporting.ts`). Guion para el CTO: [`runbook-release.md`](runbook-release.md). **No verificado:** ningún build Android real (ni el workflow en GitHub, ni R8 con Sentry, ni mapas de fuentes, ni envío de un evento a Sentry). **Siguiente paso concreto:** el CTO sigue el runbook (clave, entorno, secretos, variables, huellas) y lanza el workflow; recorrer el APK en el J7 antes de repartirlo. Pendiente: Sentry en el panel, Codex sin cuota.
   - **Etapa 1, backend (PR #69, EN PRODUCCIÓN desde el 2026-12-12):** migración `20261211000000_backend_firme`: cancelación idempotente, `withdraw_offer`, `admin_close_ride`, cierre automático a las 12 h, aceptar solo conductores en línea, una oferta viva por conductor, tope de 150 km y SOS por push a los admins con reintento por cron. 933 pgTAP, 5 escenarios de carrera (ahora en el CI), review Opus en dos pasadas: SHIP; `/security-review` sin hallazgos.
     - **Desplegado el 2026-12-12** (OK por adelantado del CTO), en el orden obligatorio de [`runbook-push.md`](runbook-push.md): `push` v4 (401 sin secreto) y después la migración, ensayada antes con `rollback` en el remoto. Versión remota `20261212000000`. Huellas 15/15 iguales al repo; cron `vyro-expire-stale` y `vyro-push-sos` en `succeeded`; advisors sin avisos nuevos salvo los esperados de las RPC nuevas.
     - **No verificado:** que un SOS real llegue al teléfono del admin. Falta la prueba con el CTO.

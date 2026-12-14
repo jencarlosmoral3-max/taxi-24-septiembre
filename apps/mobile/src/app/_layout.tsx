@@ -1,7 +1,7 @@
 import { Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, useFonts } from '@expo-google-fonts/poppins';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Stack } from 'expo-router';
+import { ErrorBoundary as RouterErrorBoundary, Stack, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -15,6 +15,7 @@ import { ProfileNameSync } from '@/lib/profileName';
 import { profileDoneFor } from '@/lib/profileNameCore';
 import { PushSync } from '@/lib/push';
 import { queryClient } from '@/lib/queryClient';
+import { captureRenderError, initErrorReporting } from '@/lib/errorReporting';
 import { supabase } from '@/lib/supabase';
 import { LocationBanner } from '@/components/driver/LocationBanner';
 import { DriverPhaseRedirect } from '@/lib/driverFlow';
@@ -27,8 +28,12 @@ import { useOnboarding } from '@/store/onboarding';
 import { useProfileSetup } from '@/store/profileSetup';
 import { theme } from '@/theme/theme';
 
-export { ErrorBoundary } from 'expo-router';
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  useEffect(() => captureRenderError(props.error), [props.error]);
+  return <RouterErrorBoundary {...props} />;
+}
 
+initErrorReporting();
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
