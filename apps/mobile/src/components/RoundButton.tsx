@@ -9,22 +9,25 @@ type Props = {
   icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
   label: string; // sin texto visible: la etiqueta es lo que oye TalkBack
   onPress: () => void;
+  disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 // Control redondo de 48 dp para ir sobre el mapa (perfil, centrar).
-export function RoundButton({ icon, label, onPress, style }: Props) {
+export function RoundButton({ icon, label, onPress, disabled, style }: Props) {
   const press = usePressScale();
   return (
     <AnimatedPressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
       onPress={onPress}
       onPressIn={press.onPressIn}
       onPressOut={press.onPressOut}
-      style={[styles.base, press.style, style]}
+      style={[styles.base, disabled && styles.off, press.style, style]}
     >
       <MaterialCommunityIcons name={icon} size={theme.size.icon + 2} color={theme.colors.text} />
     </AnimatedPressable>
@@ -42,4 +45,5 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.colors.border,
   },
+  off: { opacity: 0.4 },
 });

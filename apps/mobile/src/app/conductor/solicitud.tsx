@@ -1,14 +1,14 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { AccessibilityInfo, Animated, Pressable, StyleSheet, Switch, View } from 'react-native';
 
 import { BottomSheet, Button, CountdownBar, MapSheet, MoneyField, Text } from '@/components';
 import { usePressScale } from '@/components/usePressScale';
 import { Countdown, useCountdown } from '@/components/driver/Countdown';
 import { makeOffer } from '@/lib/driver';
 import { hapticSoft } from '@/lib/haptics';
-import type { NearbyRequest } from '@/lib/driverCore';
+import { reanchorOffer, type NearbyRequest, type OfferAnchor } from '@/lib/driverCore';
 import { useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
 import { KIND_LABEL, ZONE_LABEL } from '@/lib/labels';
 import { formatMoney } from '@/lib/money';
@@ -100,7 +100,13 @@ function SolicitudCard({ request, receivedAt }: { request: NearbyRequest; receiv
   };
 
   const late = left <= 5;
-  const [total0] = useState(left * 1000); // vigencia con la que se vio el pedido: la barra parte llena
+  // Ancla de la barra: se reancla solo si el servidor cambia la vigencia (más de 2 s); la relectura cada 5 s no la mueve.
+  const [anchor, setAnchor] = useState<OfferAnchor>();
+  const anchorNow = reanchorOffer(anchor, receivedAt + request.expiresInS * 1000, receivedAt);
+  if (anchorNow !== anchor) setAnchor(anchorNow);
+  useEffect(() => {
+    if (timeUp) AccessibilityInfo.announceForAccessibility('Pedido vencido'); // el Countdown se desmonta al vencer: iOS no tiene live regions
+  }, [timeUp]);
   return (
     <View style={styles.root}>
       <RideMap origin={placeOf(request.origin, request.originText)!} destination={placeOf(request.destination, request.destinationText)!} route pulse panel={0.66} kind={request.kind} />
@@ -108,7 +114,7 @@ function SolicitudCard({ request, receivedAt }: { request: NearbyRequest; receiv
         animateKey={request.rideId}
         footer={
           <>
-            <CountdownBar remainingMs={left * 1000} totalMs={Math.max(total0, left * 1000)} resetKey={receivedAt} />
+            <CountdownBar remainingMs={left * 1000} totalMs={anchorNow.totalMs} resetKey={anchorNow.gen} />
             {!!error && (
               <Text color={theme.colors.danger} accessibilityLiveRegion="polite">
                 {error}

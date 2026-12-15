@@ -40,7 +40,7 @@ export default function Ganancias() {
           <Chip label="30 días" selected={range === 'month'} onPress={() => setRange('month')} />
         </View>
         <View style={styles.total} accessible accessibilityLabel={`Total ${formatMoney(total.cents)}, ${tripsLabel(total.trips)}`}>
-          <Text variant="amount56" maxFontSizeMultiplier={1.2}>{formatMoney(total.cents)}</Text>
+          <Text variant="amount56" numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>{formatMoney(total.cents)}</Text>
           <Text variant="body14" muted>{tripsLabel(total.trips)}</Text>
         </View>
 

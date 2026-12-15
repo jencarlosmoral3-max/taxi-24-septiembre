@@ -17,7 +17,7 @@ export function MapTools({ onSos, onNavigate, onCall, callDisabled }: Props) {
     <View pointerEvents="box-none" style={styles.row}>
       <Button label="SOS" variant="danger" accessibilityLabel="SOS, enviar alerta de emergencia" onPress={onSos} style={styles.sos} />
       <View pointerEvents="box-none" style={styles.round}>
-        {onCall && <RoundButton icon="phone-outline" label="Llamar al pasajero" onPress={callDisabled ? () => {} : onCall} />}
+        {onCall && <RoundButton icon="phone-outline" label="Llamar al pasajero" onPress={onCall} disabled={callDisabled} />}
         {onNavigate && <RoundButton icon="navigation-variant-outline" label="Navegar" onPress={onNavigate} />}
       </View>
     </View>

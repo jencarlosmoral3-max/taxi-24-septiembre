@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Alert, BackHandler, StyleSheet, View } from 'react-native';
@@ -6,7 +6,7 @@ import { Alert, BackHandler, StyleSheet, View } from 'react-native';
 import { Button, CountdownBar, Dots, MapSheet, Text } from '@/components';
 import { Countdown, useCountdown } from '@/components/driver/Countdown';
 import { useSession } from '@/lib/auth';
-import { withdrawOffer } from '@/lib/driver';
+import { getOfferedRide, withdrawOffer } from '@/lib/driver';
 import type { NearbyRequest } from '@/lib/driverCore';
 import { useDriverPhaseGuard } from '@/lib/driverFlow';
 import { formatMoney } from '@/lib/money';
@@ -77,11 +77,14 @@ function EsperandoView({ offerId, rideId, offered, expiresAt }: { offerId: strin
     }, [ask]),
   );
 
-  const request = qc.getQueryData<NearbyRequest[]>(nearbyKey(uid))?.find((r) => r.rideId === rideId); // el pedido que se vio al ofertar: da el mapa sin otra lectura
+  const cached = qc.getQueryData<NearbyRequest[]>(nearbyKey(uid))?.find((r) => r.rideId === rideId); // el pedido que se vio al ofertar: da el mapa sin otra lectura
+  // Sin caché (la app se reabrió con la oferta viva) se lee el viaje: RLS lo permite por la oferta propia.
+  const ride = useQuery({ queryKey: ['offered-ride', rideId], enabled: !cached, staleTime: Infinity, queryFn: () => getOfferedRide(rideId) }).data;
+  const request = cached ?? (ride ? { ...ride, kind: 'taxi' as const } : undefined);
   const [total0] = useState(() => Math.max(0, expiresAt - Date.now())); // vigencia con la que se vio la oferta: la barra parte llena
   return (
     <View style={styles.root}>
-      {request && <RideMap origin={placeOf(request.origin, request.originText)!} destination={placeOf(request.destination, request.destinationText)!} route pulse panel={0.52} kind={request.kind} />}
+      {request?.origin && request.destination && <RideMap origin={placeOf(request.origin, request.originText)!} destination={placeOf(request.destination, request.destinationText)!} route pulse panel={0.52} kind={request.kind} />}
       <MapSheet
         animateKey={offerId}
         footer={
