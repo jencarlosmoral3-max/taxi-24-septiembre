@@ -3,6 +3,18 @@
 Documento vivo. Se actualiza al cerrar cada iteración o PR.
 
 ## Reanudación
+- **2026-12-15 · Avance del día (todo mergeado salvo lo indicado):**
+  | PR | Contenido | Estado |
+  |---|---|---|
+  | #89 | Versión mínima "Actualiza Vyro" (`app_config.min_android_version_code`, campo en Configuración del panel) | Mergeado; migración `20261214100000` en el remoto (mínimo 0: no bloquea a nadie) |
+  | #90 | Auditoría ponytail del repo, etapa 8: [`auditoria-ponytail.md`](auditoria-ponytail.md) | Mergeado |
+  | #91 | Pantallas del pasajero "El mapa manda" (PR 2 de 4). Capturas: `~/Documents/taxi-24-septiembre-capturas/ui-pasajero-2026-12-15/` | Mergeado |
+  | #92 | Retención de 30 días de `ride_track_points` y SOS que ya no queda mudo tras uno atendido | Mergeado; migración `20261215100000` en el remoto, ensayada y verificada |
+  | #93 | Modo demo quitado de la app móvil (el panel conserva el suyo) | Mergeado |
+  - **En curso:** PR 3 de diseño, pantallas del conductor (rama `feat/ui-conductor`), con capturas contra el Supabase local porque ya no hay demo.
+  - **Depende del CTO:** apagar "Allow anonymous sign-ins" en el panel de Supabase (Authentication → Sign In / Providers). Ningún código lo usa; no se puede hacer por `supabase config push` sin subir `skip_nonce_check`. Después, `enable_anonymous_sign_ins: false` en `supabase/config.jsonc`.
+  - **Pendientes de la auditoría:** tope de Geoapify (medir la primera semana), dominio propio para el enlace compartido y el panel (decisión del CTO antes de repartir el APK de producción).
+  - **Siguiente paso concreto:** revisar y mergear `feat/ui-conductor`; después el PR 4 de diseño (comunes), los tours (etapa 6) y la QA final con APK (etapa 8).
 - **2026-12-15 · Modo demo quitado de la app móvil** (rama `refactor/sin-demo-movil`, decisión del CTO en [`decisiones.md`](decisiones.md)). Borrados `lib/demo.ts` y su check; el panel conserva su demo. Verificado: `pnpm typecheck`, `pnpm lint`, `pnpm check` en `apps/mobile` y `pnpm build` en `apps/admin`. **No verificado:** emulador/teléfono, PR y CI. Los planes [`plan-demo-movil.md`](plan-demo-movil.md) y [`auditoria-ui-demo-movil.md`](auditoria-ui-demo-movil.md) quedan solo como historia.
 - **2026-12-13 · RETOMAR AQUÍ: preparación del piloto.** Objetivo del CTO: dejar la app lista para un piloto con público, corrigiendo errores de backend y frontend.
   - **Estado (2026-12-14): todo mergeado y desplegado.**
