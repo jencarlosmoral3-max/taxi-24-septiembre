@@ -1,15 +1,15 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Alert, StyleSheet, View, useWindowDimensions } from 'react-native';
 
-import { Button, RatingStars, Text, TextField } from '@/components';
+import { Button, MapSheet, RatingStars, Text, TextField } from '@/components';
 import { QrView } from '@/components/QrView';
 import { formatMoney } from '@/lib/money';
 import { esDemo } from '@/lib/demo';
 import { getQrImage, shareQr, useQrImage, useRideQr } from '@/lib/qr';
 import { rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
-import { useHardwareBack, useRideGuard } from '@/lib/rideUi';
+import { hapticSoft } from '@/lib/haptics';
+import { RideMap, useHardwareBack, useRideGuard, useTripPoints } from '@/lib/rideUi';
 import { rateRide } from '@/lib/rides';
 import { useActiveRide, useRideSession, useTripDriver, DRIVER_PLACEHOLDER } from '@/lib/useRide';
 import { useTripDraft } from '@/store/tripDraft';
@@ -18,7 +18,7 @@ import { theme } from '@/theme/theme';
 const noop = () => {};
 
 export default function Fin() {
-  const insets = useSafeAreaInsets();
+  const { origin, destination } = useTripPoints();
   const { ride } = useActiveRide();
   const driverQ = useTripDriver(ride?.driverId, ride?.vehicleId);
   const driver = driverQ.data ?? DRIVER_PLACEHOLDER;
@@ -62,15 +62,28 @@ export default function Fin() {
   const finalFareCents = ride.finalFareCents;
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + theme.spacing.xl, paddingBottom: insets.bottom + theme.spacing.md }]}>
-    <KeyboardAvoidingView behavior="padding" style={styles.flex}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        <Text variant="title24" accessibilityRole="header">
+    <View style={styles.root}>
+      <RideMap origin={origin} destination={destination} route routeColor={theme.colors.text} panel={0.5} kind={ride.kind} />
+      <MapSheet
+        avoidKeyboard
+        footer={
+          <>
+            {rate.isError && (
+              <Text variant="body14" accessibilityRole="alert" color={theme.colors.danger}>
+                {rideErrorMessage(rate.error)}
+              </Text>
+            )}
+            <Button label="Enviar calificación" loading={rate.isPending} disabled={stars === 0} onPress={() => { hapticSoft(); rate.mutate(); }} />
+            <Button label="Omitir" variant="text" disabled={rate.isPending} onPress={done} />
+          </>
+        }
+      >
+        <Text variant="title20" accessibilityRole="header">
           Llegaste a tu destino
         </Text>
         <View style={styles.pay} accessible accessibilityLabel={`${finalFareCents === null ? 'Paga' : `Paga ${formatMoney(finalFareCents)}`} al conductor${qrPath.data ? ', en efectivo o por QR' : ', en efectivo'}`}>
-          <Text muted>{qrPath.data ? 'Paga en efectivo o por QR' : 'Paga en efectivo'}</Text>
-          <Text variant="amount32" maxFontSizeMultiplier={1.3} style={styles.amount}>
+          <Text variant="body14" muted>{qrPath.data ? 'Paga en efectivo o por QR' : 'Paga en efectivo'}</Text>
+          <Text variant="amount56" maxFontSizeMultiplier={1.1} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={styles.amount}>
             {finalFareCents === null ? '—' : formatMoney(finalFareCents)}
           </Text>
         </View>
@@ -90,33 +103,23 @@ export default function Fin() {
         <Text variant="body14" muted>
           {qrPath.data ? 'Vyro no confirma el pago: muéstrale el comprobante a tu conductor.' : 'Vyro no procesa ni confirma pagos: paga directo a tu conductor.'}
         </Text>
-        <Text>
-          Conductor: <Text variant="body16Medium">{driver.name}</Text>
-        </Text>
-        <Text variant="title18">¿Cómo estuvo tu viaje?</Text>
-        <RatingStars value={stars} onChange={setStars} />
-        <TextField label="Comentario (opcional)" value={comment} onChangeText={setComment} maxLength={200} multiline />
-      </ScrollView>
-      <View style={styles.actions}>
-        {rate.isError && (
-          <Text variant="body14" accessibilityRole="alert" color={theme.colors.danger}>
-            {rideErrorMessage(rate.error)}
+        <View style={styles.rate}>
+          <Text variant="title18">¿Cómo estuvo tu viaje?</Text>
+          <Text variant="body14" muted>
+            Conductor: <Text variant="body14Medium">{driver.name}</Text>
           </Text>
-        )}
-        <Button label="Enviar calificación" loading={rate.isPending} disabled={stars === 0} onPress={() => rate.mutate()} />
-        <Button label="Omitir" variant="secondary" disabled={rate.isPending} onPress={done} />
-      </View>
-    </KeyboardAvoidingView>
+          <RatingStars value={stars} onChange={setStars} />
+        </View>
+        <TextField label="Comentario (opcional)" value={comment} onChangeText={setComment} maxLength={200} multiline />
+      </MapSheet>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.colors.bg },
-  flex: { flex: 1 },
-  scroll: { paddingHorizontal: theme.size.screenPadding, gap: theme.spacing.md },
-  pay: { alignItems: 'center', gap: theme.spacing['2xs'], padding: theme.spacing.lg, borderRadius: theme.radii.card, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border },
+  pay: { alignItems: 'center', gap: theme.spacing['2xs'] },
   amount: { color: theme.colors.primary },
   qr: { gap: theme.spacing.sm, alignItems: 'center' },
-  actions: { gap: theme.spacing.sm, paddingHorizontal: theme.size.screenPadding, paddingTop: theme.spacing.xs },
+  rate: { gap: theme.spacing['2xs'] },
 });

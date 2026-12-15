@@ -1,12 +1,12 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useMutation } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Modal, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Linking, Modal, StyleSheet, View } from 'react-native';
 
-import { Button, RatingStars, Text } from '@/components';
+import { Button, MapSheet, RoundButton, Text } from '@/components';
 import { QuickMessages } from '@/components/QuickMessages';
 import { socioTag } from '@/lib/driverCore';
+import { hapticWarn } from '@/lib/haptics';
 import { VEHICLE_NOUN } from '@/lib/labels';
 import { distanceM, rideErrorMessage, staleMinutes } from '@/lib/rideCore';
 import { RideMap, SosConfirm, SosSent, useGoToCancel, useHardwareBack, useRideGuard, useShareTrip, useSosSend, useTripPoints } from '@/lib/rideUi';
@@ -16,13 +16,11 @@ import { useTrustedContact } from '@/lib/useTrustedContact';
 import { stopSharing, useSharedLink } from '@/lib/tripShare';
 import { theme } from '@/theme/theme';
 
-const PANEL_MAX = 0.75; // fraccion maxima de la pantalla que ocupa la hoja; el mapa reserva lo mismo
+const PANEL_MAX = 0.75; // fraccion maxima de la pantalla que ocupa la hoja (MapSheet); el mapa reserva lo mismo
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export default function EnCamino() {
-  const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
   const { origin, destination } = useTripPoints();
   const { ride } = useActiveRide();
   const shared = useSharedLink(ride?.id);
@@ -53,6 +51,14 @@ export default function EnCamino() {
     return () => clearInterval(t);
   }, []);
 
+  // Aviso háptico al pasar a "llegó" (no si la pantalla se abre ya con el conductor en la puerta).
+  const arrivedNow = ride?.status === 'driver_arrived';
+  const wasArrived = useRef(arrivedNow);
+  useEffect(() => {
+    if (arrivedNow && !wasArrived.current) hapticWarn();
+    wasArrived.current = arrivedNow;
+  }, [arrivedNow]);
+
   if (!ok || !ride) return null;
   const kind = ride.kind;
   const arrived = ride.status === 'driver_arrived';
@@ -63,14 +69,33 @@ export default function EnCamino() {
   const name = driverQ.isError ? 'Conductor' : driver.name;
   const car = [driver.brand, driver.model, driver.color].filter(Boolean).join(' ');
 
+  const rating = driverQ.data && driver.rating > 0 ? driver.rating.toFixed(1).replace('.', ',') : null;
+
   return (
     <View style={styles.root}>
-      <RideMap origin={origin} driver={pos} panel={PANEL_MAX} kind={kind} />
-      <View style={[styles.panel, { maxHeight: height * PANEL_MAX, paddingBottom: insets.bottom + theme.spacing.md }]}>
+      <RideMap origin={origin} driver={pos} panel={PANEL_MAX} kind={kind} pulse />
+      <MapSheet
+        animateKey={arrived ? 'llego' : 'camino'}
+        footer={
+          <>
+            {/* Pie fijo: mensajes, SOS y cancelar nunca dependen del scroll. */}
+            <QuickMessages
+              role="passenger"
+              rideId={ride.id}
+              trailing={<RoundButton icon="phone-outline" label={`Llamar a ${name}`} onPress={() => !call.isPending && call.mutate()} />}
+            />
+            <View style={styles.actions}>
+              <Button label="Compartir viaje en vivo" loading={sharing} disabled={!driverQ.data} onPress={() => share(driver, destination?.name ?? 'Sin destino')} style={styles.flex} />
+              <Button label="SOS" variant="danger" accessibilityLabel="SOS, pedir ayuda" onPress={() => setSos('confirm')} style={styles.sos} />
+            </View>
+            <Button label="Cancelar viaje" variant="text" labelColor={theme.colors.danger} onPress={goToCancel} />
+          </>
+        }
+      >
         {arrived ? (
-          <View style={styles.banner} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${cap(VEHICLE_NOUN[kind].tu)} llegó. Placa ${driver.plate}`}>
-            <MaterialCommunityIcons name="check-circle" size={theme.size.starInput} color={theme.colors.text} />
-            <Text variant="title20">{cap(VEHICLE_NOUN[kind].tu)} llegó</Text>
+          <View style={styles.arrived} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${cap(VEHICLE_NOUN[kind].tu)} llegó. Placa ${driver.plate}`}>
+            <MaterialCommunityIcons name="check-circle" size={theme.size.starInput} color={theme.colors.success} />
+            <Text variant="title20" style={styles.flex}>{cap(VEHICLE_NOUN[kind].tu)} llegó</Text>
           </View>
         ) : (
           <Text variant="title20" accessibilityRole="header" accessibilityLiveRegion="polite">
@@ -82,91 +107,66 @@ export default function EnCamino() {
             Ubicación de hace {stale} min
           </Text>
         )}
-
-        {/* El encabezado (llego / distancia) queda fijo; el resto se desplaza en pantallas bajas (360x640). */}
-        <ScrollView style={styles.flexShrink} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <View style={styles.plateBox} accessible accessibilityLabel={`Placa ${driver.plate}. ${car}`}>
+        <View accessible accessibilityLabel={`Conductor ${name}${rating ? `, calificación ${rating}` : ''}. ${socioTag(driver.unionNumber)}. ${car}`}>
           <Text variant="body14" muted>
-            Placa
+            {name}
+            {rating ? ` · ★ ${rating}` : ''}
           </Text>
-          <Text variant="amount32" maxFontSizeMultiplier={1.3} style={styles.plate}>
-            {driver.plate}
-          </Text>
-          <Text variant="body16Medium">
-            {car}
+          <Text variant="body14" muted>
+            {socioTag(driver.unionNumber)}
+            {car ? ` · ${car}` : ''}
           </Text>
         </View>
 
-        {pinQ.isLoading && (
-          <View style={styles.pinBox} accessibilityLiveRegion="polite">
-            <ActivityIndicator color={theme.colors.primary} />
-            <Text variant="body14" muted>
-              Cargando tu PIN de abordaje…
+        <View style={styles.ids}>
+          <View style={styles.plateCol} accessible accessibilityLabel={`Placa ${driver.plate}. ${car}`}>
+            <Text variant="body14" muted>Placa</Text>
+            <Text variant="amount32" maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+              {driver.plate}
             </Text>
           </View>
-        )}
-
-        {pin && (
-          <View style={styles.pinBox} accessible accessibilityLabel={`Tu PIN de abordaje: ${pin.split('').join(', ')}. Díctaselo al conductor; sin PIN no puede iniciar el viaje.`}>
-            <Text variant="body14" muted>
-              Tu PIN de abordaje
-            </Text>
-            <Text variant="amount32" maxFontSizeMultiplier={1.3}>
-              {pin.split('').join(' ')}
-            </Text>
-            <Text variant="body14" muted style={styles.center}>
-              Díctaselo al conductor; sin PIN no puede iniciar el viaje.
-            </Text>
+          <View style={styles.divider} />
+          <View
+            style={styles.pinCol}
+            accessible
+            accessibilityLabel={pin ? `Tu PIN de abordaje: ${pin.split('').join(', ')}. Díctaselo al conductor; sin PIN no puede iniciar el viaje.` : 'Tu PIN de abordaje'}
+          >
+            <Text variant="body14" muted>Tu PIN</Text>
+            {pin ? (
+              <Text variant="amount32" maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.pin}>
+                {pin}
+              </Text>
+            ) : pinQ.isLoading ? (
+              <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Cargando tu PIN de abordaje" style={styles.spinner} />
+            ) : (
+              <Text variant="amount32" muted>—</Text>
+            )}
           </View>
+        </View>
+        {!!pin && (
+          <Text variant="body14" muted>
+            Díctaselo al conductor; sin PIN no puede iniciar el viaje.
+          </Text>
         )}
 
         {pinQ.isError && (
-          <View style={styles.pinBox}>
+          <View style={styles.retry}>
             <Text variant="body14" accessibilityRole="alert">
               No pudimos cargar tu PIN de abordaje.
             </Text>
             <Button label="Reintentar" variant="secondary" loading={pinQ.isFetching} onPress={() => pinQ.refetch()} />
           </View>
         )}
-
-        <View style={styles.driver}>
-          <View style={styles.flex}>
-            <Text variant="body16Medium">{name}</Text>
-            <Text variant="body14" muted>
-              {socioTag(driver.unionNumber)}
-            </Text>
-          </View>
-          {driverQ.data && <RatingStars value={driver.rating} />}
-        </View>
-
         {driverQ.isError && (
-          <View style={styles.pinBox}>
+          <View style={styles.retry}>
             <Text variant="body14" accessibilityRole="alert">
               No pudimos cargar los datos de tu conductor.
             </Text>
             <Button label="Reintentar" variant="secondary" loading={driverQ.isFetching} onPress={() => driverQ.refetch()} />
           </View>
         )}
-
-        <QuickMessages role="passenger" rideId={ride.id} />
-        <Button label="Compartir viaje" variant="secondary" loading={sharing} disabled={!driverQ.data} onPress={() => share(driver, destination?.name ?? 'Sin destino')} />
         {shared && <Button label="Dejar de compartir" variant="secondary" onPress={() => stopSharing(ride.id)} />}
-        </ScrollView>
-
-        {/* Pie fijo: el SOS y las acciones nunca dependen del scroll ni de los mensajes. */}
-        {arrived && <Button label="SOS" variant="danger" accessibilityLabel="SOS, pedir ayuda" onPress={() => setSos('confirm')} />}
-        <View style={styles.actions}>
-          <Button label="Cancelar" variant="secondary" onPress={goToCancel} style={styles.flex} />
-          <Button
-            label="Llamar"
-            variant={arrived ? 'secondary' : 'primary'}
-            accessibilityLabel={`Llamar a ${name}`}
-            loading={call.isPending}
-            onPress={() => call.mutate()}
-            style={styles.flex}
-          />
-        </View>
-      </View>
+      </MapSheet>
 
       <Modal visible={sos !== 'closed'} transparent animationType="fade" onRequestClose={() => setSos('closed')} statusBarTranslucent>
         <View style={styles.scrim}>
@@ -186,26 +186,16 @@ export default function EnCamino() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.colors.bg },
   flex: { flex: 1 },
-  flexShrink: { flexShrink: 1 },
-  scroll: { gap: theme.spacing.sm },
-  panel: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    padding: theme.size.screenPadding,
-    gap: theme.spacing.sm,
-    backgroundColor: theme.colors.surface,
-    borderTopLeftRadius: theme.radii.card,
-    borderTopRightRadius: theme.radii.card,
-  },
-  banner: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, padding: theme.spacing.md, borderRadius: theme.radii.input, backgroundColor: theme.colors.successStrong },
-  plateBox: { alignItems: 'center', padding: theme.spacing.md, borderRadius: theme.radii.card, backgroundColor: theme.colors.surface2, borderWidth: 1, borderColor: theme.colors.border },
-  plate: { color: theme.colors.primary },
-  pinBox: { alignItems: 'center', padding: theme.spacing.md, borderRadius: theme.radii.card, borderWidth: 2, borderColor: theme.colors.primary },
-  center: { textAlign: 'center' },
-  driver: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
-  actions: { flexDirection: 'row', gap: theme.spacing.sm },
+  arrived: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
+  ids: { flexDirection: 'row', alignItems: 'stretch', marginTop: theme.spacing['2xs'] },
+  plateCol: { flex: 3, minWidth: 0 },
+  divider: { width: StyleSheet.hairlineWidth * 2, marginVertical: theme.spacing['2xs'], marginHorizontal: theme.spacing.md, backgroundColor: theme.colors.border },
+  pinCol: { flex: 2, minWidth: 0 },
+  pin: { letterSpacing: 6 },
+  spinner: { alignSelf: 'flex-start', marginTop: theme.spacing.xs },
+  retry: { gap: theme.spacing.xs },
+  actions: { flexDirection: 'row', gap: theme.spacing.xs },
+  sos: { width: theme.size.touchMin + theme.spacing.md, paddingHorizontal: 0 },
   scrim: { flex: 1, justifyContent: 'center', padding: theme.size.screenPadding, backgroundColor: theme.colors.scrim },
   dialog: { gap: theme.spacing.sm, padding: theme.spacing.lg, borderRadius: theme.radii.card, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border },
 });

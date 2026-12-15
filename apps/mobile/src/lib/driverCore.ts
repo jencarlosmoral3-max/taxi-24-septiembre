@@ -52,6 +52,13 @@ export function uploadErrorCode(e: unknown): string {
 export const offerRemainingMs = (createdAt: number, expiresAt: number, seenLocal: number, nowLocal: number) =>
   Math.max(0, expiresAt - createdAt - (nowLocal - seenLocal));
 
+// Ancla de la barra de una oferta: vigencia con la que se vio y hora de vencimiento de entonces. expiresAt se recalcula en cada lectura (cada 5 s, con algo de desfase),
+// así que solo se reancla si difiere más de 2 s (el servidor renovó la vigencia); `gen` cambia entonces y reinicia la animación.
+export type OfferAnchor = { expiresAt: number; totalMs: number; gen: number };
+export const OFFER_REANCHOR_MS = 2000;
+export const reanchorOffer = (prev: OfferAnchor | undefined, expiresAt: number, now: number): OfferAnchor =>
+  prev && Math.abs(expiresAt - prev.expiresAt) <= OFFER_REANCHOR_MS ? prev : { expiresAt, totalMs: Math.max(0, expiresAt - now), gen: (prev?.gen ?? 0) + 1 };
+
 // Hora local de vencimiento, o null si ya vencio: una oferta vencida sigue 'active' hasta el cron y no debe reaparecer como vigente.
 export const offerExpiresAtLocal = (left: number, nowLocal: number): number | null => (left > 0 ? nowLocal + left : null);
 

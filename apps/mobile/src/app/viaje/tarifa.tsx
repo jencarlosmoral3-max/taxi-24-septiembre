@@ -2,15 +2,16 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, Chip, MoneyField, Text, TextField } from '@/components';
+import { Button, FareStepper, MapSheet, RoundButton, StepButton, Text, TextField } from '@/components';
 import { KIND_LABEL, MAX_PASSENGERS, ZONE_LABEL } from '@/lib/labels';
 import { useRoute } from '@/lib/geo';
 import { formatKm, formatMoney } from '@/lib/money';
 import { conflictIsBenign, distanceM, rideErrorMessage } from '@/lib/rideCore';
-import { useRideGuard } from '@/lib/rideUi';
+import { hapticSoft } from '@/lib/haptics';
+import { RideMap, useRideGuard, useTripPoints } from '@/lib/rideUi';
 import { createRide, quoteFare, type VehicleKind } from '@/lib/rides';
 import { useActiveRide, useRefreshRide } from '@/lib/useRide';
 import { useTripDraft } from '@/store/tripDraft';
@@ -24,6 +25,7 @@ const KINDS: { kind: VehicleKind; icon: 'car' | 'motorbike' }[] = [
 export default function Tarifa() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const points = useTripPoints(); // solo para el mapa de fondo: con origen perdido cae al centro de la ciudad
   const origin = useTripDraft((s) => s.origin);
   const destination = useTripDraft((s) => s.destination);
   const refreshRide = useRefreshRide();
@@ -33,6 +35,7 @@ export default function Tarifa() {
   const [kind, setKind] = useState<VehicleKind>('taxi');
   const [passengers, setPassengers] = useState(1);
   const [comment, setComment] = useState('');
+  const [commenting, setCommenting] = useState(false); // el comentario es opcional: va plegado hasta que se toca
 
   // Distancia y duracion de la ruta por calles; si la ruta falla se usa la recta x1,3 a 25 km/h (solo para cotizar).
   // shortcut: el servidor valida el minimo y la zona; la distancia es del cliente. Si hace falta, recalcular en el servidor.
@@ -96,17 +99,47 @@ export default function Tarifa() {
   };
   const bump = (bs: number) => setFare(Math.max(0, (cents ?? suggested) + bs * 100));
 
-  return (
-    <View style={[styles.root, { paddingTop: insets.top + theme.spacing.xs, paddingBottom: insets.bottom + theme.spacing.xl }]}>
-    <KeyboardAvoidingView behavior="padding" style={styles.flex}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        <Pressable accessibilityRole="button" accessibilityLabel="Volver" onPress={() => router.back()} style={styles.back}>
-          <MaterialCommunityIcons name="arrow-left" size={theme.size.starInput} color={theme.colors.text} />
-        </Pressable>
-        <Text variant="title24" accessibilityRole="header">
-          Ofrece tu tarifa
-        </Text>
+  const dist = !!distM && (
+    <View style={styles.dist} accessible accessibilityLabel={`Distancia aproximada ${formatKm(distM)}, duración ${Math.max(1, Math.round(durS / 60))} minutos`}>
+      <Text variant="body14" muted>{formatKm(distM)}</Text>
+      <Text variant="body14" muted>{Math.max(1, Math.round(durS / 60))} min</Text>
+    </View>
+  );
 
+  return (
+    <View style={styles.root}>
+      <RideMap origin={points.origin} destination={destination} route routeColor={theme.colors.text} panel={0.75} kind={kind} />
+      <View pointerEvents="box-none" style={[styles.back, { top: insets.top + theme.spacing.sm }]}>
+        <RoundButton icon="arrow-left" label="Volver" onPress={() => router.back()} />
+      </View>
+      <MapSheet
+        avoidKeyboard
+        footer={
+          <>
+            {!origin && (
+              <Text variant="body14" muted accessibilityLiveRegion="polite">
+                Falta tu punto de recogida. Vuelve al inicio y fíjalo.
+              </Text>
+            )}
+            {request.isError && (
+              <Text variant="body14" accessibilityRole="alert" color={theme.colors.danger}>
+                {rideErrorMessage(request.error)}
+              </Text>
+            )}
+            <Button
+              label="Buscar conductor"
+              loading={request.isPending || created}
+              disabled={!!error || !origin || !q || cents === null}
+              onPress={() => {
+                if (origin && q && cents !== null && !error) {
+                  hapticSoft();
+                  request.mutate({ kind, origin: { ...origin, text: origin.name }, destination: { ...destination, text: destination.name }, fareCents: cents, passengers, comment: comment.trim() });
+                }
+              }}
+            />
+          </>
+        }
+      >
         <View style={styles.segment} accessibilityRole="radiogroup" accessibilityLabel="Tipo de vehículo">
           {KINDS.map((k) => {
             const on = k.kind === kind;
@@ -114,7 +147,7 @@ export default function Tarifa() {
             return (
               <Pressable key={k.kind} accessibilityRole="radio" accessibilityLabel={KIND_LABEL[k.kind]} accessibilityState={{ checked: on }} onPress={() => pickKind(k.kind)} style={[styles.seg, on && styles.segOn]}>
                 <MaterialCommunityIcons name={k.icon} size={theme.size.icon} color={color} />
-                <Text variant="body16Medium" color={color}>
+                <Text variant="body16Medium" color={color} maxFontSizeMultiplier={1.3}>
                   {KIND_LABEL[k.kind]}
                 </Text>
               </Pressable>
@@ -122,43 +155,40 @@ export default function Tarifa() {
           })}
         </View>
 
-        <View style={styles.card}>
-          <Row icon="circle-slice-8" color={theme.colors.primary} label="Origen" value={origin?.name ?? 'Punto en el mapa'} />
-          <Row icon="map-marker" color={theme.colors.text} label="Destino" value={destination.name} />
+        <View style={styles.trip}>
+          <View style={styles.rail} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+            <View style={styles.railDot} />
+            <View style={styles.railLine} />
+            <MaterialCommunityIcons name="map-marker" size={theme.size.icon - 6} color={theme.colors.text} />
+          </View>
+          <View style={styles.flex}>
+            <Place label="Origen" value={origin?.name ?? 'Punto en el mapa'} />
+            <Place label="Destino" value={destination.name} />
+          </View>
+          {dist}
         </View>
 
-        {!!distM && (
-          <Text variant="body14" muted accessibilityLabel={`Distancia aproximada ${formatKm(distM)}, duración ${Math.max(1, Math.round(durS / 60))} minutos`}>
-            {formatKm(distM)} · {Math.max(1, Math.round(durS / 60))} min
-          </Text>
-        )}
-        {quote.isError || (waiting && slow && !!origin) ? (
-          <View style={styles.card}>
-            <Text accessibilityRole="alert" color={theme.colors.danger}>
-              {quote.isError ? rideErrorMessage(quote.error) : 'La cotización tarda demasiado. Revisa tu conexión.'}
-            </Text>
-            <Button label="Reintentar" variant="secondary" onPress={() => { setTries((n) => n + 1); if (route.isError || route.isLoading) route.refetch();
-              else quote.refetch();
-            }} />
-          </View>
-        ) : !q ? (
-          <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Calculando tarifa sugerida" />
-        ) : (
-          <View style={styles.suggested}>
-            <View>
-              <Text muted>Sugerida</Text>
-              <Text variant="body14" muted>
-                Zona: {ZONE_LABEL[q.zone]}
+        <View style={styles.fare}>
+          <Text variant="body14" muted accessibilityRole="header" style={styles.center}>Tu tarifa</Text>
+          <FareStepper valueCents={cents} onChangeCents={setFare} onBump={bump} error={error} />
+          {quote.isError || (waiting && slow && !!origin) ? (
+            <>
+              <Text variant="body14" accessibilityRole="alert" color={theme.colors.danger} style={styles.center}>
+                {quote.isError ? rideErrorMessage(quote.error) : 'La cotización tarda demasiado. Revisa tu conexión.'}
               </Text>
-            </View>
-            <Text variant="amount20">{formatMoney(suggested)}</Text>
-          </View>
-        )}
-        <MoneyField valueCents={cents} onChangeCents={setFare} error={error} />
-        <View style={styles.chips}>
-          {[-1, 1, 2].map((d) => (
-            <Chip key={d} label={`${d > 0 ? '+' : '−'}${Math.abs(d)} Bs`} accessibilityLabel={`${d > 0 ? 'Subir' : 'Bajar'} ${Math.abs(d)} boliviano${Math.abs(d) > 1 ? 's' : ''}`} onPress={() => bump(d)} />
-          ))}
+              <Button label="Reintentar" variant="secondary" onPress={() => { setTries((n) => n + 1); if (route.isError || route.isLoading) route.refetch();
+                else quote.refetch();
+              }} />
+            </>
+          ) : !q ? (
+            <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Calculando tarifa sugerida" />
+          ) : error ? (
+            <Text variant="body14" accessibilityRole="alert" color={theme.colors.danger} style={styles.center}>{error}</Text>
+          ) : (
+            <Text variant="body14" muted style={styles.center}>
+              Sugerida: {formatMoney(suggested)} · Zona: {ZONE_LABEL[q.zone]}
+            </Text>
+          )}
         </View>
 
         <View style={styles.stepRow}>
@@ -166,78 +196,59 @@ export default function Tarifa() {
           {maxPassengers === 1 ? (
             <Text variant="body16Medium">Moto: 1 pasajero</Text>
           ) : (
-          <View style={styles.stepper}>
-            <Chip label="−" accessibilityLabel="Un pasajero menos" disabled={passengers <= 1} onPress={() => setPassengers((p) => p - 1)} />
-            <Text variant="amount20" accessibilityLiveRegion="polite" accessibilityLabel={`${passengers} ${passengers === 1 ? 'pasajero' : 'pasajeros'}`} style={styles.count}>
-              {passengers}
-            </Text>
-            <Chip label="+" accessibilityLabel="Un pasajero más" disabled={passengers >= maxPassengers} onPress={() => setPassengers((p) => p + 1)} />
-          </View>
+            <View style={styles.stepper}>
+              <StepButton bare icon="minus" label="Un pasajero menos" disabled={passengers <= 1} onPress={() => setPassengers((p) => p - 1)} />
+              <Text variant="amount20" accessibilityLiveRegion="polite" accessibilityLabel={`${passengers} ${passengers === 1 ? 'pasajero' : 'pasajeros'}`} style={styles.count}>
+                {passengers}
+              </Text>
+              <StepButton bare icon="plus" label="Un pasajero más" disabled={passengers >= maxPassengers} onPress={() => setPassengers((p) => p + 1)} />
+            </View>
           )}
         </View>
 
-        <TextField label="Comentario para el conductor (opcional)" value={comment} onChangeText={setComment} maxLength={120} placeholder="Ej.: estoy en la puerta azul" />
+        {commenting || comment ? (
+          <TextField label="Comentario para el conductor (opcional)" value={comment} onChangeText={setComment} maxLength={120} placeholder="Ej.: estoy en la puerta azul" autoFocus={!comment} />
+        ) : (
+          <Button label="Añadir comentario para el conductor" variant="text" onPress={() => setCommenting(true)} style={styles.addComment} />
+        )}
 
-        <View style={styles.card}>
-          <Row icon="cash" color={theme.colors.success} label="Forma de pago" value="Al conductor, en efectivo o QR" />
+        <View style={styles.pay} accessible accessibilityLabel="Forma de pago: al conductor, en efectivo o QR">
+          <MaterialCommunityIcons name="cash" size={theme.size.icon} color={theme.colors.textMuted} />
+          <Text variant="body14" muted>Pago al conductor, en efectivo o QR</Text>
         </View>
-      </ScrollView>
-      <View style={styles.cta}>
-        {!origin && (
-          <Text variant="body14" muted accessibilityLiveRegion="polite">
-            Falta tu punto de recogida. Vuelve al inicio y fíjalo.
-          </Text>
-        )}
-        {request.isError && (
-          <Text variant="body14" accessibilityRole="alert" color={theme.colors.danger}>
-            {rideErrorMessage(request.error)}
-          </Text>
-        )}
-        <Button
-          label="Buscar conductor"
-          loading={request.isPending || created}
-          disabled={!!error || !origin || !q || cents === null}
-          onPress={() => {
-            if (origin && q && cents !== null && !error)
-              request.mutate({ kind, origin: { ...origin, text: origin.name }, destination: { ...destination, text: destination.name }, fareCents: cents, passengers, comment: comment.trim() });
-          }}
-        />
-      </View>
-    </KeyboardAvoidingView>
+      </MapSheet>
     </View>
   );
 }
 
-function Row({ icon, color, label, value }: { icon: 'circle-slice-8' | 'map-marker' | 'cash'; color: string; label: string; value: string }) {
+function Place({ label, value }: { label: string; value: string }) {
   return (
-    <View style={styles.row} accessible accessibilityLabel={`${label}: ${value}`}>
-      <MaterialCommunityIcons name={icon} size={theme.size.icon} color={color} />
-      <View style={styles.flex}>
-        <Text variant="body14" muted>
-          {label}
-        </Text>
-        <Text variant="body16Medium" numberOfLines={1}>
-          {value}
-        </Text>
-      </View>
+    <View accessible accessibilityLabel={`${label}: ${value}`} style={styles.place}>
+      <Text variant="body16Medium" numberOfLines={1}>
+        {value}
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.colors.bg },
-  scroll: { paddingHorizontal: theme.size.screenPadding, gap: theme.spacing.md, paddingBottom: theme.spacing.xl },
-  back: { width: theme.size.touchMin, height: theme.size.touchMin, justifyContent: 'center' },
   flex: { flex: 1 },
-  card: { gap: theme.spacing.sm, padding: theme.spacing.md, borderRadius: theme.radii.card, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border },
-  row: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
-  suggested: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  segment: { flexDirection: 'row', backgroundColor: theme.colors.surface, borderRadius: theme.radii.pill, padding: theme.spacing['2xs'] },
-  seg: { flex: 1, minHeight: theme.size.touchMin, flexDirection: 'row', gap: theme.spacing.xs, alignItems: 'center', justifyContent: 'center', borderRadius: theme.radii.pill },
+  back: { position: 'absolute', left: theme.spacing.sm },
+  center: { textAlign: 'center' },
+  segment: { flexDirection: 'row', gap: theme.spacing['2xs'], padding: theme.spacing['2xs'], borderRadius: theme.radii.card, backgroundColor: theme.colors.surface2 },
+  seg: { flex: 1, minHeight: theme.size.touchMin, flexDirection: 'row', gap: theme.spacing.xs, alignItems: 'center', justifyContent: 'center', borderRadius: theme.radii.input },
   segOn: { backgroundColor: theme.colors.primary },
-  chips: { flexDirection: 'row', gap: theme.spacing.xs },
+  trip: { flexDirection: 'row', alignItems: 'stretch', gap: theme.spacing.sm },
+  rail: { alignItems: 'center', paddingVertical: theme.spacing.xs },
+  railDot: { width: 10, height: 10, borderRadius: theme.radii.pill, backgroundColor: theme.colors.primary },
+  railLine: { flex: 1, width: 2, marginVertical: theme.spacing['2xs'] - 1, backgroundColor: theme.colors.border },
+  place: { minHeight: theme.size.touchMin / 2 + theme.spacing.xs, justifyContent: 'center' },
+  dist: { alignSelf: 'center', alignItems: 'flex-end' },
+  fare: { gap: theme.spacing['2xs'] },
   stepRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['2xs'] },
   count: { minWidth: theme.spacing.xl, textAlign: 'center' },
-  cta: { gap: theme.spacing.xs, paddingHorizontal: theme.size.screenPadding, paddingTop: theme.spacing.xs },
+  addComment: { alignSelf: 'flex-start', paddingHorizontal: 0 },
+  pay: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs },
 });

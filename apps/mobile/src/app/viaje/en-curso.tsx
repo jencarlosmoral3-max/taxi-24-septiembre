@@ -1,9 +1,9 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useState } from 'react';
-import { Linking, Modal, ScrollView, StyleSheet, useWindowDimensions, Vibration, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Linking, Modal, StyleSheet, useWindowDimensions, Vibration, View } from 'react-native';
 
-import { Button, Text } from '@/components';
+import { Button, MapSheet, Text } from '@/components';
 import { RideMap, SosConfirm, SosSent, useHardwareBack, useRideGuard, useShareTrip, useSosSend, useTripPoints } from '@/lib/rideUi';
 import { useActiveRide, useRideSession, useTripDriver, DRIVER_PLACEHOLDER } from '@/lib/useRide';
 import { useLongStop } from '@/lib/useLongStop';
@@ -13,12 +13,11 @@ import { theme } from '@/theme/theme';
 
 const noop = () => {}; // atras desactivado durante el viaje
 
-const PANEL_MAX = 0.5; // fraccion de la pantalla que ocupa el panel; el mapa reserva lo mismo
+const PANEL_MAX = 0.5; // fraccion de la pantalla que ocupa la hoja (tope de MapSheet); el mapa reserva lo mismo
 
 const LONG_STOP_COUNTDOWN_S = 60;
 
 export default function EnCurso() {
-  const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const { origin, destination } = useTripPoints();
   const { ride } = useActiveRide();
@@ -70,27 +69,29 @@ export default function EnCurso() {
 
   return (
     <View style={styles.root}>
-      <RideMap origin={origin} destination={destination} driver={pos} route panel={PANEL_MAX} kind={ride.kind} />
-      <View style={[styles.panel, { maxHeight: height * PANEL_MAX, paddingBottom: insets.bottom + theme.spacing.md }]}>
-        <Text variant="title20" accessibilityRole="header">
+      <RideMap origin={origin} destination={destination} driver={pos} route routeColor={theme.colors.text} panel={PANEL_MAX} kind={ride.kind} />
+      {/* maxHeight: el mapa reserva PANEL_MAX; con letra grande la hoja se desplaza y SOS queda fijo. */}
+      <MapSheet
+        maxHeight={height * PANEL_MAX}
+        footer={
+          <View style={styles.actions}>
+            <Button label="Compartir viaje en vivo" loading={sharing} disabled={!driverQ.data} onPress={() => share(driver, destName)} style={styles.flex} />
+            <Button label="SOS" variant="danger" accessibilityLabel="SOS, pedir ayuda" onPress={() => setSos('confirm')} style={styles.sos} />
+          </View>
+        }
+      >
+        <Text variant="body14" muted accessibilityRole="header">
           Viaje en curso
         </Text>
-        {/* Titulo y SOS fijos; el resto se desplaza en pantallas bajas (360x640). */}
-        <ScrollView style={styles.flexShrink} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <View accessible accessibilityLabel={`Destino: ${destName}`}>
-          <Text variant="body14" muted>
-            Destino
-          </Text>
-          <Text variant="body16Medium" numberOfLines={1}>
+        <View style={styles.dest} accessible accessibilityLabel={`Destino: ${destName}`}>
+          <MaterialCommunityIcons name="map-marker" size={theme.size.icon + 4} color={theme.colors.text} />
+          <Text variant="title24" numberOfLines={2} style={styles.flex}>
             {destName}
           </Text>
         </View>
-        <View accessible accessibilityLabel={`Conductor ${name}, placa ${driver.plate}`}>
-          <Text variant="body16Medium">{name}</Text>
-          <Text variant="body14" muted>
-            {car} · {driver.plate}
-          </Text>
-        </View>
+        <Text variant="body14" muted accessibilityLabel={`Conductor ${name}, placa ${driver.plate}`}>
+          {name} · {car} · {driver.plate}
+        </Text>
         {longStop.noPermission && (
           <>
             <Text variant="body14" muted>
@@ -99,11 +100,8 @@ export default function EnCurso() {
             <Button label="Abrir ajustes" variant="secondary" onPress={() => Linking.openSettings().catch(() => {})} />
           </>
         )}
-        <Button label="Compartir viaje" variant="secondary" loading={sharing} disabled={!driverQ.data} onPress={() => share(driver, destName)} />
         {shared && <Button label="Dejar de compartir" variant="secondary" onPress={() => stopSharing(ride.id)} />}
-        </ScrollView>
-        <Button label="SOS" variant="danger" accessibilityLabel="SOS, pedir ayuda" onPress={() => setSos('confirm')} />
-      </View>
+      </MapSheet>
 
       <Modal visible={sos !== 'closed'} transparent animationType="fade" onRequestClose={() => {
           if (sos !== 'stop') setSos('closed');
@@ -136,19 +134,10 @@ export default function EnCurso() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.colors.bg },
-  flexShrink: { flexShrink: 1 },
-  scroll: { gap: theme.spacing.sm },
-  panel: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    padding: theme.size.screenPadding,
-    gap: theme.spacing.sm,
-    backgroundColor: theme.colors.surface,
-    borderTopLeftRadius: theme.radii.card,
-    borderTopRightRadius: theme.radii.card,
-  },
+  flex: { flex: 1 },
+  dest: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs },
+  actions: { flexDirection: 'row', gap: theme.spacing.xs },
+  sos: { width: theme.size.touchMin + theme.spacing.md, paddingHorizontal: 0 },
   scrim: { flex: 1, justifyContent: 'center', padding: theme.size.screenPadding, backgroundColor: theme.colors.scrim },
   dialog: { gap: theme.spacing.sm, padding: theme.spacing.lg, borderRadius: theme.radii.card, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border },
 });
