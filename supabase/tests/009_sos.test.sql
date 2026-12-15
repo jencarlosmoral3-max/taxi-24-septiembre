@@ -1,5 +1,5 @@
 begin;
-select plan(25);
+select plan(35);
 
 -- Usuarios: pasajeros a1, b1; conductores d1 (viaje R1 con a1), d2 (oferta rechazada en R2 de b1), d3 pendiente.
 create function pg_temp.id(p text) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-0000000000' || p)::uuid $$;
@@ -80,6 +80,36 @@ select lives_ok($$select public.trigger_sos(-63.18, -17.78, ('22222222-2222-2222
 select ok(public.trigger_sos(-63.18, -17.78, gen_random_uuid()) in (select id from public.sos_events), 'el 6.º en 10 min devuelve un evento existente en vez de fallar');
 select is((select count(*)::int from public.sos_events), 5, 'no se creó un sexto evento');
 select ok(public.trigger_sos(-63.18, -17.78, '22222222-2222-2222-2222-222222222221') = public.trigger_sos(-63.18, -17.78, '22222222-2222-2222-2222-222222222221'), 'un reintento de un evento viejo devuelve siempre su mismo id');
+-- Con el último SOS abierto el límite sigue devolviendo ese mismo id (el último por fecha); con 'ad' con token para el push.
+reset role;
+update auth.users set raw_app_meta_data = '{"role":"admin"}' where id = pg_temp.id('ad');
+insert into private.push_tokens (token, user_id, platform) values (repeat('a', 40), pg_temp.id('ad'), 'android');
+update public.sos_events set created_at = now() - interval '1 minute' where user_id = pg_temp.id('b1');
+select pg_temp.put('ult', (select id from public.sos_events where user_id = pg_temp.id('b1') order by created_at desc, id desc limit 1));
+select pg_temp.login(pg_temp.id('b1'));
+select is(public.trigger_sos(-63.18, -17.78, gen_random_uuid()), pg_temp.g('ult'), 'último abierto: el 6.º devuelve el último id');
+select is((select count(*)::int from public.sos_events where user_id = pg_temp.id('b1')), 5, 'último abierto: no se crea otro');
+-- Un admin atiende el último: el 6.º SOS es real, se crea y se notifica.
+reset role;
+update public.sos_events set handled_by = pg_temp.id('ad'), handled_at = now() where id = pg_temp.g('ult');
+select pg_temp.login(pg_temp.id('b1'));
+select lives_ok($$select pg_temp.put('sx', public.trigger_sos(-63.18, -17.78, gen_random_uuid()))$$, 'último resuelto: el 6.º no falla');
+select isnt(pg_temp.g('sx'), pg_temp.g('ult'), 'último resuelto: devuelve un id nuevo');
+reset role;
+select is((select count(*)::int from public.sos_events where user_id = pg_temp.id('b1')), 6, 'último resuelto: se creó el sexto');
+select is((select count(*)::int from private.push_outbox where kind = 'sos' and payload->>'event_id' = pg_temp.g('sx')::text and user_id = pg_temp.id('ad')), 1, 'último resuelto: se encoló el push al admin');
+-- Tope duro: 20 en la última hora con el último abierto devuelven ese id; con el último atendido se crea uno nuevo.
+insert into public.sos_events (user_id, client_event_id, created_at, handled_at, handled_by)
+select pg_temp.id('b1'), gen_random_uuid(), now() - interval '20 minutes', now(), pg_temp.id('ad') from generate_series(1, 14) g;
+select pg_temp.login(pg_temp.id('b1'));
+select is(public.trigger_sos(-63.18, -17.78, gen_random_uuid()), pg_temp.g('sx'), 'tope de 20 por hora, último abierto: devuelve el último id');
+reset role;
+select is((select count(*)::int from public.sos_events where user_id = pg_temp.id('b1')), 20, 'tope de 20 por hora, último abierto: no crea el 21.º');
+update public.sos_events set handled_at = now(), handled_by = pg_temp.id('ad') where id = pg_temp.g('sx');
+select pg_temp.login(pg_temp.id('b1'));
+select isnt(public.trigger_sos(-63.18, -17.78, gen_random_uuid()), pg_temp.g('sx'), 'con 20 en una hora y el último atendido: id nuevo');
+reset role;
+select is((select count(*)::int from public.sos_events where user_id = pg_temp.id('b1')), 21, 'con 20 en una hora y el último atendido: se creó el 21.º');
 select pg_temp.login(pg_temp.id('e9'));
 select throws_ok($$select public.trigger_sos(-63.18, -17.78, gen_random_uuid())$$, '42501', 'not_allowed', 'sin perfil rechazado');
 

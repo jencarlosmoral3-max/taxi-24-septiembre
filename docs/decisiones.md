@@ -349,3 +349,12 @@ Riesgos aceptados del cobro con QR (revisión de seguridad, 2026-12-12):
 - **Inicio de sesión anónimo:** sigue activo en `supabase/config.jsonc` y en el remoto; se apaga aparte (lo hace el coordinador).
 - **Verificación:** typecheck, lint, `pnpm check` de la app y build del panel. No verificado en emulador ni teléfono.
 - **Revertir:** `git revert` de los commits `refactor(mobile): quita el modo demo de la app móvil` y `fix: migra restos de demo`.
+
+## 2026-12-15 · Retención del rastro GPS y SOS silenciado
+Salió de la auditoría. Migración `20261215100000_retencion_gps_sos.sql`. Aplicada al remoto el 2026-12-15 con ensayo previo (rollback); verificado en el remoto: regla nueva de `trigger_sos`, `track_points_purged` en `expire_stale`, índice creado, anon sin acceso nuevo (solo `get_shared_trip`).
+
+- **Retención de `ride_track_points`: 30 días.** `expire_stale()` (pg_cron, cada minuto) borra los puntos con `recorded_at` de más de 30 días, en lotes de 5000 (`ctid in (... limit 5000)`), con índice por `recorded_at`. Por qué: `upsert_driver_location` guarda un punto cada ~6 s en viaje (~120k filas/día con 50 conductores), ningún cliente lo lee y es ubicación personal; el plan Free tiene 500 MB. El plazo es una decisión mía, no del sindicato: **el sindicato puede pedir otro**. La purga también borra el recorrido de los viajes que tuvieron SOS; si el sindicato o la policía necesitan conservarlo, se pide otro plazo o una excepción.
+- **Cómo cambiar el plazo:** nueva migración con `create or replace function public.expire_stale()` (partir de la definición más reciente) cambiando `interval '30 days'`. Los puntos ya borrados no vuelven. `expire_stale` devuelve además `track_points_purged`.
+- **SOS:** el límite de 5 en 10 min solo aplica si el último SOS del usuario sigue abierto (`handled_at is null`); si un admin ya lo atendió, el nuevo SOS se crea y notifica. Tope duro de 20 por hora, que devuelve el último id como antes, también solo con el último abierto (cada SOS nuevo exige que un admin cierre el anterior). Por qué: el límite devolvía un id sin crear ni notificar aunque la app dijera "Alerta enviada".
+- **Lo no verificado:** el comportamiento en el remoto y el tiempo del primer borrado grande (con retraso acumulado, 5000 filas por minuto).
+- **Revertir:** migración que restaure las definiciones de `expire_stale` y `trigger_sos` de `20261211000000_backend_firme.sql` (el índice es inocuo).
