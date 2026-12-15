@@ -2,7 +2,6 @@
 export const needsUpdate = (installed: number | null | undefined, min: number | null | undefined): boolean =>
   typeof installed === 'number' && typeof min === 'number' && min > 0 && installed < min;
 
-// Pantallas con un viaje abierto (pasajero y conductor) y la de SOS: nunca se tapan, el aviso espera a que termine.
-// shortcut: se decide por ruta, no por el estado del viaje; si se añade otra pantalla de viaje, sumarla aquí.
-export const isProtectedRoute = (pathname: string): boolean =>
-  /^\/(viaje\/(en-camino|en-curso|fin)|conductor\/(recoger|en-curso|cobro)|sos(\/|$))/.test(pathname);
+// Nunca se tapan: todo /viaje/*, todo /conductor/* (salvo la raíz /conductor, el inicio del conductor) y /sos/*.
+// El inicio del pasajero redirige al viaje abierto, así que el bloqueo solo se ve en inicios y pantallas comunes.
+export const isProtectedRoute = (pathname: string): boolean => /^\/(viaje|sos)\/|^\/conductor\/./.test(pathname);
