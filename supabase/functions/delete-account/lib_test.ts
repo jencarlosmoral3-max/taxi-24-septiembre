@@ -58,3 +58,66 @@ Deno.test("si falla un bucket el otro se borra igual y se cuenta el fallo", asyn
   }));
   eq(await r.json(), { ok: true, storage_removed: 1, storage_failed: 1 });
 });
+
+const post = (body: unknown) => req({ method: "POST", headers: { authorization: "Bearer x" }, body: JSON.stringify(body) });
+const err = (message: string) => deps({ deleteAccount: async () => ({ data: null, error: { message } }) });
+const U = "00000000-0000-0000-0000-0000000000a1";
+
+Deno.test("con user_id llama a la baja del admin con ese objetivo y motivo; sin user_id, a la propia", async () => {
+  const calls: unknown[] = [];
+  const d = deps({ deleteAccount: async (_a, t) => { calls.push(t); return { data: [], error: null }; } });
+  eq((await handle(post({ user_id: U, reason: "pedido" }), d)).status, 200);
+  await handle(req(), d); // sin cuerpo
+  eq(calls, [{ user_id: U, reason: "pedido" }, undefined]);
+});
+
+Deno.test("un cuerpo con contenido que no es un objeto con user_id uuid da 400 y nunca cae en la baja propia", async () => {
+  let called = 0;
+  const d = deps({ deleteAccount: async () => { called++; return { data: [], error: null }; } });
+  const raw = (b: string) => req({ method: "POST", headers: { authorization: "Bearer x" }, body: b });
+  for (const r of [raw("{roto"), raw('{"userId":"' + U + '"}'), raw("[]"), raw("{}"), raw("null"), raw("5"), raw(JSON.stringify(JSON.stringify({ user_id: U }))), post({ user_id: undefined }), post([{ user_id: U }]), raw(" {} ")]) {
+    const x = await handle(r, d);
+    eq([x.status, (await x.json()).error], [400, "invalid_user"]);
+  }
+  eq(called, 0);
+  eq((await handle(raw("  \n"), d)).status, 200); // solo espacios = cuerpo vacío = baja propia
+  eq(called, 1);
+});
+
+Deno.test("adminOnly: el cuerpo vacío no es baja propia (400) y con user_id llama a la baja del admin", async () => {
+  const calls: unknown[] = [];
+  const d = deps({ deleteAccount: async (_a, t) => { calls.push(t); return { data: [], error: null }; } });
+  eq((await handle(req(), d, true)).status, 400);
+  eq((await handle(post({ user_id: U, reason: "r" }), d, true)).status, 200);
+  eq(calls, [{ user_id: U, reason: "r" }]);
+});
+
+Deno.test("user_id que no es uuid se rechaza con 400 sin tocar la base", async () => {
+  let called = 0;
+  const d = deps({ deleteAccount: async () => { called++; return { data: [], error: null }; } });
+  for (const id of ["x", "", 5, null]) eq((await handle(post({ user_id: id }), d)).status, 400);
+  eq(called, 0);
+});
+
+Deno.test("errores de la baja del admin: motivo, autoborrado, otro admin 400; inexistente 404; no admin 403", async () => {
+  for (const [msg, status] of [["reason_invalid", 400], ["self_delete", 400], ["target_is_admin", 400], ["target_not_found", 404], ["not_allowed", 403], ["active_ride", 409]] as const) {
+    const r = await handle(post({ user_id: U, reason: "x" }), err(msg));
+    eq([r.status, (await r.json()).error], [status, msg]);
+  }
+});
+
+Deno.test("la baja del admin borra los archivos igual (incluidos qr:)", async () => {
+  const calls: [string, string[]][] = [];
+  const r = await handle(post({ user_id: U, reason: "pedido" }), deps({
+    deleteAccount: async () => ({ data: ["u/doc.jpg", "qr:u/a.png"], error: null }),
+    removeFiles: async (b, p) => { calls.push([b, p]); return { error: null }; },
+  }));
+  eq(calls, [["driver-docs", ["u/doc.jpg"]], ["driver-qr", ["u/a.png"]]]);
+  eq(await r.json(), { ok: true, storage_removed: 2, storage_failed: 0 });
+});
+
+Deno.test("responde el preflight de CORS sin autenticar y las respuestas llevan CORS", async () => {
+  const p = await handle(req({ method: "OPTIONS" }), deps());
+  eq([p.status, p.headers.get("access-control-allow-origin")], [204, "*"]);
+  eq((await handle(req({ method: "POST" }), deps())).headers.get("access-control-allow-origin"), "*");
+});

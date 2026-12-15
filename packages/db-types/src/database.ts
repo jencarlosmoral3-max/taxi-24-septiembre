@@ -385,9 +385,17 @@ isOneToOne: false
 "admin_close_ride":
 { Args: { "p_reason": string,"p_ride_id": string }; Returns: undefined
                            },
+"admin_delete_account":
+{ Args: { "p_reason": string,"p_user": string }; Returns: (string)[]
+                           },
 "admin_driver_qrs":
 { Args: Record<PropertyKey, never>; Returns: {
               "driver_id": string,"path": string,"updated_at": string
+            }[]
+                           },
+"admin_find_account":
+{ Args: { "p_query": string }; Returns: {
+              "deleted": boolean,"email": string,"full_name": string,"id": string,"is_admin": boolean,"is_driver": boolean,"phone": string
             }[]
                            },
 "admin_get_sos_contact":
