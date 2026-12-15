@@ -338,3 +338,12 @@ Riesgos aceptados del cobro con QR (revisión de seguridad, 2026-12-12):
 - **Cómo se aplica:** CI, pgTAP y deno en verde y gates de la regla 2 pasados; migraciones ensayadas con `rollback` antes de aplicarlas y huellas comparadas después.
 - **Primer uso:** despliegue del piloto (funciones `delete-account`, `admin-delete-account`, `push`; migraciones `20261212130000`, `20261213100000`, `20261213110000`; merge de #80 y #84).
 - **Sigue sin cubrir por criterio propio:** borrar o alterar datos existentes, borrar usuarios, reescribir el historial de `main` y contratar servicios.
+
+### Fuera el modo demo de la app móvil (2026-12-15)
+- **Qué:** se borró `apps/mobile/src/lib/demo.ts` (cliente Supabase falso en memoria) y `__checks__/demo.check.mjs`, el botón "Probar la app (demo)", el banner "Modo demo · datos ficticios", el QR de ejemplo, el PIN de prueba, los avisos "Modo demo" (SOS, WhatsApp, 110, compartir QR, link de viaje) y la reserva/restauración de pendientes y marcador `vyro-demo-pendiente` de `googleSignIn.ts`. `supabase` vuelve a ser el cliente real sin proxy. El panel (`apps/admin`) conserva su demo y la regla de añadir cada RPC nueva a su `demo.ts` aplica solo ahí.
+- **Quién y cuándo:** decisión del CTO, 2026-12-15.
+- **Por qué:** era una segunda implementación de todas las RPC que había que mantener en paralelo, con ramas `if (demo)` repartidas por toda la app y riesgo de que la demo tocara el estado o el servidor reales.
+- **Costo:** para la revisión de Google Play hace falta una cuenta de prueba en el Supabase real (pasajero y conductor aprobado). Las capturas de QA salen contra el Supabase local, no contra datos ficticios en el APK.
+- **Cuentas anónimas:** la demo no usaba `signInAnonymously` (no existe en la app). Quedan comprobaciones `is_anonymous` en `_layout.tsx`, `push.tsx` y `useRide.ts` que cierran sesiones anónimas viejas de APK anteriores; no se tocaron.
+- **Verificación:** typecheck, lint, `pnpm check` de la app y build del panel. No verificado en emulador ni teléfono.
+- **Revertir:** `git revert` del commit `refactor: quita el modo demo de la app móvil`.

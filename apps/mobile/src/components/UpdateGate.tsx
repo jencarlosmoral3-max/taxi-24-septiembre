@@ -17,7 +17,7 @@ import { Text } from './Text';
 const UPDATE_URL = process.env.EXPO_PUBLIC_UPDATE_URL || null;
 
 // Pantalla bloqueante "Actualiza Vyro" cuando el versionCode instalado es menor al mínimo de app_config.
-// Se monta solo con sesión y fuera de demo. Sin red o sin mínimo: no bloquea. Viaje en curso y SOS: no se tapan.
+// Se monta solo con sesión. Sin red o sin mínimo: no bloquea. Viaje en curso y SOS: no se tapan.
 // `data` se usa aunque la última lectura haya fallado (isError): conserva el último mínimo bueno.
 export function useUpdateBlocked(enabled: boolean): boolean {
   const pathname = usePathname();

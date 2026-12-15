@@ -7,8 +7,7 @@ import * as Sharing from 'expo-sharing';
 import { AppState } from 'react-native';
 
 import { useSession } from './auth';
-import { esDemo } from './demo';
-import { isDemoQr, DEMO_QR_PREFIX, MAX_QR_BYTES, paymentFailure, prunePayments, qrMeta, singleFlight, qrPath, qrUploadErrorCode, staleQrObjects, type PaymentMethod } from './qrCore';
+import { MAX_QR_BYTES, paymentFailure, prunePayments, qrMeta, singleFlight, qrPath, qrUploadErrorCode, staleQrObjects, type PaymentMethod } from './qrCore';
 import { queryClient } from './queryClient';
 import { RideError, rideErrorCode, uuidv4 } from './rideCore';
 import { unwrap } from './rides';
@@ -39,9 +38,8 @@ const blobToDataUri = (b: Blob) =>
     r.readAsDataURL(b);
   });
 
-// Descarga autenticada -> data URI en memoria. En demo no hay imagen: la ruta 'demo:' la dibuja QrView.
+// Descarga autenticada -> data URI en memoria.
 export async function downloadQr(path: string): Promise<string> {
-  if (isDemoQr(path)) return path;
   const { data, error } = await supabase.storage.from(BUCKET).download(path);
   if (error || !data) throw new RideError({ message: 'qr_load_failed' });
   return blobToDataUri(data);
@@ -88,11 +86,6 @@ async function pruneQr(uid: string, keep: (string | null)[] | null): Promise<boo
 export async function uploadMyQr(uid: string, a: { uri: string; mimeType?: string | null }): Promise<NonNullable<MyQr>> {
   const meta = qrMeta(a.mimeType);
   if (!meta) throw new RideError({ message: 'qr_format' });
-  if (esDemo()) {
-    const path = `${DEMO_QR_PREFIX}${uuidv4()}`;
-    const at = await unwrap(supabase.rpc('set_my_qr', { p_path: path }));
-    return { path, updatedAt: Date.parse(at) };
-  }
   const current = await getMyQr().then((q) => [q?.path ?? null], () => null); // si la lectura falla no se limpia nada
   const pruned = await pruneQr(uid, current);
   const path = qrPath(uid, uuidv4(), meta.ext);
@@ -113,7 +106,7 @@ export async function uploadMyQr(uid: string, a: { uri: string; mimeType?: strin
 
 export async function removeMyQr(uid: string): Promise<void> {
   await unwrap(supabase.rpc('clear_my_qr'));
-  if (!esDemo()) void pruneQr(uid, []);
+  void pruneQr(uid, []);
 }
 
 // Imagen del QR de una ruta, desde la caché en memoria o descargándola (para compartir con la ruta recién releída).
@@ -131,7 +124,7 @@ export function clearQrTemp(): void {
 
 // Pasa el QR a la app del banco: archivo temporal en caché y menú de compartir. Devuelve false si el teléfono no puede compartir.
 export async function shareQr(dataUri: string): Promise<boolean> {
-  if (isDemoQr(dataUri) || !(await Sharing.isAvailableAsync())) return false;
+  if (!(await Sharing.isAvailableAsync())) return false;
   const m = /^data:(image\/(?:png|jpeg));base64,(.+)$/.exec(dataUri);
   if (!m) throw new RideError({ message: 'qr_load_failed' });
   clearQrTemp();

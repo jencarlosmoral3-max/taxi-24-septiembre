@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/qrCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { canDeclareQr, fitQr, qrCap, qrState, singleFlight, DEMO_QR_PREFIX, isDemoQr, isPaymentMethod, MAX_QR_BYTES, PAYMENT_KEEP_MS, paymentFailure, prunePayments, QR_PATH_RE, qrMeta, qrPath, qrUploadErrorCode, splitByMethod, staleQrObjects } from '../qrCore.ts';
+import { canDeclareQr, fitQr, qrCap, qrState, singleFlight, isPaymentMethod, MAX_QR_BYTES, PAYMENT_KEEP_MS, paymentFailure, prunePayments, QR_PATH_RE, qrMeta, qrPath, qrUploadErrorCode, splitByMethod, staleQrObjects } from '../qrCore.ts';
 import { rideErrorMessage, GENERIC_ERROR, uuidv4 } from '../rideCore.ts';
 
 const UID = '00000000-0000-4000-8000-0000000000c1';
@@ -32,8 +32,6 @@ assert.deepEqual(staleQrObjects(UID, ['a.png', 'b.jpg', 'c.png'], [`${UID}/b.jpg
 assert.deepEqual(staleQrObjects(UID, [], []), []);
 assert.deepEqual(staleQrObjects(UID, ['a.png'], []), [`${UID}/a.png`]); // quitar el QR: no queda nada
 assert.deepEqual(staleQrObjects(UID, ['a.png', 'b.png'], null), [], 'lectura fallida (keep desconocido): no se borra nada');
-assert.equal(isDemoQr(`${DEMO_QR_PREFIX}x`), true);
-assert.equal(isDemoQr(`${UID}/${id}.png`), false);
 
 // Estado del QR en el cobro: solo "none" es un null confirmado; carga y error no son "sin QR".
 assert.equal(qrState({ isPending: true, isError: false, data: undefined }), 'loading');

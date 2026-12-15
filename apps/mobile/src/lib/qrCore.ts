@@ -41,10 +41,6 @@ export const QR_MIN = 120;
 export const qrCap = (width: number, screenPadding: number) => Math.min(width - 2 * screenPadding - 32, 300); // 32 = margen blanco del papel
 export const fitQr = (current: number, free: number, cap: number) => Math.floor(Math.max(QR_MIN, Math.min(cap, current + free)));
 
-// Modo demo: el QR ficticio no es una imagen ni una ruta del servidor.
-export const DEMO_QR_PREFIX = 'demo:';
-export const isDemoQr = (path: string) => path.startsWith(DEMO_QR_PREFIX);
-
 // Una sola ronda en vuelo: quien llama mientras tanto recibe la misma promesa y pide otra ronda al terminar la actual (true si alguna envió algo).
 export function singleFlight(round: () => Promise<boolean>): () => Promise<boolean> {
   let cur: Promise<boolean> | null = null;
