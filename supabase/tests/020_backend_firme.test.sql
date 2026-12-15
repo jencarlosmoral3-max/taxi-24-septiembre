@@ -1,5 +1,5 @@
 begin;
-select plan(103);
+select plan(107);
 
 -- Usuarios: pasajeros a1 b1 c1 d1; conductores e1 e2; ad admin con token; ae admin sin token; b2 no admin con token; f1 anónimo.
 create function pg_temp.id(p text) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-0000000000' || p)::uuid $$;
@@ -222,6 +222,15 @@ select is((select count(*)::int from realtime.messages where event = 'ride_cance
 select is((select count(*)::int from private.push_outbox where kind = 'ride_cancelled' and user_id = pg_temp.id('e1')), 1, 'el conductor con token recibe push de cancelación');
 select is((select payload->>'reason' from realtime.messages where event = 'ride_cancelled' and topic = 'rider:' || pg_temp.id('c1')), 'auto_closed', 'el payload lleva el código auto_closed');
 select is((select count(*)::int from public.rides where passenger_id = pg_temp.id('c1') and status = 'completed'), 0, 'no suma como viaje completado');
+
+-- Retención del rastro GPS: 30 días. Con r3 ya cerrado (reset role: se inserta como dueño).
+insert into public.ride_track_points (ride_id, recorded_at, location) values
+  (pg_temp.g('r3'), now() - interval '31 days', 'SRID=4326;POINT(-63.18 -17.78)'),
+  (pg_temp.g('r3'), now() - interval '29 days', 'SRID=4326;POINT(-63.18 -17.78)');
+select is(public.expire_stale() ->> 'track_points_purged', '1', 'expire_stale reporta 1 punto GPS purgado');
+select is((select count(*)::int from public.ride_track_points where ride_id = pg_temp.g('r3') and recorded_at < now() - interval '30 days'), 0, 'el punto de 31 días se borra');
+select is((select count(*)::int from public.ride_track_points where ride_id = pg_temp.g('r3')), 1, 'el punto de 29 días se queda');
+select is(public.expire_stale() ->> 'track_points_purged', '0', 'sin puntos viejos: no purga nada');
 
 -- admin_close_ride: viaje de d1 asignado con e1
 select pg_temp.login(pg_temp.id('d1'));

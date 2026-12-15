@@ -338,3 +338,12 @@ Riesgos aceptados del cobro con QR (revisión de seguridad, 2026-12-12):
 - **Cómo se aplica:** CI, pgTAP y deno en verde y gates de la regla 2 pasados; migraciones ensayadas con `rollback` antes de aplicarlas y huellas comparadas después.
 - **Primer uso:** despliegue del piloto (funciones `delete-account`, `admin-delete-account`, `push`; migraciones `20261212130000`, `20261213100000`, `20261213110000`; merge de #80 y #84).
 - **Sigue sin cubrir por criterio propio:** borrar o alterar datos existentes, borrar usuarios, reescribir el historial de `main` y contratar servicios.
+
+## 2026-12-15 · Retención del rastro GPS y SOS silenciado
+Salió de la auditoría. Migración `20261215100000_retencion_gps_sos.sql`. No aplicada al remoto.
+
+- **Retención de `ride_track_points`: 30 días.** `expire_stale()` (pg_cron, cada minuto) borra los puntos con `recorded_at` de más de 30 días, en lotes de 5000 (`ctid in (... limit 5000)`), con índice por `recorded_at`. Por qué: `upsert_driver_location` guarda un punto cada ~6 s en viaje (~120k filas/día con 50 conductores), ningún cliente lo lee y es ubicación personal; el plan Free tiene 500 MB. El plazo es una decisión mía, no del sindicato: **el sindicato puede pedir otro**. La purga también borra el recorrido de los viajes que tuvieron SOS; si el sindicato o la policía necesitan conservarlo, se pide otro plazo o una excepción.
+- **Cómo cambiar el plazo:** nueva migración con `create or replace function public.expire_stale()` (partir de la definición más reciente) cambiando `interval '30 days'`. Los puntos ya borrados no vuelven. `expire_stale` devuelve además `track_points_purged`.
+- **SOS:** el límite de 5 en 10 min solo aplica si el último SOS del usuario sigue abierto (`handled_at is null`); si un admin ya lo atendió, el nuevo SOS se crea y notifica. Tope duro de 20 por hora, que devuelve el último id como antes, también solo con el último abierto (cada SOS nuevo exige que un admin cierre el anterior). Por qué: el límite devolvía un id sin crear ni notificar aunque la app dijera "Alerta enviada".
+- **Lo no verificado:** el comportamiento en el remoto y el tiempo del primer borrado grande (con retraso acumulado, 5000 filas por minuto).
+- **Revertir:** migración que restaure las definiciones de `expire_stale` y `trigger_sos` de `20261211000000_backend_firme.sql` (el índice es inocuo).
