@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, Chip, Text } from '@/components';
+import { Button, Chip, Rise, Text } from '@/components';
 import { formatMoney } from '@/lib/money';
 import { rideErrorMessage } from '@/lib/rideCore';
 import { useEarnings } from '@/lib/useDriver';
@@ -40,8 +40,8 @@ export default function Ganancias() {
           <Chip label="30 días" selected={range === 'month'} onPress={() => setRange('month')} />
         </View>
         <View style={styles.total} accessible accessibilityLabel={`Total ${formatMoney(total.cents)}, ${tripsLabel(total.trips)}`}>
-          <Text variant="amount32">{formatMoney(total.cents)}</Text>
-          <Text muted>{tripsLabel(total.trips)}</Text>
+          <Text variant="amount56" numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>{formatMoney(total.cents)}</Text>
+          <Text variant="body14" muted>{tripsLabel(total.trips)}</Text>
         </View>
 
         {!!split && total.trips > 0 && (
@@ -74,12 +74,12 @@ export default function Ganancias() {
               summary.todayRides.length === 0 ? (
                 <Text muted>Aún no tienes viajes hoy.</Text>
               ) : (
-                summary.todayRides.map((t) => (
-                  <Row key={t.id} title={`${t.from} → ${t.to}`} sub={new Date(t.at).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })} cents={t.cents} />
+                summary.todayRides.map((t, i) => (
+                  <Row key={t.id} index={i} title={`${t.from} → ${t.to}`} sub={new Date(t.at).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })} cents={t.cents} />
                 ))
               )
             ) : (
-              summary.days.map((d) => <Row key={d.label} title={d.label} sub={tripsLabel(d.trips)} cents={d.cents} />)
+              summary.days.map((d, i) => <Row key={d.label} index={i} title={d.label} sub={tripsLabel(d.trips)} cents={d.cents} />)
             )}
           </View>
         )}
@@ -88,8 +88,9 @@ export default function Ganancias() {
   );
 }
 
-function Row({ title, sub, cents }: { title: string; sub: string; cents: number }) {
+function Row({ title, sub, cents, index = 0 }: { title: string; sub: string; cents: number; index?: number }) {
   return (
+    <Rise index={index}>
     <View style={styles.row} accessible accessibilityLabel={`${title}, ${sub}, ${formatMoney(cents)}`}>
       <View style={styles.flex}>
         <Text variant="body16Medium" numberOfLines={2}>
@@ -101,6 +102,7 @@ function Row({ title, sub, cents }: { title: string; sub: string; cents: number 
       </View>
       <Text variant="amount20">{formatMoney(cents)}</Text>
     </View>
+    </Rise>
   );
 }
 
@@ -110,15 +112,15 @@ const styles = StyleSheet.create({
   back: { width: theme.size.touchMin, height: theme.size.touchMin, alignItems: 'center', justifyContent: 'center' },
   content: { padding: theme.size.screenPadding, gap: theme.spacing.md },
   chips: { flexDirection: 'row', gap: theme.spacing.sm },
-  total: { gap: theme.spacing['2xs'], padding: theme.spacing.lg, borderRadius: theme.radii.card, backgroundColor: theme.colors.surface },
+  total: { paddingVertical: theme.spacing.xs },
   list: { gap: theme.spacing.xs },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing.sm,
-    padding: theme.spacing.md,
-    borderRadius: theme.radii.input,
-    backgroundColor: theme.colors.surface2,
+    paddingVertical: theme.spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
   },
   flex: { flex: 1 },
 });

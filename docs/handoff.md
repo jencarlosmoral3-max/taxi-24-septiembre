@@ -3,6 +3,7 @@
 Documento vivo. Se actualiza al cerrar cada iteración o PR.
 
 ## Reanudación
+- **2026-12-15 · "El mapa manda", paso 3: conductor** (rama `feat/ui-conductor`, plan [`plan-ui-mapa-manda.md`](plan-ui-mapa-manda.md), auditoría en [`auditoria-ui-mapa-manda.md`](auditoria-ui-mapa-manda.md)). Rediseñadas `solicitud` (A5), `esperando`, `recoger`, `en-curso`, `cobro` y `ganancias`; nuevo `components/driver/MapTools` (SOS, llamar, navegar sobre la hoja). Sin cambios de guardas ni de datos. Verificado: `pnpm typecheck`, `pnpm lint`, `pnpm check` y recorrido en emulador contra el Supabase local con letra 1.0 y 1.3. **No verificado:** teléfono, TalkBack, reducir movimiento, recargo de recogida, pedido vencido, PR y CI. **Siguiente:** paso 4 (pantallas comunes).
 - **2026-12-15 · Avance del día (todo mergeado salvo lo indicado):**
   | PR | Contenido | Estado |
   |---|---|---|

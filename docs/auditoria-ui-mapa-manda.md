@@ -64,3 +64,39 @@ Fecha: 2026-12-15. Rama `feat/ui-pasajero`. Alcance: `app/viaje/{tarifa,esperand
 
 ## Verificación en emulador (release x86_64, demo, 360×640 dp, GPS simulado)
 Capturas en `/tmp/claude-1000/s/772200974434/scratchpad/ui-pasajero/` (`f10-*` letra 1.0, `f13-*` letra 1.3; `seq*` recorrido de en camino, llegó, en curso y fin).
+
+---
+
+# Auditoría de UI: conductor (paso 3)
+
+Fecha: 2026-12-15. Rama `feat/ui-conductor`. Alcance: `app/conductor/{solicitud,esperando,recoger,en-curso,cobro,ganancias}.tsx`, `components/driver/MapTools.tsx` (nuevo) y `Countdown` (variante tipográfica). Mismo método que los pasos 1 y 2: `web-design-guidelines` (reglas de Vercel traídas de su fuente, aplicadas a RN; lo exclusivo de web se marca no aplica) e `impeccable audit` en variante nativa, desde el código y las capturas; sin PRODUCT.md ni DESIGN.md (se tomó `theme.ts`). No se probó en teléfono ni con TalkBack.
+
+## Puntaje (impeccable audit, nativo)
+| Dimensión | Nota | Hallazgo principal |
+|---|---|---|
+| Accesibilidad | 3/4 | Etiqueta y rol en cada control; el estado del contraoferta va por borde y `accessibilityState`, no solo por color; el "llamar" bloqueado por `busy` no anuncia estado deshabilitado |
+| Rendimiento | 3/4 | Solo transform/opacity con driver nativo; la barra del pedido es una sola animación. Sin medir fps en el J7 |
+| Tema | 3/4 | Salvo el punto de 10 px, la línea de 2 px y el ancho de 96 de "Contraofertar", todo sale de `theme.ts` |
+| Conformidad con la plataforma | 3/4 | Insets, atrás de hardware y confirmaciones intactos; `Switch` nativo para el recargo |
+| Adaptividad | 2/4 | Letra 1.0 y 1.3 en 360×640; horizontal y tablet no |
+| **Total** | **14/20** | Bueno |
+
+## Aplicado
+- Pedido (A5): barra de cuenta regresiva, tarifa a 40 px, cuenta atrás a 32 px (rojo en los últimos 5 s), recorrido con punto y pin, "Aceptar" en verde fijo abajo, contraofertas +1/+2/+5/Otro en una fila y recargo como interruptor. Ignorar pasa a texto.
+- Esperando: mapa con el pedido que se ofertó (leído de la caché de pedidos cercanos) y hoja con la oferta, "Vence en" y barra.
+- Recoger y en curso: SOS (con texto), llamar y navegar salen del pie y pasan a controles sobre el borde de la hoja; el pie queda con la acción principal y Cancelar en texto rojo.
+- Cobro: el monto manda (56 px); se conservan el QR grande, "Recibí en efectivo" y "Recibí por QR".
+- Ganancias: total sin tarjeta, filas con línea fina en lugar de tarjetas, entrada escalonada.
+- Tras la primera ronda de capturas: el mapa del pedido y de esperando reservan más alto (el punto de recogida quedaba tapado por la hoja); en curso ya no repite el destino (el banner lo dice) salvo cuando el aviso de GPS lo oculta.
+
+## Registrado, no aplicado
+- Cuenta atrás en segundos corridos ("291 s"): lee mejor como m:ss, pero `Countdown` y su anuncio al lector de pantalla dependen de ese formato; cambiarlo es un PR aparte.
+- El pedido no trae la distancia del viaje (A5 muestra "3,0 km"): el servidor solo da la distancia conductor-pasajero. Se muestra tipo de vehículo y zona.
+- Haptica de aviso al entrar un pedido: ya existe `Vibration.vibrate` en `useDriverPhase`; no se sumó `hapticWarn` para no vibrar dos veces.
+- Esperando sin mapa si la caché de pedidos cercanos ya no tiene el pedido (se recarga la app con la oferta viva): la hoja queda sobre fondo liso.
+- `MapTools`: "Llamar" bloqueado por `busy` es un no-op sin estado deshabilitado anunciado (RoundButton no tiene `disabled`).
+- Contraste del rojo de texto sobre `surface` (4,4:1) y valores sueltos sin token: igual que el paso 2.
+- web-design-guidelines: icon-only con etiqueta, `Switch` con etiqueta, regiones `polite`/`assertive` del vencimiento, truncado con `numberOfLines`, safe areas, estados deshabilitados: pasan. `autoFocus` del PIN heredado y justificado. No aplica: foco, hover, URL, hidratación, theme-color.
+
+## Verificación en emulador (release x86_64, Supabase local, 360×640 dp)
+Capturas en `~/Documents/taxi-24-septiembre-capturas/ui-conductor-2026-12-15/` (`01`-`11` letra 1.0; `12`-`18` letra 1.3). Recorrido real contra el Supabase local: conductor aprobado en línea, pedido creado con `create_ride`, oferta, `accept_offer`, "Llegué", PIN (leído de `private.ride_pins`), en curso, cobro (en efectivo y por QR), calificación y ganancias. Hecho con letra 1.0 y 1.3. No hecho: reducir movimiento, el pedido vencido, el recargo de recogida (el pedido de prueba no lo tenía), moto, pantalla sin mapa, el aviso de GPS en en-curso, ni nada en teléfono o con TalkBack. La ruta por calles no se dibujó (la función `geo` no corre en local): línea recta y "—" en minutos restantes.

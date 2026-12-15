@@ -1,13 +1,14 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AccessibilityInfo, Animated, Pressable, StyleSheet, Switch, View } from 'react-native';
 
-import { BottomSheet, Button, Chip, MoneyField, Text } from '@/components';
+import { BottomSheet, Button, CountdownBar, MapSheet, MoneyField, Text } from '@/components';
+import { usePressScale } from '@/components/usePressScale';
 import { Countdown, useCountdown } from '@/components/driver/Countdown';
 import { makeOffer } from '@/lib/driver';
-import type { NearbyRequest } from '@/lib/driverCore';
+import { hapticSoft } from '@/lib/haptics';
+import { reanchorOffer, type NearbyRequest, type OfferAnchor } from '@/lib/driverCore';
 import { useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
 import { KIND_LABEL, ZONE_LABEL } from '@/lib/labels';
 import { formatMoney } from '@/lib/money';
@@ -21,7 +22,6 @@ import { theme } from '@/theme/theme';
 const noop = () => {};
 const COUNTER_BS = [1, 2, 5] as const;
 type ExtraChoice = number | 'pickup' | null; // chip elegido: +N Bs o el recargo de recogida
-const MAP_HEIGHT = 0.3; // fraccion de la pantalla para el mapa
 
 export default function Solicitud() {
   const ok = useDriverPhaseGuard(['incoming']);
@@ -31,8 +31,6 @@ export default function Solicitud() {
 }
 
 function SolicitudCard({ request, receivedAt }: { request: NearbyRequest; receivedAt: number }) {
-  const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
   const qc = useQueryClient();
   const uid = useSession()?.user.id;
   const ignoreRide = useDriverLocal((s) => s.ignore);
@@ -101,107 +99,117 @@ function SolicitudCard({ request, receivedAt }: { request: NearbyRequest; receiv
     offer(custom, true);
   };
 
+  const late = left <= 5;
+  // Ancla de la barra: se reancla solo si el servidor cambia la vigencia (más de 2 s); la relectura cada 5 s no la mueve.
+  const [anchor, setAnchor] = useState<OfferAnchor>();
+  const anchorNow = reanchorOffer(anchor, receivedAt + request.expiresInS * 1000, receivedAt);
+  if (anchorNow !== anchor) setAnchor(anchorNow);
+  useEffect(() => {
+    if (timeUp) AccessibilityInfo.announceForAccessibility('Pedido vencido'); // el Countdown se desmonta al vencer: iOS no tiene live regions
+  }, [timeUp]);
   return (
     <View style={styles.root}>
-      <View style={{ height: height * MAP_HEIGHT }}>
-        <RideMap origin={placeOf(request.origin, request.originText)!} destination={placeOf(request.destination, request.destinationText)!} route panel={0} kind={request.kind} />
-      </View>
-      <View style={[styles.body, { paddingBottom: insets.bottom + theme.spacing.md }]}>
-        <ScrollView contentContainerStyle={styles.scroll}>
-          <View style={styles.row}>
-            <Text variant="title20" accessibilityRole="header">
-              Nuevo pedido
-            </Text>
-            <View style={styles.timer} accessible={false}>
-              <MaterialCommunityIcons name="timer-outline" size={theme.size.icon} color={left <= 5 ? theme.colors.danger : theme.colors.textMuted} />
-              <Countdown left={left} color={left <= 5 ? theme.colors.danger : undefined} />
-            </View>
-          </View>
-          {timeUp && (
-            <Text variant="body16Medium" color={theme.colors.danger} accessibilityLiveRegion="assertive">
-              Pedido vencido
-            </Text>
-          )}
-          <View style={styles.card}>
-            <Text variant="body16Medium" color={theme.colors.primary}>
-              A {(request.distanceM / 1000).toFixed(1).replace('.', ',')} km de ti{surcharge > 0 ? ` · recargo +${formatMoney(surcharge)}` : ''}
-            </Text>
-            <View style={styles.place}>
-              <MaterialCommunityIcons name={request.kind === 'moto' ? 'motorbike' : 'car'} size={theme.size.icon} color={theme.colors.textMuted} />
-              <Text variant="body14Medium" muted>
-                {KIND_LABEL[request.kind]} · {ZONE_LABEL[request.zone]}
+      <RideMap origin={placeOf(request.origin, request.originText)!} destination={placeOf(request.destination, request.destinationText)!} route pulse panel={0.66} kind={request.kind} />
+      <MapSheet
+        animateKey={request.rideId}
+        footer={
+          <>
+            <CountdownBar remainingMs={left * 1000} totalMs={anchorNow.totalMs} resetKey={anchorNow.gen} />
+            {!!error && (
+              <Text color={theme.colors.danger} accessibilityLiveRegion="polite">
+                {error}
               </Text>
-            </View>
-            <View style={styles.place}>
-              <MaterialCommunityIcons name="circle-medium" size={theme.size.icon} color={theme.colors.primary} />
-              <Text variant="title18" style={styles.flex}>
-                {request.originText}
-              </Text>
-            </View>
-            <View style={styles.place}>
-              <MaterialCommunityIcons name="map-marker" size={theme.size.icon} color={theme.colors.success} />
-              <Text variant="title18" style={styles.flex}>
-                {request.destinationText}
-              </Text>
-            </View>
-            <View style={styles.fare}>
-              <Text variant="body14" muted>
-                El pasajero ofrece
-              </Text>
-              <Text variant="amount32">{formatMoney(fare)}</Text>
-            </View>
-          </View>
-
-          {!!request.comment && <Text muted>Comentario: {request.comment}</Text>}
-          <Text variant="body14Medium" muted>
-            O contraoferta
-          </Text>
-          <View style={styles.chips}>
-            {surcharge > 0 && (
-              <Chip
-                neutral
-                label={`Recargo por recoger lejos +${formatMoney(surcharge)}`}
-                accessibilityLabel={`Contraofertar ${formatMoney(fare + surcharge)} con recargo de recogida`}
-                selected={extraBs === 'pickup'}
-                disabled={expired}
-                onPress={() => setExtraBs(extraBs === 'pickup' ? null : 'pickup')}
-              />
             )}
-            {counters.map((n) => (
-              <Chip
-                key={n}
-                neutral
-                label={`+${n} Bs`}
-                accessibilityLabel={`Contraofertar ${formatMoney(fare + n * 100)}`}
-                selected={extraBs === n}
-                disabled={expired}
-                onPress={() => setExtraBs(extraBs === n ? null : n)}
-              />
-            ))}
-            <Chip
-              neutral
-              label="Otro monto"
+            <Button
+              label={extraBs === null ? `Aceptar ${formatMoney(fare)}` : `Ofertar ${formatMoney(total)}`}
+              variant="success"
+              loading={sending}
               disabled={expired}
               onPress={() => {
-                setCustom(total);
-                setCustomError(undefined);
-                setSheet(true);
+                hapticSoft();
+                offer(total);
               }}
             />
+            <Button label="Ignorar" variant="text" disabled={sending} onPress={ignore} />
+          </>
+        }
+      >
+        <View style={styles.head}>
+          <View style={styles.flex}>
+            <Text variant="body14" muted accessibilityRole="header">
+              Nuevo pedido · a {(request.distanceM / 1000).toFixed(1).replace('.', ',')} km
+            </Text>
+            <Text variant="amount40" maxFontSizeMultiplier={1.2}>
+              {formatMoney(fare)}
+            </Text>
           </View>
-        </ScrollView>
-
-        <View style={styles.actions}>
-          {!!error && <Text color={theme.colors.danger} accessibilityLiveRegion="polite">{error}</Text>}
-          <Button
-            label={extraBs === null ? `Aceptar ${formatMoney(fare)}` : `Ofertar ${formatMoney(total)}`}
-            loading={sending}
-            disabled={expired}
-            onPress={() => offer(total)}
-          />
-          <Button label="Ignorar" variant="secondary" disabled={sending} onPress={ignore} />
+          <View accessible={false}>
+            {timeUp ? (
+              <Text variant="body16Medium" color={theme.colors.danger} accessibilityLiveRegion="assertive">
+                Pedido vencido
+              </Text>
+            ) : (
+              <Countdown left={left} variant="amount32" color={late ? theme.colors.danger : undefined} />
+            )}
+          </View>
         </View>
-      </View>
+
+        <View style={styles.route}>
+          <View style={styles.rail} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <View style={styles.dot} />
+            <View style={styles.line} />
+            <MaterialCommunityIcons name="map-marker" size={theme.size.icon - 4} color={theme.colors.text} />
+          </View>
+          <View style={styles.flex}>
+            <Text variant="body16Medium" numberOfLines={2} accessibilityLabel={`Recogida: ${request.originText}`}>
+              {request.originText}
+            </Text>
+            <Text variant="body16Medium" numberOfLines={2} style={styles.dest} accessibilityLabel={`Destino: ${request.destinationText}`}>
+              {request.destinationText}
+            </Text>
+          </View>
+          <Text variant="body14" muted style={styles.meta}>
+            {KIND_LABEL[request.kind]}
+            {'\n'}
+            {ZONE_LABEL[request.zone]}
+          </Text>
+        </View>
+        {!!request.comment && <Text muted>Comentario: {request.comment}</Text>}
+
+        <View style={styles.counter}>
+          <Text variant="body14" muted numberOfLines={1} maxFontSizeMultiplier={1.1} style={styles.counterLabel}>
+            Contraofertar
+          </Text>
+          {counters.map((n) => (
+            <Bump key={n} label={`+${n}`} accessibilityLabel={`Contraofertar ${formatMoney(fare + n * 100)}`} selected={extraBs === n} disabled={expired} onPress={() => setExtraBs(extraBs === n ? null : n)} />
+          ))}
+          <Bump
+            label="Otro"
+            accessibilityLabel="Contraofertar otro monto"
+            disabled={expired}
+            onPress={() => {
+              setCustom(total);
+              setCustomError(undefined);
+              setSheet(true);
+            }}
+          />
+        </View>
+        {surcharge > 0 && (
+          <View style={styles.toggle}>
+            <Text variant="body14" muted style={styles.flex}>
+              Recargo por recoger lejos +{formatMoney(surcharge)}
+            </Text>
+            <Switch
+              accessibilityLabel={`Contraofertar ${formatMoney(fare + surcharge)} con recargo de recogida`}
+              value={extraBs === 'pickup'}
+              disabled={expired}
+              onValueChange={(on) => setExtraBs(on ? 'pickup' : null)}
+              trackColor={{ false: theme.colors.border, true: theme.colors.successStrong }}
+              thumbColor={theme.colors.text}
+            />
+          </View>
+        )}
+      </MapSheet>
 
       <BottomSheet visible={sheet} onClose={() => setSheet(false)} title="Tu oferta">
         {timeUp && (
@@ -224,16 +232,52 @@ function SolicitudCard({ request, receivedAt }: { request: NearbyRequest; receiv
   );
 }
 
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+// Botón de contraoferta: llena el ancho que le toca; el elegido lleva borde blanco.
+function Bump({ label, accessibilityLabel, selected, disabled, onPress }: { label: string; accessibilityLabel: string; selected?: boolean; disabled?: boolean; onPress: () => void }) {
+  const press = usePressScale();
+  return (
+    <AnimatedPressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ selected: !!selected, disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
+      style={[styles.bump, selected && styles.bumpOn, disabled && styles.bumpOff, press.style]}
+    >
+      <Text variant="body16Medium" color={disabled ? theme.colors.textMuted : undefined} maxFontSizeMultiplier={1.3}>
+        {label}
+      </Text>
+    </AnimatedPressable>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.colors.bg },
-  body: { flex: 1, paddingHorizontal: theme.size.screenPadding, paddingTop: theme.spacing.md, gap: theme.spacing.sm },
-  scroll: { gap: theme.spacing.md },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  timer: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing['2xs'] },
-  card: { gap: theme.spacing.md, padding: theme.spacing.lg, borderRadius: theme.radii.card, backgroundColor: theme.colors.surface },
-  place: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs },
   flex: { flex: 1 },
-  fare: { gap: theme.spacing['2xs'], paddingTop: theme.spacing.sm, borderTopWidth: 1, borderTopColor: theme.colors.border },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm },
-  actions: { gap: theme.spacing.xs },
+  head: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: theme.spacing.sm },
+  route: { flexDirection: 'row', alignItems: 'stretch', gap: theme.spacing.sm },
+  rail: { alignItems: 'center', paddingVertical: theme.spacing.xs },
+  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: theme.colors.primary },
+  line: { flex: 1, width: 2, marginVertical: 3, backgroundColor: theme.colors.border },
+  dest: { marginTop: theme.spacing['2xs'] },
+  meta: { alignSelf: 'center', textAlign: 'right' },
+  counter: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs },
+  counterLabel: { width: 108 },
+  bump: {
+    flex: 1,
+    minHeight: theme.size.touchMin,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: theme.radii.field,
+    backgroundColor: theme.colors.surface2,
+    borderWidth: 1,
+    borderColor: theme.colors.surface2,
+  },
+  bumpOn: { borderColor: theme.colors.text },
+  bumpOff: { opacity: 0.5 },
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, minHeight: theme.size.touchMin },
 });

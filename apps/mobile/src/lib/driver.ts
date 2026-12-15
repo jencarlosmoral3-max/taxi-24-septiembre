@@ -1,6 +1,6 @@
 // Envoltorios tipados de las RPC y tablas del conductor. Todo error sale como RideError (mensaje en español).
 import { buildApplication, parseApplication, parseRequest, parseStartResult, uploadErrorCode, type DriverApplication, type NearbyRequest, type StartResult } from './driverCore';
-import { RideError, type LatLng } from './rideCore';
+import { RideError, parsePoint, type LatLng } from './rideCore';
 import { unwrap } from './rides';
 import { supabase } from './supabase';
 
@@ -65,6 +65,13 @@ export async function setDriverLocation(p: { pos: LatLng; heading?: number | nul
 export async function getNearbyRequests(): Promise<NearbyRequest[]> {
   const rows = (await unwrap(supabase.rpc('get_nearby_requests'))) as Row[];
   return rows.map(parseRequest);
+}
+
+// Recorrido del pedido al que se ofertó: RLS deja leer un viaje con oferta propia (my_bidding_ride_ids), con las mismas columnas que ya lee el viaje asignado.
+export async function getOfferedRide(rideId: string): Promise<{ origin: LatLng | null; destination: LatLng | null; originText: string; destinationText: string } | null> {
+  const { data, error } = await supabase.from('rides').select('origin,destination,origin_text,destination_text').eq('id', rideId).maybeSingle();
+  if (error) throw new RideError(error);
+  return data ? { origin: parsePoint(data.origin), destination: parsePoint(data.destination), originText: data.origin_text || 'Recogida', destinationText: data.destination_text || 'Destino' } : null;
 }
 
 export const makeOffer = (rideId: string, priceCents: number): Promise<string> =>

@@ -38,7 +38,7 @@ El tour (A7) es la etapa 6. Los mensajes rápidos de A4 son la etapa 4: hasta en
 - Las guardas y la lógica de datos no se tocan: cambian presentación y composición.
 - La app debe servir con letra del sistema grande: si no entra, la hoja se desplaza y la acción principal queda fija abajo.
 - `expo-haptics` es nativo: exige un APK nuevo.
-- El modo demo debe recorrer todas las pantallas.
+- Las capturas ya no salen del modo demo (se quitó de la app, #93). Se hacen contra el Supabase local: `supabase start`, un pasajero y un conductor aprobado sembrados con `supabase-js` (la config local necesita `auth.email.enabled = true`, solo en la copia de trabajo), el APK release x86_64 apuntando a `http://10.0.2.2:54321` con `usesCleartextTraffic`, la sesión inyectada en `RKStorage` del emulador (sin tocar el código del producto) y el viaje movido con RPC (`create_ride`, `accept_offer`) mientras el conductor opera desde la pantalla.
 
 ## Verificación
-`pnpm typecheck`, `pnpm lint`, self-checks, y capturas en emulador a 360×640 en modo demo, con letra normal y grande, y sin animaciones. Gate de UI: `web-design-guidelines` e `impeccable audit`.
+`pnpm typecheck`, `pnpm lint`, self-checks, y capturas en emulador a 360×640 contra el Supabase local, con letra normal y grande, y sin animaciones. Gate de UI: `web-design-guidelines` e `impeccable audit`.

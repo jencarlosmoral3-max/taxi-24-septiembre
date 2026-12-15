@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 
 import { BottomSheet, Button, RatingStars, Text, TextField } from '@/components';
 import { MapScreen } from '@/components/driver/MapScreen';
+import { MapTools } from '@/components/driver/MapTools';
 import { NoMapPanel } from '@/components/driver/NoMapPanel';
 import { QuickMessages } from '@/components/QuickMessages';
 import { useSos } from '@/components/driver/useSos';
@@ -74,16 +75,13 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
   const here = ride.status === 'driver_arrived';
   const body = (
     <>
-      <Text variant="body14Medium" muted accessibilityLiveRegion="polite">
+      <Text variant="body14" muted accessibilityLiveRegion="polite">
         {here ? 'Avisamos al pasajero que llegaste' : 'Ve a recoger a'}
       </Text>
       <View style={styles.row}>
-        <View style={styles.flex}>
-          <Text variant="title20">{passenger?.name ?? 'Pasajero'}</Text>
-          <Text muted numberOfLines={1}>
-            {pickup.name}
-          </Text>
-        </View>
+        <Text variant="title24" numberOfLines={1} style={styles.flex}>
+          {passenger?.name ?? 'Pasajero'}
+        </Text>
         {passenger && (
           <View style={styles.rating}>
             <RatingStars value={rating} />
@@ -94,6 +92,12 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
             )}
           </View>
         )}
+      </View>
+      <View style={styles.row} accessible accessibilityLabel={`Recogida: ${pickup.name}`}>
+        <View style={styles.dot} />
+        <Text variant="body16Medium" numberOfLines={2} style={styles.flex}>
+          {pickup.name}
+        </Text>
       </View>
       <QuickMessages role="driver" rideId={ride.id} />
       {sosStatus}
@@ -118,25 +122,17 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
       </BottomSheet>
     </>
   );
-  // Acciones fijas abajo: con letra grande la hoja se desplaza, pero SOS y la acción principal siempre se ven.
+  // Acción principal fija abajo: con letra grande la hoja se desplaza, pero SOS y la acción principal siempre se ven.
+  const tools = <MapTools onSos={askSos} onNavigate={at ? () => openNavigation(at.lat, at.lng) : undefined} onCall={call} callDisabled={busy} />;
   const footer = (
     <>
-      <View style={styles.row}>
-        {at && <Button label="Navegar" variant="secondary" style={styles.action} onPress={() => openNavigation(at.lat, at.lng)} />}
-        <Button label="Llamar" variant="secondary" style={styles.action} onPress={call} disabled={busy} />
-        <Button label="SOS" variant="danger" style={styles.action} accessibilityLabel="SOS, enviar alerta de emergencia" onPress={askSos} />
-      </View>
       {here ? <Button label="Iniciar viaje" onPress={() => setSheet(true)} /> : <Button label="Llegué" loading={busy} onPress={() => run(() => driverArrived(ride.id), { to: 'driver_arrived', rideId: ride.id })} />}
-      <Pressable accessibilityRole="button" accessibilityLabel="Cancelar viaje" disabled={busy} onPress={ask} style={styles.cancel}>
-        <Text variant="body16Medium" color={theme.colors.danger}>
-          Cancelar viaje
-        </Text>
-      </Pressable>
+      <Button label="Cancelar viaje" variant="text" labelColor={theme.colors.danger} disabled={busy} onPress={ask} style={styles.cancel} />
     </>
   );
-  if (!at) return <NoMapPanel origin={pickup.name} footer={footer}>{body}</NoMapPanel>;
+  if (!at) return <NoMapPanel origin={pickup.name} footer={<>{tools}{footer}</>}>{body}</NoMapPanel>;
   return (
-    <MapScreen center={[at.lng, at.lat]} zoom={15} route={road ?? undefined} pins={[{ lngLat: [at.lng, at.lat], kind: 'pickup', label: `Recogida: ${pickup.name}` }]} footer={footer} sheetKey={ride.status}>
+    <MapScreen center={[at.lng, at.lat]} zoom={15} route={road ?? undefined} pins={[{ lngLat: [at.lng, at.lat], kind: 'pickup', label: `Recogida: ${pickup.name}` }]} footer={footer} above={tools} sheetKey={ride.status}>
       {body}
     </MapScreen>
   );
@@ -145,8 +141,8 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
   flex: { flex: 1 },
-  action: { flex: 1, paddingHorizontal: theme.spacing['2xs'] }, // tres botones en 360 dp: con el relleno normal "Navegar" se parte en dos lineas
+  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: theme.colors.primary },
   pin: { ...theme.typography.amount32, letterSpacing: theme.spacing.md },
   rating: { alignItems: 'flex-end' },
-  cancel: { minHeight: theme.size.touchMin, alignItems: 'center', justifyContent: 'center', marginTop: theme.spacing.xl }, // lejos del boton principal: evita cancelar sin querer
+  cancel: { marginTop: theme.spacing.xs }, // el principal queda arriba y aparte: evita cancelar sin querer
 });
