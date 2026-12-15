@@ -1,17 +1,19 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Alert, BackHandler, StyleSheet, View } from 'react-native';
 
-import { Button, Text } from '@/components';
+import { Button, CountdownBar, Dots, MapSheet, Text } from '@/components';
 import { Countdown, useCountdown } from '@/components/driver/Countdown';
 import { useSession } from '@/lib/auth';
 import { withdrawOffer } from '@/lib/driver';
+import type { NearbyRequest } from '@/lib/driverCore';
 import { useDriverPhaseGuard } from '@/lib/driverFlow';
 import { formatMoney } from '@/lib/money';
 import { rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
-import { driverRideKey, useDriverLocal, useDriverPhase, type MyOffer } from '@/lib/useDriver';
+import { RideMap } from '@/lib/rideUi';
+import { driverRideKey, nearbyKey, useDriverLocal, useDriverPhase, type MyOffer } from '@/lib/useDriver';
+import { placeOf } from '@/lib/useRide';
 import { theme } from '@/theme/theme';
 
 const CANCEL_MSG = 'Si dejas de esperar, retiramos tu oferta y el pasajero ya no la verá. Si ya la aceptó, te llevamos al viaje.';
@@ -24,7 +26,6 @@ export default function Esperando() {
 }
 
 function EsperandoView({ offerId, rideId, offered, expiresAt }: { offerId: string; rideId: string; offered: number; expiresAt: number }) {
-  const insets = useSafeAreaInsets();
   const uid = useSession()?.user.id;
   const qc = useQueryClient();
   const ignore = useDriverLocal((s) => s.ignore);
@@ -76,47 +77,59 @@ function EsperandoView({ offerId, rideId, offered, expiresAt }: { offerId: strin
     }, [ask]),
   );
 
+  const request = qc.getQueryData<NearbyRequest[]>(nearbyKey(uid))?.find((r) => r.rideId === rideId); // el pedido que se vio al ofertar: da el mapa sin otra lectura
+  const [total0] = useState(() => Math.max(0, expiresAt - Date.now())); // vigencia con la que se vio la oferta: la barra parte llena
   return (
-    <View style={[styles.root, { paddingTop: insets.top + theme.spacing['3xl'], paddingBottom: insets.bottom + theme.spacing.md }]}>
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <Text variant="title24" accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.text}>
-          Esperando al pasajero
-        </Text>
-        <Text muted style={styles.text}>
-          El pasajero está viendo tu oferta.
-        </Text>
-        <View style={styles.card}>
-          <Text variant="body14" muted>
-            Tu oferta
+    <View style={styles.root}>
+      {request && <RideMap origin={placeOf(request.origin, request.originText)!} destination={placeOf(request.destination, request.destinationText)!} route pulse panel={0.52} kind={request.kind} />}
+      <MapSheet
+        animateKey={offerId}
+        footer={
+          <>
+            <CountdownBar remainingMs={left * 1000} totalMs={Math.max(total0, left * 1000)} resetKey={offerId} />
+            <Button label="Dejar de esperar" variant="secondary" loading={busy} onPress={ask} />
+          </>
+        }
+      >
+        <View style={styles.status}>
+          <Text variant="title20" accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.flex}>
+            Esperando al pasajero
           </Text>
-          <Text variant="amount32">{formatMoney(offered)}</Text>
+          <Dots />
+        </View>
+        <View style={styles.head}>
+          <View style={styles.flex}>
+            <Text variant="body14" muted>
+              Tu oferta
+            </Text>
+            <Text variant="amount40" maxFontSizeMultiplier={1.2}>
+              {formatMoney(offered)}
+            </Text>
+          </View>
           <View style={styles.timer}>
-            <Text muted>Vence en </Text>
-            <Countdown left={left} />
+            <Text variant="body14" muted>
+              Vence en
+            </Text>
+            <Countdown left={left} variant="amount32" />
           </View>
         </View>
-      </View>
-      <Text muted style={styles.text}>
-        {CANCEL_MSG}
-      </Text>
-      <Button label="Dejar de esperar" variant="secondary" loading={busy} onPress={ask} />
+        {request && (
+          <Text muted numberOfLines={2}>
+            {request.originText} → {request.destinationText}
+          </Text>
+        )}
+        <Text variant="body14" muted>
+          {CANCEL_MSG}
+        </Text>
+      </MapSheet>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: theme.colors.bg, paddingHorizontal: theme.size.screenPadding },
-  center: { flex: 1, alignItems: 'center', gap: theme.spacing.md },
-  text: { textAlign: 'center' },
-  card: {
-    alignSelf: 'stretch',
-    alignItems: 'center',
-    gap: theme.spacing['2xs'],
-    marginTop: theme.spacing.md,
-    padding: theme.spacing.lg,
-    borderRadius: theme.radii.card,
-    backgroundColor: theme.colors.surface,
-  },
-  timer: { flexDirection: 'row', alignItems: 'center' },
+  root: { flex: 1, backgroundColor: theme.colors.bg },
+  flex: { flex: 1 },
+  status: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
+  head: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: theme.spacing.sm },
+  timer: { alignItems: 'flex-end' },
 });

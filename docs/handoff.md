@@ -3,6 +3,7 @@
 Documento vivo. Se actualiza al cerrar cada iteración o PR.
 
 ## Reanudación
+- **2026-12-15 · "El mapa manda", paso 3: conductor** (rama `feat/ui-conductor`, plan [`plan-ui-mapa-manda.md`](plan-ui-mapa-manda.md), auditoría en [`auditoria-ui-mapa-manda.md`](auditoria-ui-mapa-manda.md)). Rediseñadas `solicitud` (A5), `esperando`, `recoger`, `en-curso`, `cobro` y `ganancias`; nuevo `components/driver/MapTools` (SOS, llamar, navegar sobre la hoja). Sin cambios de guardas ni de datos. Verificado: `pnpm typecheck`, `pnpm lint`, `pnpm check` y recorrido en emulador contra el Supabase local con letra 1.0 y 1.3. **No verificado:** teléfono, TalkBack, reducir movimiento, recargo de recogida, pedido vencido, PR y CI. **Siguiente:** paso 4 (pantallas comunes).
 - **2026-12-15 · Modo demo quitado de la app móvil** (rama `refactor/sin-demo-movil`, decisión del CTO en [`decisiones.md`](decisiones.md)). Borrados `lib/demo.ts` y su check; el panel conserva su demo. Verificado: `pnpm typecheck`, `pnpm lint`, `pnpm check` en `apps/mobile` y `pnpm build` en `apps/admin`. **No verificado:** emulador/teléfono, PR y CI. Los planes [`plan-demo-movil.md`](plan-demo-movil.md) y [`auditoria-ui-demo-movil.md`](auditoria-ui-demo-movil.md) quedan solo como historia.
 - **2026-12-13 · RETOMAR AQUÍ: preparación del piloto.** Objetivo del CTO: dejar la app lista para un piloto con público, corrigiendo errores de backend y frontend.
   - **Estado (2026-12-14): todo mergeado y desplegado.**

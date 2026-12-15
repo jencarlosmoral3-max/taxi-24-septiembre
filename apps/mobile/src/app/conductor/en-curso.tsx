@@ -5,6 +5,7 @@ import { AccessibilityInfo, StyleSheet, useWindowDimensions, View } from 'react-
 
 import { Button, Text } from '@/components';
 import { MapScreen } from '@/components/driver/MapScreen';
+import { MapTools } from '@/components/driver/MapTools';
 import { NoMapPanel } from '@/components/driver/NoMapPanel';
 import { useSos } from '@/components/driver/useSos';
 import { completeRide } from '@/lib/driver';
@@ -45,10 +46,7 @@ function EnCursoSinMapa({ rideId, origin, destination, dropoff }: { rideId: stri
       destination={destination}
       footer={
         <>
-      <View style={styles.row}>
-        {dropoff && <Button label="Navegar" variant="secondary" style={styles.flex} onPress={() => openNavigation(dropoff.lat, dropoff.lng)} />}
-        <Button label="SOS" variant="danger" style={styles.flex} accessibilityLabel="SOS, enviar alerta de emergencia" onPress={askSos} />
-      </View>
+      <MapTools onSos={askSos} onNavigate={dropoff ? () => openNavigation(dropoff.lat, dropoff.lng) : undefined} />
       <Button
         label="Finalizar viaje"
         loading={busy}
@@ -105,12 +103,9 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
     <MapScreen
       center={pos}
       zoom={ZOOM}
+      above={<MapTools onSos={askSos} onNavigate={() => openNavigation(dropoff.lat, dropoff.lng)} />}
       footer={
         <>
-      <View style={styles.row}>
-        <Button label="Navegar" variant="secondary" style={styles.flex} onPress={() => openNavigation(dropoff.lat, dropoff.lng)} />
-        <Button label="SOS" variant="danger" style={styles.flex} accessibilityLabel="SOS, enviar alerta de emergencia" onPress={askSos} />
-      </View>
       <Button
         label="Finalizar viaje"
         loading={busy}
@@ -152,9 +147,11 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
         <Stat value={formatKm(leftM)} label="Distancia" />
         <Stat value={eta} label="Llegada" />
       </View>
-      <Text muted numberOfLines={1}>
-        Destino: {dropoff.name}
-      </Text>
+      {gpsAlert && (
+        <Text muted numberOfLines={1}>
+          Destino: {dropoff.name}
+        </Text>
+      )}
       {sosStatus}
     </MapScreen>
   );
@@ -163,7 +160,7 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
     <View style={styles.stat} accessible accessibilityLabel={`${label}: ${value}`}>
-      <Text variant="amount20">{value}</Text>
+      <Text variant="amount32" numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>{value}</Text>
       <Text variant="body14" muted>
         {label}
       </Text>
@@ -172,7 +169,6 @@ function Stat({ value, label }: { value: string; label: string }) {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: theme.spacing.sm },
   flex: { flex: 1 },
   sos: { padding: theme.spacing.sm, borderRadius: theme.radii.input, backgroundColor: theme.colors.surface2, borderWidth: 1, borderColor: theme.colors.danger },
   banner: {

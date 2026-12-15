@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, RatingStars, Text, TextField } from '@/components';
+import { Button, RatingStars, Rise, Text, TextField } from '@/components';
 import { QrView } from '@/components/QrView';
 import { useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
 import { formatMoney } from '@/lib/money';
@@ -72,15 +72,16 @@ function CobroView({ rideId, passengerId, offered, declared }: { rideId: string;
   useBackConfirm(paid ? 'Falta un paso' : 'Falta cobrar', paid ? 'Califica al pasajero u omite la calificación para terminar.' : 'Tienes un cobro pendiente. Termínalo desde esta pantalla.');
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + theme.spacing['3xl'], paddingBottom: insets.bottom + theme.spacing.md }]}>
+    <View style={[styles.root, { paddingTop: insets.top + theme.spacing.xl, paddingBottom: insets.bottom + theme.spacing.md }]}>
     <KeyboardAvoidingView behavior="padding" style={styles.flex}>
       {!paid ? (
         <>
           <ScrollView contentContainerStyle={styles.collect} showsVerticalScrollIndicator={false} onLayout={(e) => { box.current.view = e.nativeEvent.layout.height; fit(); }}>
+            <Rise>
             <View style={styles.inner} onLayout={(e) => { box.current.inner = e.nativeEvent.layout.height; fit(); }}>
-            <Text muted>Viaje terminado</Text>
-            <Text variant="title24" accessibilityRole="header" style={styles.text}>
-              Cobra {formatMoney(offered)}
+            <Text variant="body14" muted>Viaje terminado</Text>
+            <Text variant="amount56" maxFontSizeMultiplier={1.2} accessibilityRole="header" accessibilityLabel={`Cobra ${formatMoney(offered)}`} style={styles.text}>
+              {formatMoney(offered)}
             </Text>
             {qr ? (
               <>
@@ -107,6 +108,7 @@ function CobroView({ rideId, passengerId, offered, declared }: { rideId: string;
               </>
             )}
             </View>
+            </Rise>
           </ScrollView>
           {canDeclareQr(st) && <Button label="Recibí por QR" variant="success" onPress={() => declare('qr')} />}
           <Button label="Recibí en efectivo" variant={canDeclareQr(st) ? 'secondary' : 'success'} onPress={() => declare('cash')} />
