@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/driverCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { accountEntry, draftIsForeign, pendingApplication, applicationState, heartbeatFailure, locationIntervalMs, buildApplication, DOC_TYPE, fromYmd, toYmd, docPath, driverTag, MAX_PHOTO_BYTES, offerRemainingMs, offerExpiresAtLocal, parseApplication, parseRequest, parseStartResult, photoMeta, PHOTO_KEYS, remainingM, summarizeEarnings, uploadErrorCode } from '../driverCore.ts';
+import { accountEntry, draftIsForeign, pendingApplication, applicationState, heartbeatFailure, locationIntervalMs, buildApplication, DOC_TYPE, fromYmd, toYmd, docPath, driverTag, MAX_PHOTO_BYTES, offerRemainingMs, offerExpiresAtLocal, reanchorOffer, parseApplication, parseRequest, parseStartResult, photoMeta, PHOTO_KEYS, remainingM, summarizeEarnings, uploadErrorCode } from '../driverCore.ts';
 import { rideErrorCode, rideErrorMessage, staleMinutes, GENERIC_ERROR } from '../rideCore.ts';
 
 const UID = '11111111-2222-3333-4444-555555555555';
@@ -130,6 +130,12 @@ assert.equal(offerRemainingMs(1_000_000, 1_060_000, 5_000, 25_000), 40_000);
 assert.equal(offerRemainingMs(1_000_000, 1_060_000, 5_000, 99_000), 0);
 assert.equal(offerExpiresAtLocal(0, 50_000), null); // vencida: no reaparece como vigente
 assert.equal(offerExpiresAtLocal(40_000, 50_000), 90_000);
+// Barra de oferta: el desfase de cada lectura (<= 2 s) no reinicia; una renovación real sí.
+const a1 = reanchorOffer(undefined, 160_000, 100_000);
+assert.deepEqual(a1, { expiresAt: 160_000, totalMs: 60_000, gen: 1 });
+assert.equal(reanchorOffer(a1, 161_500, 105_000), a1);
+assert.equal(reanchorOffer(a1, 158_500, 105_000), a1);
+assert.deepEqual(reanchorOffer(a1, 225_000, 165_000), { expiresAt: 225_000, totalMs: 60_000, gen: 2 });
 // Pedido: expires_in_s del servidor.
 assert.equal(parseRequest({ ride_id: 'r', expires_in_s: 42 }).expiresInS, 42);
 // Ubicacion vieja del conductor: aviso solo pasados 60 s.

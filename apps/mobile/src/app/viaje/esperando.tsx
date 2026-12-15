@@ -4,7 +4,7 @@ import { AccessibilityInfo, Alert, StyleSheet, View } from 'react-native';
 
 import { Button, CountdownBar, Dots, MapSheet, OfferCard, Rise, Text } from '@/components';
 import { useSession } from '@/lib/auth';
-import { offerRemainingMs } from '@/lib/driverCore';
+import { offerRemainingMs, reanchorOffer, type OfferAnchor } from '@/lib/driverCore';
 import { hapticSoft } from '@/lib/haptics';
 import { KIND_LABEL } from '@/lib/labels';
 import { formatMoney } from '@/lib/money';
@@ -66,9 +66,10 @@ export default function Esperando() {
     if (selected !== null) setLockUntil(now + 1500); // `now` va hasta 1 s atrasado: el bloqueo real es de 0,5 a 1,5 s
   }
   const openId = open?.id;
-  // Vigencia con la que se vio por primera vez la oferta abierta: es el 100 % de su barra.
-  const [seen, setSeen] = useState<Record<string, number>>({});
-  if (open && seen[open.id] === undefined) setSeen({ ...seen, [open.id]: Math.max(0, open.expiresAt - now) });
+  // Vigencia con la que se vio la oferta abierta (100 % de su barra); se reancla solo si el servidor la renueva.
+  const [seen, setSeen] = useState<Record<string, OfferAnchor>>({});
+  const anchorNow = open ? reanchorOffer(seen[open.id], open.expiresAt, now) : undefined;
+  if (open && anchorNow !== seen[open.id]) setSeen({ ...seen, [open.id]: anchorNow! });
   // Háptica suave cuando llega una oferta nueva (no en la primera lectura vacía).
   const offerCount = offers.length;
   const prevCount = useRef(0);
@@ -110,7 +111,7 @@ export default function Esperando() {
         footer={
           open ? (
             <>
-              <CountdownBar remainingMs={Math.max(0, open.expiresAt - now)} totalMs={seen[open.id] ?? 0} resetKey={open.id} />
+              <CountdownBar remainingMs={Math.max(0, open.expiresAt - now)} totalMs={anchorNow?.totalMs ?? 0} resetKey={`${open.id}:${anchorNow?.gen}`} />
               <Button label={`Aceptar · ${formatMoney(open.priceCents)}`} accessibilityLabel={`Aceptar la oferta de ${open.driverName} por ${formatMoney(open.priceCents)}`} loading={accept.isPending && accept.variables === open.id} disabled={busy || locked} onPress={() => { hapticSoft(); accept.mutate(open.id); }} />
               <View style={styles.actions}>
                 <Button label="Subir +1 Bs" variant="text" accessibilityLabel="Subir tarifa un boliviano" loading={raise.isPending} disabled={busy} onPress={() => raise.mutate(ride.fareCents + 100)} style={styles.side} />
