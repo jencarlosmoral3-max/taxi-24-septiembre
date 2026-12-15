@@ -76,6 +76,7 @@ jobs:
           EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
           EXPO_PUBLIC_UNION_WHATSAPP: ${{ vars.EXPO_PUBLIC_UNION_WHATSAPP }}
+          EXPO_PUBLIC_UPDATE_URL: ${{ vars.EXPO_PUBLIC_UPDATE_URL }}
           EXPO_PUBLIC_SENTRY_DSN: ${{ vars.EXPO_PUBLIC_SENTRY_DSN }}
         run: npx expo prebuild --platform android --no-install
 
@@ -87,6 +88,7 @@ jobs:
           EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
           EXPO_PUBLIC_UNION_WHATSAPP: ${{ vars.EXPO_PUBLIC_UNION_WHATSAPP }}
+          EXPO_PUBLIC_UPDATE_URL: ${{ vars.EXPO_PUBLIC_UPDATE_URL }}
           EXPO_PUBLIC_SENTRY_DSN: ${{ vars.EXPO_PUBLIC_SENTRY_DSN }}
         run: >
           ./gradlew bundleRelease assembleRelease --no-daemon --console=plain
@@ -100,6 +102,7 @@ jobs:
           EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
           EXPO_PUBLIC_UNION_WHATSAPP: ${{ vars.EXPO_PUBLIC_UNION_WHATSAPP }}
+          EXPO_PUBLIC_UPDATE_URL: ${{ vars.EXPO_PUBLIC_UPDATE_URL }}
           EXPO_PUBLIC_SENTRY_DSN: ${{ vars.EXPO_PUBLIC_SENTRY_DSN }}
         run: |
           set -euo pipefail

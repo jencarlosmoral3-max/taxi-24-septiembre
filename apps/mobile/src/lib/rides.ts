@@ -163,3 +163,10 @@ export async function getLongStopS(): Promise<number> {
   if (error) throw new RideError(error);
   return data?.long_stop_s ?? 300;
 }
+
+// Versión mínima. Si falla lanza: React Query conserva el último dato bueno y, sin dato previo, no se bloquea.
+export async function getMinVersionCode(): Promise<number> {
+  const { data, error } = await supabase.from('app_config').select('min_android_version_code').limit(1).maybeSingle();
+  if (error) throw new RideError(error);
+  return data?.min_android_version_code ?? 0;
+}
