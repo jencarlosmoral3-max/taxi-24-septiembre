@@ -23,7 +23,7 @@ import { DriverSync } from '@/lib/useDriver';
 import { RideSync } from '@/lib/useRide';
 import { useSlow } from '@/lib/useSlow';
 import { Button, Text } from '@/components';
-import { UpdateGate } from '@/components/UpdateGate';
+import { UpdateGate, useUpdateBlocked } from '@/components/UpdateGate';
 import { useAppMode } from '@/store/appMode';
 import { useOnboarding } from '@/store/onboarding';
 import { useProfileSetup } from '@/store/profileSetup';
@@ -105,6 +105,7 @@ function Gate() {
   // Si la hidratacion expiro sin reportar, no forzar registro a quien ya lo completo.
   // En demo el perfil cuenta como completo sin escribir en useProfileSetup (no toca el estado persistido del usuario real).
   const demo = useSyncExternalStore(onDemoChange, esDemo);
+  const updateBlocked = useUpdateBlocked(!!session && !demo);
   const profileDone = useProfileSetup((s) => profileDoneFor(session?.user.id, s.nameUid, s.done)) || !profileHydrated || demo;
   const [hydrationTimedOut, setHydrationTimedOut] = useState(false);
   const storesReady = (modeHydrated && onboardingHydrated && profileHydrated) || hydrationTimedOut; // si la hidratacion no reporta en 4 s, seguir con defaults
@@ -155,7 +156,7 @@ function Gate() {
     {inApp && !demo && <PushSync />}
     {inApp && !demo && <ProfileNameSync />}
     {inApp && mode === 'passenger' && <RideSync />}
-    {inApp && mode === 'driver' && <DriverSync />}
+    {inApp && mode === 'driver' && !updateBlocked && <DriverSync />}
     {inApp && mode === 'driver' && <LocationBanner />}
     {inApp && mode === 'driver' && <DriverPhaseRedirect />}
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg, paddingTop: demo ? DEMO_BANNER_H : 0 } }}>
@@ -206,7 +207,7 @@ function Gate() {
         <Stack.Screen name="dev-components" />
       </Stack.Protected>
     </Stack>
-    {inApp && !demo && <UpdateGate />}
+    {inApp && !demo && <UpdateGate blocked={updateBlocked} />}
     {demo && (
       // Superpuesto y sin capturar toques: no tapa ningun control.
       <View pointerEvents="none" style={{ position: 'absolute', top: insets.top, left: 0, right: 0, height: DEMO_BANNER_H, zIndex: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.primary }}>

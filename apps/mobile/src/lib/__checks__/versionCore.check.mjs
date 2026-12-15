@@ -12,8 +12,8 @@ assert.equal(needsUpdate(null, 1042), false);
 assert.equal(needsUpdate(1000, undefined), false); // lectura fallida: no bloquea
 assert.equal(needsUpdate(1000, null), false);
 
-for (const r of ['/viaje/tarifa', '/viaje/esperando', '/viaje/en-camino', '/viaje/en-curso', '/viaje/fin', '/conductor/solicitud', '/conductor/esperando', '/conductor/recoger', '/conductor/en-curso', '/conductor/cobro', '/sos/abc'])
+for (const r of ['/viaje/tarifa', '/viaje/esperando', '/viaje/en-camino', '/viaje/en-curso', '/viaje/fin', '/conductor/esperando', '/conductor/recoger', '/conductor/en-curso', '/conductor/cobro', '/sos/abc'])
   assert.equal(isProtectedRoute(r), true, r);
-for (const r of ['/', '/conductor', '/perfil', '/historial', '/soporte', '/sosiego'])
+for (const r of ['/', '/conductor', '/conductor/solicitud', '/conductor/registro', '/conductor/pendiente', '/conductor/ganancias', '/perfil', '/historial', '/soporte', '/sosiego'])
   assert.equal(isProtectedRoute(r), false, r);
 console.log('versionCore ok');
