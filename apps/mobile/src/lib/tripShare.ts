@@ -5,7 +5,6 @@ import { Alert } from 'react-native';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-import { esDemo } from '@/lib/demo';
 import { rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
 import { unwrap } from '@/lib/rides';
 import { supabase } from '@/lib/supabase';
@@ -37,9 +36,8 @@ export async function limpiarShares() {
 // Viaje compartido desde este dispositivo (el indicador sobrevive al reinicio; el token no).
 export const useSharedLink = (rideId: string | undefined) => useShares((s) => (rideId ? s.shared[rideId] === true : false));
 
-// Devuelve el link del viaje, TOO_MANY_SHARES o null si no se pudo (sin red, error, demo, más de 3 s): quien llama manda el texto de respaldo.
+// Devuelve el link del viaje, TOO_MANY_SHARES o null si no se pudo (sin red, error, más de 3 s): quien llama manda el texto de respaldo.
 export function tripLink(rideId: string): Promise<string | null> {
-  if (esDemo()) return Promise.resolve(null); // en demo no se genera ningún link que parezca funcionar
   const t = useShares.getState().tokens[rideId];
   if (t) return Promise.resolve(`${SHARE_BASE_URL}#t=${t}`);
   let p = enCurso.get(rideId);

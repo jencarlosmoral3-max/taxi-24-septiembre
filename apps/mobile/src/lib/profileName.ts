@@ -3,7 +3,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 
 import { useProfileSetup } from '@/store/profileSetup';
-import { esDemo } from './demo';
 import { getMyName } from './driver';
 import { useSession } from './auth';
 import { localNameFor } from './profileNameCore';
@@ -33,7 +32,7 @@ export function ProfileNameSync(): null {
   const server = useMyName(uid).data;
   const done = useRef<string | null>(null);
   useEffect(() => {
-    if (!uid || esDemo() || server === undefined || server.trim() || !local.trim() || done.current === uid) return;
+    if (!uid || server === undefined || server.trim() || !local.trim() || done.current === uid) return;
     done.current = uid;
     fillMyName(uid, local).then(
       () => qc.setQueryData(myNameKey(uid), local.trim().slice(0, NAME_MAX)),

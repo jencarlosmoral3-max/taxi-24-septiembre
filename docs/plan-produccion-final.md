@@ -95,7 +95,7 @@ Después, un PR de base (componentes y movimiento) y uno por flujo: pasajero, co
 ## Reglas de ejecución
 - Código: subagentes Sonnet. Yo planifico, reviso los diffs y verifico.
 - Etapas sensibles: code-review + ponytail-review + security-review + review Opus. Si Codex no tiene cuota, se anota.
-- Cada RPC nueva lleva guarda de cuentas anónimas, pgTAP, tipos regenerados (`pnpm db:types`) y su versión en `apps/mobile/src/lib/demo.ts`.
+- Cada RPC nueva lleva guarda de cuentas anónimas, pgTAP, tipos regenerados (`pnpm db:types`) y, si el panel la usa, su versión en `apps/admin/src/lib/demo.ts` (la app móvil ya no tiene modo demo, ver `decisiones.md` 2026-12-15).
 - Las migraciones aplicadas no se editan. El APK ya instalado debe seguir funcionando.
 
 ## Verificación

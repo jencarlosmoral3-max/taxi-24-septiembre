@@ -5,7 +5,6 @@ import { Alert, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Button, MapSheet, RatingStars, Text, TextField } from '@/components';
 import { QrView } from '@/components/QrView';
 import { formatMoney } from '@/lib/money';
-import { esDemo } from '@/lib/demo';
 import { getQrImage, shareQr, useQrImage, useRideQr } from '@/lib/qr';
 import { rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
 import { hapticSoft } from '@/lib/haptics';
@@ -33,7 +32,6 @@ export default function Fin() {
   const [sharing, setSharing] = useState(false);
   // Nadie escanea su propia pantalla: el QR se pasa a la app del banco con el menú de compartir.
   const toBank = async () => {
-    if (esDemo()) return Alert.alert('Modo demo', 'Este QR es de ejemplo y no se puede pasar a un banco.');
     setSharing(true);
     try {
       // Se relee la ruta justo antes: si el conductor cambió o quitó su QR, no se comparte uno viejo.

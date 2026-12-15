@@ -2,7 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 
-import { activarDemo, esDemo } from '@/lib/demo';
 import { unregisterPush } from '@/lib/push';
 import { clearQrTemp, flushBeforeSignOut } from '@/lib/qr';
 import { goOfflineNow, stopBackgroundLocation, useDriverLocal } from '@/lib/useDriver';
@@ -54,59 +53,8 @@ export async function signInWithGoogle(): Promise<SignInResult> {
   }
 }
 
-// Marcador persistido mientras dura la demo: guarda el modo previo y delata una demo cortada al matar la app.
-const DEMO_KEY = 'vyro-demo-pendiente';
-// Cobros sin enviar y borrador del registro que la demo aparta (no los ve ni los envia) y devuelve al salir.
-const RESERVA_KEY = 'vyro-demo-reservado';
 // Ultima cuenta con sesion en este telefono: tras una sesion caida decide si reentra la misma (conserva modo y pendientes) u otra.
 const UID_KEY = 'vyro-uid-sesion';
-
-async function reservarPendientes() {
-  try {
-    await hidratados();
-    if ((await AsyncStorage.getItem(RESERVA_KEY)) === null) {
-      const { items } = usePendingPayments.getState();
-      const { uid, step, form, dates, photos, capturing, savedAt } = useDriverDraft.getState();
-      await AsyncStorage.setItem(RESERVA_KEY, JSON.stringify({ items, draft: { uid, step, form, dates, photos, capturing, savedAt } }));
-    }
-    usePendingPayments.getState().wipe(); // la demo parte vacia; solo se vacia si quedo guardado
-    useDriverDraft.getState().clear();
-  } catch {
-    // sin reserva no se vacia nada: se conservan, y la demo los veria (caso raro)
-  }
-}
-
-async function restaurarPendientes() {
-  try {
-    const raw = await AsyncStorage.getItem(RESERVA_KEY);
-    if (!raw) return;
-    const r = JSON.parse(raw) as { items?: Record<string, never>; draft?: Record<string, unknown> };
-    if (r.items) usePendingPayments.getState().set(r.items);
-    if (r.draft) useDriverDraft.setState(r.draft); // si era de otra cuenta, limpiarBorradorAjeno lo descarta al entrar
-    await AsyncStorage.removeItem(RESERVA_KEY);
-  } catch {
-    // queda en disco: el proximo cierre de demo lo reintenta
-  }
-}
-
-// 'sesion': hay una sesion real guardada; la demo la pisaria al salir (limpiarLocal), asi que no se entra.
-export async function entrarDemo(): Promise<'ok' | 'sesion'> {
-  try {
-    // Con token vencido y sin red getSession() devuelve null pero la sesion sigue en AsyncStorage (clave por defecto de supabase-js: sb-<host>-auth-token).
-    if ((await AsyncStorage.getAllKeys()).some((k) => /^sb-.*-auth-token$/.test(k))) return 'sesion';
-  } catch {
-    return 'sesion'; // sin poder leerlo no se sabe si hay sesion real: mejor no entrar
-  }
-  try {
-    // Si ya hay marcador (demo anterior cortada sin limpiar) se conserva: guarda el modo previo real.
-    if ((await AsyncStorage.getItem(DEMO_KEY)) === null) await AsyncStorage.setItem(DEMO_KEY, useAppMode.getState().mode);
-  } catch {
-    // sin marcador la demo funciona igual; solo no se podra limpiar si matan la app
-  }
-  await reservarPendientes();
-  activarDemo();
-  return 'ok';
-}
 
 // Privacidad: otra cuenta en el mismo telefono no debe ver recientes ni viaje anterior.
 // `modo` es el que se conserva (el elegido en el onboarding antes del login, o 'passenger').
@@ -130,11 +78,6 @@ async function limpiarLocal(modo: AppMode, conservarPendientes = false) {
   await limpiarShares(); // tokens en memoria e indicador persistido de viaje compartido
 }
 
-async function modoGuardado(): Promise<AppMode | null> {
-  const m = await AsyncStorage.getItem(DEMO_KEY).catch(() => null);
-  return m === 'driver' || m === 'passenger' ? m : null;
-}
-
 // Esperar la hidratacion: si no, restauraria los datos viejos encima de la limpieza.
 // Con tope de 4 s (igual que Gate): un store que no reporte hidratacion no debe colgar esto.
 const hidratados = () =>
@@ -147,30 +90,40 @@ const hidratados = () =>
     new Promise<void>((ok) => setTimeout(ok, 4000)),
   ]);
 
-// Si mataron la app en plena demo, los stores persistidos conservan datos ficticios: se limpian al arrancar.
-export async function limpiarDemoPendiente() {
-  if (esDemo()) return;
-  const guardado = await AsyncStorage.getItem(DEMO_KEY).catch(() => null);
-  if (guardado === null) return;
-  await hidratados();
-  if (esDemo()) return; // el usuario entro a una demo nueva mientras esperabamos
-  const { data } = await supabase.auth.getSession();
-  if (data.session) return; // sesion real: no se toca nada
-  if (esDemo()) return; // la demo pudo empezar durante el await de getSession
-  await limpiarLocal((await modoGuardado()) ?? 'passenger');
-  await restaurarPendientes();
-  await AsyncStorage.removeItem(DEMO_KEY).catch(() => {});
+// Migración de un solo uso: un APK viejo cortado en plena demo dejó en AsyncStorage la reserva (pagos sin enviar y borrador de registro REALES),
+// la marca de demo a medias y stores con datos ficticios. Se restaura lo real, se limpia lo ficticio y se borran las dos claves.
+// Se puede borrar cuando ningún APK con demo siga instalado.
+const DEMO_KEY = 'vyro-demo-pendiente';
+const RESERVA_KEY = 'vyro-demo-reservado';
+export async function migrarRestosDemo() {
+  try {
+    const [reserva, marca] = await Promise.all([AsyncStorage.getItem(RESERVA_KEY), AsyncStorage.getItem(DEMO_KEY)]);
+    if (reserva === null && marca === null) return;
+    await hidratados();
+    if (reserva) {
+      const r = JSON.parse(reserva) as { items?: Record<string, never>; draft?: Record<string, unknown> };
+      if (r.items) usePendingPayments.getState().set(r.items);
+      if (r.draft) useDriverDraft.setState(r.draft); // si era de otra cuenta, limpiarBorradorAjeno lo descarta al entrar
+    }
+    if (marca !== null) {
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) await limpiarLocal(marca === 'driver' || marca === 'passenger' ? marca : 'passenger', true); // true: no borra lo recién restaurado
+    }
+    await AsyncStorage.multiRemove([RESERVA_KEY, DEMO_KEY]);
+  } catch {
+    // las claves quedan en disco: se reintenta en el próximo arranque
+  }
 }
 
 // Sesión caída sin pasar por signOut (refresh token revocado, SIGNED_OUT): los datos de la cuenta anterior no pasan a la siguiente.
 // Un fallo de red no emite SIGNED_OUT (supabase-js conserva la sesión), así que esto no borra por quedarse sin señal.
 export async function limpiarSesionCaida() {
-  if (cerrando || esDemo()) return; // signOut() ya limpia por su cuenta; la demo no tiene sesión real
+  if (cerrando) return; // signOut() ya limpia por su cuenta
   await hidratados();
-  if (cerrando || esDemo()) return;
+  if (cerrando) return;
   const { data } = await supabase.auth.getSession();
   if (data.session) return; // ya entró una sesión nueva durante la espera: sus datos no se tocan
-  if (cerrando || esDemo()) return;
+  if (cerrando) return;
   await limpiarLocal(useAppMode.getState().mode, true); // conserva el modo: si reentra la misma cuenta sigue como conductor; otra cuenta lo restablece en limpiarBorradorAjeno
 }
 
@@ -207,15 +160,11 @@ export async function signOut() {
 }
 
 async function cerrarSesion() {
-  const demo = esDemo(); // la demo no tiene servidor: sin avisos de fuera de linea ni borrado de token
-  if (!demo && useDriverLocal.getState().online) await goOfflineNow(); // antes de cerrar la sesion: despues el servidor ya no acepta el aviso
+  if (useDriverLocal.getState().online) await goOfflineNow(); // antes de cerrar la sesion: despues el servidor ya no acepta el aviso
   await stopBackgroundLocation(); // sin sesion la tarea no podria enviar y el servicio seguiria con su aviso
-  if (!demo) await unregisterPush(); // antes de cerrar la sesion: despues el servidor ya no acepta el borrado del token
-  if (!demo) await flushBeforeSignOut(); // cobros declarados sin enviar: un intento antes de descartarlos (limpiarLocal los borra)
-  const previo = demo ? await modoGuardado() : null;
-  await supabase.auth.signOut({ scope: 'local' }); // en demo es el cierre falso: apaga la bandera
-  await limpiarLocal(previo ?? 'passenger'); // en demo se restaura el modo elegido en el onboarding antes del login
-  if (demo) await restaurarPendientes();
-  else await AsyncStorage.removeItem(UID_KEY).catch(() => {}); // cierre voluntario: nada que reconocer luego
-  if (demo) await AsyncStorage.removeItem(DEMO_KEY).catch(() => {});
+  await unregisterPush(); // antes de cerrar la sesion: despues el servidor ya no acepta el borrado del token
+  await flushBeforeSignOut(); // cobros declarados sin enviar: un intento antes de descartarlos (limpiarLocal los borra)
+  await supabase.auth.signOut({ scope: 'local' });
+  await limpiarLocal('passenger');
+  await AsyncStorage.removeItem(UID_KEY).catch(() => {}); // cierre voluntario: nada que reconocer luego
 }

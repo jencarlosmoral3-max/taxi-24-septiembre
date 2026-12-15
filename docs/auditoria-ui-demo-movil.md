@@ -1,5 +1,8 @@
 # Auditoría de UI: modo demo de la app móvil (2026-12-10)
 
+> **Obsoleto (2026-12-15):** el modo demo se quitó de la app móvil; ver `docs/decisiones.md`. Se conserva como historia.
+
+
 Gate de UI (skill `ui-workflow`) que no se corrió en el PR #66. Se corrió después, sobre el APK release y no sobre el dev client:
 - `web-design-guidelines`: reglas bajadas el 2026-12-10, aplicadas solo donde valen para React Native.
 - `impeccable audit`, en su variante nativa (`audit.native.md`).

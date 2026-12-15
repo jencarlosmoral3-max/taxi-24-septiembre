@@ -9,7 +9,6 @@ import { Alert, AppState, Platform } from 'react-native';
 import { useAppMode } from '@/store/appMode';
 import { useIsAdmin, useSession } from './auth';
 import { createRegistrar, openAction, parseKind, routeFor, startupRouteSettled, suppressInForeground } from './pushCore';
-import { esDemo } from './demo';
 import { queryClient } from './queryClient';
 import { modeSwitchGate } from './rideCore';
 import { supabase } from './supabase';
@@ -30,7 +29,7 @@ Notifications.setNotificationHandler({
   },
 });
 
-const supported = () => !esDemo() && Platform.OS === 'android' && Device.isDevice; // iOS sin APNs configurado; emulador sin Google Play no recibe
+const supported = () => Platform.OS === 'android' && Device.isDevice; // iOS sin APNs configurado; emulador sin Google Play no recibe
 
 // Solo registra el token si el permiso ya esta concedido: pedirlo es askPushPermission (con una explicacion antes).
 async function register() {

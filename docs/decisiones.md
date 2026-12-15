@@ -339,8 +339,19 @@ Riesgos aceptados del cobro con QR (revisión de seguridad, 2026-12-12):
 - **Primer uso:** despliegue del piloto (funciones `delete-account`, `admin-delete-account`, `push`; migraciones `20261212130000`, `20261213100000`, `20261213110000`; merge de #80 y #84).
 - **Sigue sin cubrir por criterio propio:** borrar o alterar datos existentes, borrar usuarios, reescribir el historial de `main` y contratar servicios.
 
+### Fuera el modo demo de la app móvil (2026-12-15)
+- **Qué:** se borró `apps/mobile/src/lib/demo.ts` (cliente Supabase falso en memoria) y `__checks__/demo.check.mjs`, el botón "Probar la app (demo)", el banner "Modo demo · datos ficticios", el QR de ejemplo, el PIN de prueba, los avisos "Modo demo" (SOS, WhatsApp, 110, compartir QR, link de viaje) y la reserva/restauración de pendientes y marcador `vyro-demo-pendiente` de `googleSignIn.ts`. `supabase` vuelve a ser el cliente real sin proxy. El panel (`apps/admin`) conserva su demo y la regla de añadir cada RPC nueva a su `demo.ts` aplica solo ahí.
+- **Quién y cuándo:** decisión del CTO, 2026-12-15.
+- **Por qué:** era una segunda implementación de todas las RPC que había que mantener en paralelo, con ramas `if (demo)` repartidas por toda la app y riesgo de que la demo tocara el estado o el servidor reales.
+- **Costo:** para la revisión de Google Play hace falta una cuenta de prueba en el Supabase real (pasajero y conductor aprobado). Las capturas de QA salen contra el Supabase local, no contra datos ficticios en el APK.
+- **Cuentas anónimas:** la demo no usaba `signInAnonymously` (no existe en la app). Quedan comprobaciones `is_anonymous` en `_layout.tsx`, `push.tsx` y `useRide.ts` que cierran sesiones anónimas viejas de APK anteriores; no se tocaron.
+- **Migración de restos:** `migrarRestosDemo` (en `googleSignIn.ts`, al arrancar) restaura los pagos y el borrador reales guardados en `vyro-demo-reservado` por un APK viejo cortado en plena demo, limpia los stores ficticios si había `vyro-demo-pendiente` y borra ambas claves. Se puede quitar cuando no quede ningún APK con demo instalado.
+- **Inicio de sesión anónimo:** sigue activo en `supabase/config.jsonc` y en el remoto; se apaga aparte (lo hace el coordinador).
+- **Verificación:** typecheck, lint, `pnpm check` de la app y build del panel. No verificado en emulador ni teléfono.
+- **Revertir:** `git revert` de los commits `refactor(mobile): quita el modo demo de la app móvil` y `fix: migra restos de demo`.
+
 ## 2026-12-15 · Retención del rastro GPS y SOS silenciado
-Salió de la auditoría. Migración `20261215100000_retencion_gps_sos.sql`. No aplicada al remoto.
+Salió de la auditoría. Migración `20261215100000_retencion_gps_sos.sql`. Aplicada al remoto el 2026-12-15 con ensayo previo (rollback); verificado en el remoto: regla nueva de `trigger_sos`, `track_points_purged` en `expire_stale`, índice creado, anon sin acceso nuevo (solo `get_shared_trip`).
 
 - **Retención de `ride_track_points`: 30 días.** `expire_stale()` (pg_cron, cada minuto) borra los puntos con `recorded_at` de más de 30 días, en lotes de 5000 (`ctid in (... limit 5000)`), con índice por `recorded_at`. Por qué: `upsert_driver_location` guarda un punto cada ~6 s en viaje (~120k filas/día con 50 conductores), ningún cliente lo lee y es ubicación personal; el plan Free tiene 500 MB. El plazo es una decisión mía, no del sindicato: **el sindicato puede pedir otro**. La purga también borra el recorrido de los viajes que tuvieron SOS; si el sindicato o la policía necesitan conservarlo, se pide otro plazo o una excepción.
 - **Cómo cambiar el plazo:** nueva migración con `create or replace function public.expire_stale()` (partir de la definición más reciente) cambiando `interval '30 days'`. Los puntos ya borrados no vuelven. `expire_stale` devuelve además `track_points_purged`.

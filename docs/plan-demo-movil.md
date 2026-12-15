@@ -1,5 +1,8 @@
 # Plan: botón demo en la app móvil (datos ficticios, pasajero + conductor)
 
+> **Obsoleto (2026-12-15):** el modo demo se quitó de la app móvil; ver `docs/decisiones.md`. Se conserva como historia.
+
+
 ## Contexto
 El CTO pidió (2026-12-10) un botón demo en la app móvil. Eligió **datos ficticios en memoria** (como el modo prueba del panel admin, `apps/admin/src/lib/demo.ts`, PR #61) y **recorrido de pasajero y conductor**. Reemplaza la decisión del 2026-12-02 (#43) que quitó el botón anónimo: aquel usaba el remoto y `anon_demo_guard` impedía pedir viajes. Objetivo: cualquiera (sindicato, revisor de Play, interesados) recorre la app completa sin cuenta y sin tocar el remoto.
 

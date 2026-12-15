@@ -81,7 +81,7 @@ Antes de repartir el APK: `sha256sum -c SHA256SUMS`. El AAB se sube a Play Conso
 ## Retirar una versión rota
 1. Panel > Configuración > "Versión mínima de la app (versionCode)": poner el `versionCode` de la primera versión buena (se ve en Perfil como `Vyro 1.0.0 (1042)`) y guardar. Cada cambio queda en `config_audit`. Poner `0` lo desactiva.
 2. Las apps con un `versionCode` menor ven "Actualiza Vyro" con un botón de descarga: `EXPO_PUBLIC_UPDATE_URL` (variable del repo, se fija al compilar) o, si falta, el WhatsApp del sindicato.
-3. Un viaje en curso y la pantalla de SOS no se bloquean; la app se bloquea cuando termina. Sin red o en modo demo tampoco bloquea.
+3. Un viaje en curso y la pantalla de SOS no se bloquean; la app se bloquea cuando termina. Sin red tampoco bloquea.
 4. Primero publica y reparte la versión buena; subir el mínimo antes deja a todos bloqueados sin dónde descargar.
 5. Una app instalada antes de esta función no tiene el bloqueo: solo protege a las que ya la incluyen.
 
