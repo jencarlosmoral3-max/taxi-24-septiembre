@@ -8,6 +8,8 @@ type Enums = Database["public"]["Enums"];
 type Conductor = Fn["admin_list_drivers"]["Returns"][number];
 type Viaje = Fn["admin_list_rides"]["Returns"][number];
 type Sos = Fn["admin_list_sos"]["Returns"][number];
+type Cuenta = Fn["admin_find_account"]["Returns"][number];
+type Telefono = Fn["admin_get_sos_phones"]["Returns"][number];
 type Err = { message: string } | null;
 type Fila = Record<string, unknown>;
 
@@ -85,11 +87,13 @@ function estadoInicial() {
     v(7, "cancelled_passenger", 700, "Av. Alemana", "Plaza 24 de Septiembre", "taxi", "urban", "Pasajero Demo Siete", 1, 1400, null),
     v(8, "expired", 1500, "Cotoca, calle demo", "Centro", "taxi", "intermunicipal", "Pasajera Ficticia Ocho", null, 3500, null),
   ];
-  const sos: (Sos & { contacto: { name: string; phone: string } })[] = [
+  const sos: (Sos & { contacto: { name: string; phone: string }; telefonos: Telefono[] })[] = [
     { id: "sos-1", created_at: hace(4), handled_at: null as never, lat: -17.7833, lng: -63.1821, ride_id: "ride-1", origin_text: "Plaza 24 de Septiembre", destination_text: "Mercado Los Pozos",
-      passenger_name: "Pasajera Ficticia Uno", driver_name: conductores[0].full_name, reporter_name: "Pasajera Ficticia Uno", service_kind: "taxi", contacto: { name: "Contacto Demo Uno", phone: "59170000091" } },
+      passenger_name: "Pasajera Ficticia Uno", driver_name: conductores[0].full_name, reporter_name: "Pasajera Ficticia Uno", service_kind: "taxi", contacto: { name: "Contacto Demo Uno", phone: "59170000091" },
+      telefonos: [{ role: "passenger", name: "Pasajera Ficticia Uno", phone: "59170000093", is_reporter: true }, { role: "driver", name: conductores[0].full_name, phone: "59170000094", is_reporter: false }] },
     { id: "sos-2", created_at: hace(2000), handled_at: hace(1990), lat: -17.79, lng: -63.17, ride_id: "ride-6", origin_text: "Mercado Abasto", destination_text: "Villa 1º de Mayo",
-      passenger_name: "Pasajera Ficticia Seis", driver_name: conductores[4].full_name, reporter_name: "Pasajera Ficticia Seis", service_kind: "moto", contacto: { name: "Contacto Demo Dos", phone: "59170000092" } },
+      passenger_name: "Pasajera Ficticia Seis", driver_name: conductores[4].full_name, reporter_name: "Pasajera Ficticia Seis", service_kind: "moto", contacto: { name: "Contacto Demo Dos", phone: "59170000092" },
+      telefonos: [{ role: "passenger", name: "Pasajera Ficticia Seis", phone: "59170000095", is_reporter: true }] },
   ];
   const t = (kind: Enums["vehicle_kind"], zone: Enums["fare_zone"], base: number, km: number, min: number, minima: number) =>
     ({ kind, zone, base_cents: base, per_km_cents: km, per_min_cents: min, min_fare_cents: minima, updated_at: hace(5000) });
@@ -100,7 +104,7 @@ function estadoInicial() {
       { kind: "taxi", search_radius_m: 3000, pickup_free_m: 1000, max_passengers: 4, updated_at: hace(5000) },
       { kind: "moto", search_radius_m: 3000, pickup_free_m: 1000, max_passengers: 1, updated_at: hace(5000) },
     ],
-    app_config: [{ id: true, offer_ttl_s: 45, ride_ttl_s: 300, long_stop_s: 300, base_cents: 500, per_km_cents: 300, per_min_cents: 50, min_fare_cents: 1000, search_radius_m: 3000, updated_at: hace(5000) }],
+    app_config: [{ id: true, offer_ttl_s: 45, ride_ttl_s: 300, long_stop_s: 300, min_android_version_code: 0, base_cents: 500, per_km_cents: 300, per_min_cents: 50, min_fare_cents: 1000, search_radius_m: 3000, updated_at: hace(5000) }],
   };
   // QR de cobro de los conductores ficticios: el 1 y el 2 tienen uno vigente, el 5 lo quitó y el resto nunca subió.
   const qrs = [
@@ -108,7 +112,13 @@ function estadoInicial() {
     { driver_id: "drv-2", path: "demo/drv-2/qr.png", updated_at: hace(90) },
     { driver_id: "drv-5", path: null as unknown as string, updated_at: hace(6000) },
   ];
-  return { solicitudes, conductores, viajes, sos, tablas, qrs };
+  // Cuentas ficticias para probar la baja: teléfono, correo o id exactos (59170000201, demo.pasajero@ejemplo.test, 59170000202, 59170000203, cta-1).
+  const cuentas: Cuenta[] = [
+    { id: "cta-1", full_name: "Pasajero Demo Ficticio", phone: "59170000201", email: "demo.pasajero@ejemplo.test", is_driver: false, is_admin: false, deleted: false },
+    { id: "cta-2", full_name: "Conductor Demo Ficticio", phone: "59170000202", email: "demo.conductor@ejemplo.test", is_driver: true, is_admin: false, deleted: false },
+    { id: "cta-3", full_name: "Admin Demo Ficticio", phone: "59170000203", email: "demo.admin@ejemplo.test", is_driver: false, is_admin: true, deleted: false },
+  ];
+  return { solicitudes, conductores, viajes, sos, tablas, qrs, cuentas };
 }
 
 let estado: ReturnType<typeof estadoInicial> | undefined;
@@ -122,7 +132,7 @@ function rpc(nombre: string, a: Args = {}) {
   const e = E();
   switch (nombre) {
     case "admin_list_sos":
-      return ok(e.sos.filter((s) => !a.p_only_open || !s.handled_at).map((s) => ({ ...s, contacto: undefined })));
+      return ok(e.sos.filter((s) => !a.p_only_open || !s.handled_at).map((s) => ({ ...s, contacto: undefined, telefonos: undefined })));
     case "admin_resolve_sos": {
       const s = e.sos.find((x) => x.id === a.p_sos_id);
       if (!s) return fallo("sos_not_found");
@@ -132,6 +142,15 @@ function rpc(nombre: string, a: Args = {}) {
     case "admin_get_sos_contact": {
       const s = e.sos.find((x) => x.id === a.p_sos_id);
       return s ? ok([s.contacto]) : fallo("sos_not_found");
+    }
+    case "admin_get_sos_phones": {
+      const s = e.sos.find((x) => x.id === a.p_sos_id);
+      return s ? ok(s.telefonos) : fallo("sos_not_found");
+    }
+    case "admin_find_account": {
+      const q = String(a.p_query ?? "").trim().toLowerCase();
+      const d = q.replace(/\D/g, "");
+      return ok(e.cuentas.filter((c) => c.id === q || (q.includes("@") ? c.email === q : d.length >= 8 && [c.phone, c.phone?.slice(3)].includes(d))));
     }
     case "admin_driver_qrs":
       return ok(e.qrs);
@@ -149,6 +168,7 @@ function rpc(nombre: string, a: Args = {}) {
       const v = e.solicitudes.find((s) => s.vehicle.id === a.p_vehicle_id)?.vehicle;
       const c = e.conductores.find((x) => x.vehicle_id === a.p_vehicle_id);
       if (!v && !c) return fallo("vehicle_not_found");
+      if ([a.p_soat_expires_at, a.p_inspection_expires_at].some((f) => typeof f === "string" && f < hoyBo())) return fallo("date_in_past");
       for (const o of [v, c]) if (o) Object.assign(o, { soat_expires_at: a.p_soat_expires_at, inspection_expires_at: a.p_inspection_expires_at });
       return ok(null);
     }
@@ -215,6 +235,17 @@ export const clienteDemo = {
   rpc: (n: string, a?: Args) => Promise.resolve(rpc(n, a)),
   from: (t: keyof Tablas & string) => new Consulta(t),
   // El QR de la demo es un dibujo marcado DEMO que ninguna cámara lee.
+  // Imita delete-account: mismas validaciones que el servidor y los mismos códigos de error en la Response de error.context.
+  functions: {
+    invoke: async (_n: string, o: { body: { user_id: string; reason: string } }) => {
+      const c = E().cuentas.find((x) => x.id === o.body.user_id);
+      const motivo = o.body.reason.trim();
+      const codigo = !c ? "target_not_found" : c.is_admin ? "target_is_admin" : motivo.length < 3 || motivo.length > 300 ? "reason_invalid" : undefined;
+      if (codigo) return { data: null, error: { message: codigo, context: new Response(JSON.stringify({ error: codigo })) } };
+      if (!c!.deleted) Object.assign(c!, { deleted: true, full_name: null, phone: null, email: null });
+      return ok({ ok: true, storage_removed: c!.is_driver ? 2 : 0, storage_failed: 0 });
+    },
+  },
   storage: { from: (b: string) => ({ createSignedUrl: async () => ok({ signedUrl: asset(b === "driver-qr" ? "/qr-ejemplo.svg" : "/documento-ejemplo.svg") }) }) },
   auth: {
     getSession: async () => ok({ session: { access_token: "demo", user: { email: "modo prueba" } } }),

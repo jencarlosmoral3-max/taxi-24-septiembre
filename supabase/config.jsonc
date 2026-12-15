@@ -476,6 +476,10 @@
     // Eliminación de cuenta: la llama el usuario autenticado desde la app.
     "delete-account": {
       "verify_jwt": true
+    },
+    // Baja pedida al sindicato (panel admin): función aparte para que el panel falle cerrado (404) si no está desplegada.
+    "admin-delete-account": {
+      "verify_jwt": true
     }
   },
 

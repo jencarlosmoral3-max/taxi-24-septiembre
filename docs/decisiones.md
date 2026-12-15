@@ -289,6 +289,16 @@ Riesgos aceptados del cobro con QR (revisión de seguridad, 2026-12-12):
 - **Tipo de archivo:** el bucket valida el mime en la subida, pero un copy posterior no vuelve a validarlo. Un objeto no es legible por pasajeros si no es el vigente con su id y versión, y la app solo dibuja imágenes.
 - **Sin versión:** `set_my_qr` rechaza un objeto sin `version` (falla en cerrado).
 
+### Baja de cuenta por el sindicato (2026-12-12)
+- **Qué:** `private.delete_account(uid)` guarda el cuerpo de la baja; `delete_my_account()` es un envoltorio sin cambios visibles. Nueva `admin_delete_account(p_user, p_reason)` (admin no anónimo, motivo 3 a 300, no a sí mismo ni a otro admin, idempotente, auditada como `account_deleted_by_admin`) y `admin_find_account(p_query)` (teléfono de contacto o correo exactos, máx. 5 filas). `delete-account` acepta `{user_id, reason}` y responde CORS; el panel tiene la sección «Bajas». Cierra el hallazgo F1 de `docs/legales-pendientes.md` (rama `feat/legales`: marcarlo resuelto al mergear).
+- **Por qué:** Play exige un canal de baja sin app y el sindicato no tenía forma de ejecutarla.
+- **Decisión de diseño:** si la cuenta ya está borrada, la RPC devuelve los archivos que sigan en Storage (reintento tras un fallo de Storage) y lo audita como `account_files_retry`. La baja propia exige cuerpo vacío; cualquier otro cuerpo (roto, array, `{}`, JSON doblemente serializado) sin `user_id` UUID da 400 y nunca cae en la baja propia. La baja exige el rol admin vigente en `auth.users` (irreversible; el JWT puede tardar 1 h en caducar). `admin_find_account` acepta también un UUID (para reintentar cuentas ya borradas) y audita cada búsqueda (`account_search`: tipo e ids, sin el teléfono ni el correo buscados).
+- **Orden de despliegue y falla cerrada:** el panel llama a una función aparte, `admin-delete-account` (la misma lógica con `adminOnly`: el cuerpo vacío es 400). Se eligió sobre un chequeo previo de capacidad porque no hay estado que pueda quedar desfasado: si la función no está desplegada, el gateway da 404 y no se borra nada, mientras que la `delete-account` vieja ignora el cuerpo y borraría al admin que llama. Orden: funciones, migración, merge del panel; reversión inversa: panel, función, migración.
+- **Riesgo:** la identidad de quien pide la baja la verifica una persona (runbook-admin); la RPC no puede comprobarla. CORS con `*` en `delete-account`: la autorización es solo el Bearer.
+- **Lo no verificado:** no aplicado al remoto ni desplegado; el panel no se probó contra la función real (solo demo y typecheck/build).
+- **Revertir:** nueva migración que borre `admin_delete_account`, `admin_find_account` y restaure el cuerpo en `delete_my_account`; redeploy de `delete-account` anterior.
+
+
 ### Permiso amplio del CTO (2026-12-12)
 - **Qué:** el CTO escribió "tienes todos mis permisos para tomar las decisiones que necesitas", en respuesta al pedido de redesplegar `delete-account` y de detener contenedores de otros proyectos.
 - **Uso que se le dio:** redeploy de `delete-account` (v2) y migración `20261212120000_driver_qr` en el remoto; `docker stop` de los 15 contenedores de otros proyectos de la máquina (erp-multitiendas, sistema-contable-tiquipaya, clarita-al-rescate, farmavida-odoo, sistema_propio, quivo-control-osrm), confirmado por el CTO ("no se está usando ahora mismo").
@@ -300,8 +310,31 @@ Riesgos aceptados del cobro con QR (revisión de seguridad, 2026-12-12):
 - **Por qué:** el repo es público (hallazgo F10 de la revisión legal).
 - **Pendiente del CTO:** decidir si se reescribe el historial (exige force push sobre `main`).
 
+### Panel del sindicato para el piloto (2026-12-13)
+- **Qué:** se quitó el aviso "Demo con datos de ejemplo" del panel real (el modo prueba sigue marcado por su barra en el Shell); la sesión del admin pasó a `sessionStorage` (y se borra la de `localStorage` al iniciar); el SOS del panel llega por el canal `admin:sos` con sondeo de 30 s de respaldo, pitido Web Audio y título de pestaña; `admin_get_sos_phones` (teléfonos de quien activó, pasajero y conductor, auditada sin números); `admin_set_vehicle_docs` audita anterior/nuevo y rechaza fechas pasadas (`date_in_past`); `admin_list_drivers` excluye cuentas eliminadas y `admin_set_driver_status` las rechaza con `invalid_state` (antes `account_deleted` solo al aprobar); el push borra el token solo si el error FCM lo identifica (UNREGISTERED, SENDER_ID_MISMATCH, INVALID_ARGUMENT sobre `message.token`).
+- **Por qué:** un admin real podía ignorar un SOS por el aviso de demo; github.io lo comparten otros sitios; el SOS no tenía forma de llamar a los involucrados; un token con SENDER_ID_MISMATCH nunca cerraba la fila.
+- **Efecto del cierre de sesión:** quien tenga la sesión vieja en `localStorage` debe volver a ingresar una vez; cerrar la pestaña cierra la sesión.
+- **Pendiente en `apps/mobile` (otro agente trabaja ahí, no tocado):** `src/lib/adminSos.ts` debe llamar `admin_get_sos_phones` además de `admin_get_sos_contact`; `src/app/sos/[id].tsx` mostrar un botón Llamar por fila (`role`, `name`, `phone`; `openUrl("tel:+" + phone)`); `src/lib/demo.ts` añadir el caso `admin_get_sos_phones`; `rideCore.ts` traducir `date_in_past` si la app llega a usarlo.
+- **Lo no verificado:** el login con Google real (solo revisado en el código de auth-js: sesión y verificador PKCE usan el `storage` configurado), el audio y el canal realtime en un navegador, el flujo contra el remoto. No aplicado al remoto.
+- **Orden de despliegue:** 1) migración `20261213100000`; 2) función `push`; 3) panel (GitHub Pages). El panel nuevo contra la base vieja falla solo al pulsar "Ver teléfonos".
+- **Revertir:** nueva migración que restaure las definiciones anteriores de las tres funciones y borre `admin_get_sos_phones`; revertir el commit del panel.
+
 ### Ubicación con Accuracy.High en vez de Balanced (2026-12-13)
 - **Qué:** todas las lecturas de ubicación de la app móvil piden `Location.Accuracy.High` (antes `Balanced`, y `High` solo en viaje).
 - **Por qué:** en Android 14 con la ubicación activa pero sin "Precisión de ubicación de Google", `Balanced` no enciende ningún proveedor GPS, `last location=null` y el conductor recibía siempre "No pudimos ponerte en línea". `High` usa red y GPS a la vez. Evidencia: emulador Android 14; no verificado en teléfono real.
 - **Costo:** mayor gasto de batería, aceptado para el piloto. Pedido por el coordinador de la sesión el 2026-12-13; confirmación del CTO pendiente de anotar.
 - **Revertir:** cambiar `Location.Accuracy.High` por `Location.Accuracy.Balanced` en `app/index.tsx`, `lib/rideUi.tsx`, `lib/useDriver.ts` (4 sitios) y `lib/useLongStop.ts`, o revertir el commit `fix(mobile): pedir ubicación con GPS y no solo por red`.
+
+### Versión mínima de la app (2026-12-14)
+- **Qué:** columna `app_config.min_android_version_code` (entero, `>= 0`, por defecto 0) editable por el admin en Configuración. La app compara su `versionCode` (`Constants.expoConfig.android.versionCode`, el mismo que muestra Perfil) con el mínimo y, si es menor, tapa todo con "Actualiza Vyro" y un botón a `EXPO_PUBLIC_UPDATE_URL` (o al WhatsApp del sindicato). Regla en `apps/mobile/src/lib/versionCore.ts`.
+- **Por qué:** poder retirar APK rotos repartidos fuera de Play (etapa 7 de `plan-produccion-final.md`).
+- **Decisiones:** sin red no bloquea (fallar abierto: no dejar a nadie sin taxi por un fallo de lectura); demo no bloquea; todo `/viaje/*`, todo `/conductor/*` (salvo la raíz `/conductor`) y `/sos/*` se excluyen por ruta (así un pedido abierto siempre puede cancelarse); el bloqueo solo se ve en los inicios y pantallas comunes. La auditoría existente (`to_jsonb(old/new)`) ya registra la columna. Lectura para `authenticated` como el resto de `app_config`; anon sin acceso.
+- **Lo no verificado:** el bloqueo en un dispositivo real; que `expoConfig.android.versionCode` llegue al APK de release (Perfil ya lo usa, pero no se probó aquí). No aplicado al remoto.
+- **Orden de despliegue:** migración `20261214100000` antes que el panel y el APK nuevos (contra la base vieja, la lectura de la app falla y no bloquea; el panel falla al cargar Configuración).
+- **Revertir:** migración que quite la columna y sus grants, y revertir el commit.
+
+### Autorización permanente de despliegue (2026-12-14)
+- **Qué:** el CTO escribió "de ahora en adelante puedes desplegar en cualquiera de los servicios necesarios si pasan tus pruebas".
+- **Cómo se aplica:** CI, pgTAP y deno en verde y gates de la regla 2 pasados; migraciones ensayadas con `rollback` antes de aplicarlas y huellas comparadas después.
+- **Primer uso:** despliegue del piloto (funciones `delete-account`, `admin-delete-account`, `push`; migraciones `20261212130000`, `20261213100000`, `20261213110000`; merge de #80 y #84).
+- **Sigue sin cubrir por criterio propio:** borrar o alterar datos existentes, borrar usuarios, reescribir el historial de `main` y contratar servicios.

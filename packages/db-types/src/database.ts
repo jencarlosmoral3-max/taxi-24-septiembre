@@ -25,14 +25,14 @@ export type Database = {
           Tables: {
             "app_config": {
                   Row: {
-                    "base_cents": number,"id": boolean,"long_stop_s": number,"min_fare_cents": number,"offer_ttl_s": number,"per_km_cents": number,"per_min_cents": number,"ride_ttl_s": number,"search_radius_m": number,"updated_at": string
+                    "base_cents": number,"id": boolean,"long_stop_s": number,"min_android_version_code": number,"min_fare_cents": number,"offer_ttl_s": number,"per_km_cents": number,"per_min_cents": number,"ride_ttl_s": number,"search_radius_m": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "base_cents": number,"id"?: boolean,"long_stop_s"?: number,"min_fare_cents": number,"offer_ttl_s"?: number,"per_km_cents": number,"per_min_cents": number,"ride_ttl_s": number,"search_radius_m": number,"updated_at"?: string
+                    "base_cents": number,"id"?: boolean,"long_stop_s"?: number,"min_android_version_code"?: number,"min_fare_cents": number,"offer_ttl_s"?: number,"per_km_cents": number,"per_min_cents": number,"ride_ttl_s": number,"search_radius_m": number,"updated_at"?: string
                   }
                   Update: {
-                    "base_cents"?: number,"id"?: boolean,"long_stop_s"?: number,"min_fare_cents"?: number,"offer_ttl_s"?: number,"per_km_cents"?: number,"per_min_cents"?: number,"ride_ttl_s"?: number,"search_radius_m"?: number,"updated_at"?: string
+                    "base_cents"?: number,"id"?: boolean,"long_stop_s"?: number,"min_android_version_code"?: number,"min_fare_cents"?: number,"offer_ttl_s"?: number,"per_km_cents"?: number,"per_min_cents"?: number,"ride_ttl_s"?: number,"search_radius_m"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -385,14 +385,27 @@ isOneToOne: false
 "admin_close_ride":
 { Args: { "p_reason": string,"p_ride_id": string }; Returns: undefined
                            },
+"admin_delete_account":
+{ Args: { "p_reason": string,"p_user": string }; Returns: (string)[]
+                           },
 "admin_driver_qrs":
 { Args: Record<PropertyKey, never>; Returns: {
               "driver_id": string,"path": string,"updated_at": string
             }[]
                            },
+"admin_find_account":
+{ Args: { "p_query": string }; Returns: {
+              "deleted": boolean,"email": string,"full_name": string,"id": string,"is_admin": boolean,"is_driver": boolean,"phone": string
+            }[]
+                           },
 "admin_get_sos_contact":
 { Args: { "p_sos_id": string }; Returns: {
               "name": string,"phone": string
+            }[]
+                           },
+"admin_get_sos_phones":
+{ Args: { "p_sos_id": string }; Returns: {
+              "is_reporter": boolean,"name": string,"phone": string,"role": string
             }[]
                            },
 "admin_get_vehicle_docs":

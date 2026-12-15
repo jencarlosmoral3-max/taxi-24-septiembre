@@ -33,12 +33,14 @@ const specs: Spec[] = [
   { key: "expiracionOfertaS", label: "Expiración de ofertas", unidad: "segundos", min: 15, max: 180, step: 1 },
   { key: "expiracionPedidoMin", label: "Expiración de pedidos", unidad: "minutos", min: 1, max: 30, step: 1 },
   { key: "paradaLargaMin", label: "Alerta de parada larga", unidad: "minutos", min: 1, max: 60, step: 1 },
+  { key: "versionMinima", label: "Versión mínima de la app (versionCode)", unidad: "número", min: 0, max: 2100000000, step: 1 },
 ];
 
 const ayudaGeneral: Record<string, string> = {
   expiracionOfertaS: "Tiempo que una oferta del conductor sigue vigente.",
   expiracionPedidoMin: "Tiempo que un pedido espera ofertas antes de cancelarse.",
   paradaLargaMin: "Minutos detenido en pleno viaje antes de avisar al pasajero y a la central.",
+  versionMinima: "Las apps con un versionCode menor ven \"Actualiza Vyro\" y no pueden usarse (un viaje en curso o un SOS no se tapan). 0 = no bloquear. El versionCode se ve en Perfil, entre paréntesis.",
 };
 
 const COL_DB = { base: "base_cents", km: "per_km_cents", min: "per_min_cents", minima: "min_fare_cents" } as const;
@@ -50,7 +52,7 @@ async function leer(): Promise<{ vals?: Record<string, string>; error?: string }
   const [tarifas, tipos, cfg] = await Promise.all([
     sb.from("fare_rates").select("*"),
     sb.from("service_kinds").select("*"),
-    sb.from("app_config").select("offer_ttl_s, ride_ttl_s, long_stop_s").single(),
+    sb.from("app_config").select("offer_ttl_s, ride_ttl_s, long_stop_s, min_android_version_code").single(),
   ]);
   const err = tarifas.error ?? tipos.error ?? cfg.error;
   if (err) return { error: mensajeError(err) };
@@ -58,6 +60,7 @@ async function leer(): Promise<{ vals?: Record<string, string>; error?: string }
     expiracionOfertaS: String(cfg.data!.offer_ttl_s),
     expiracionPedidoMin: String(cfg.data!.ride_ttl_s / 60),
     paradaLargaMin: String(cfg.data!.long_stop_s / 60),
+    versionMinima: String(cfg.data!.min_android_version_code),
   };
   for (const r of tarifas.data!) for (const c of COLS) v[`tarifa.${r.kind}.${r.zone}.${c.campo}`] = aBs(r[COL_DB[c.campo]]);
   for (const k of tipos.data!) {
@@ -141,10 +144,10 @@ export function ConfiguracionView() {
         }).eq("kind", t).select());
       }
     }
-    if (cambio(["expiracionOfertaS", "expiracionPedidoMin", "paradaLargaMin"])) {
-      await run("Tiempos y alertas", ["expiracionOfertaS", "expiracionPedidoMin", "paradaLargaMin"], sb.from("app_config").update({
+    if (cambio(["expiracionOfertaS", "expiracionPedidoMin", "paradaLargaMin", "versionMinima"])) {
+      await run("Tiempos y alertas", ["expiracionOfertaS", "expiracionPedidoMin", "paradaLargaMin", "versionMinima"], sb.from("app_config").update({
         offer_ttl_s: Math.round(num(vals.expiracionOfertaS)), ride_ttl_s: Math.round(num(vals.expiracionPedidoMin) * 60),
-        long_stop_s: Math.round(num(vals.paradaLargaMin) * 60),
+        long_stop_s: Math.round(num(vals.paradaLargaMin) * 60), min_android_version_code: Math.round(num(vals.versionMinima)),
       }).eq("id", true).select());
     }
     setOcupado(false);
@@ -258,7 +261,7 @@ export function ConfiguracionView() {
         </section>
 
         <section aria-labelledby="h-gen" className="card flex flex-col gap-6">
-          <h2 id="h-gen" className="text-lg font-semibold">Tiempos y alertas</h2>
+          <h2 id="h-gen" className="text-lg font-semibold">Tiempos, alertas y versión</h2>
           {specs.filter((s) => s.key in ayudaGeneral).map((s) => (
             <div key={s.key}>
               <label htmlFor={s.key} className="label">{s.label} ({s.unidad})</label>
