@@ -324,3 +324,9 @@ Riesgos aceptados del cobro con QR (revisión de seguridad, 2026-12-12):
 - **Por qué:** en Android 14 con la ubicación activa pero sin "Precisión de ubicación de Google", `Balanced` no enciende ningún proveedor GPS, `last location=null` y el conductor recibía siempre "No pudimos ponerte en línea". `High` usa red y GPS a la vez. Evidencia: emulador Android 14; no verificado en teléfono real.
 - **Costo:** mayor gasto de batería, aceptado para el piloto. Pedido por el coordinador de la sesión el 2026-12-13; confirmación del CTO pendiente de anotar.
 - **Revertir:** cambiar `Location.Accuracy.High` por `Location.Accuracy.Balanced` en `app/index.tsx`, `lib/rideUi.tsx`, `lib/useDriver.ts` (4 sitios) y `lib/useLongStop.ts`, o revertir el commit `fix(mobile): pedir ubicación con GPS y no solo por red`.
+
+### Autorización permanente de despliegue (2026-12-14)
+- **Qué:** el CTO escribió "de ahora en adelante puedes desplegar en cualquiera de los servicios necesarios si pasan tus pruebas".
+- **Cómo se aplica:** CI, pgTAP y deno en verde y gates de la regla 2 pasados; migraciones ensayadas con `rollback` antes de aplicarlas y huellas comparadas después.
+- **Primer uso:** despliegue del piloto (funciones `delete-account`, `admin-delete-account`, `push`; migraciones `20261212130000`, `20261213100000`, `20261213110000`; merge de #80 y #84).
+- **Sigue sin cubrir por criterio propio:** borrar o alterar datos existentes, borrar usuarios, reescribir el historial de `main` y contratar servicios.

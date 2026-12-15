@@ -4,21 +4,15 @@ Documento vivo. Se actualiza al cerrar cada iteración o PR.
 
 ## Reanudación
 - **2026-12-13 · RETOMAR AQUÍ: preparación del piloto.** Objetivo del CTO: dejar la app lista para un piloto con público, corrigiendo errores de backend y frontend.
-  - **Estado:**
+  - **Estado (2026-12-14): todo mergeado y desplegado.**
     | PR | Contenido | Estado |
     |---|---|---|
     | #81 | Viaje completo contra un Supabase real en el CI | Mergeado |
     | #77 | Firma, release y Sentry | Mergeado |
-    | #82, #86 | Correcciones móviles | Mergeados; falta la migración de #82 en el remoto |
-    | #80 | Baja de cuenta por el sindicato | Revisado; **no mergear antes de desplegar** |
-    | #84 | Panel y SOS del piloto (incluye #80) | Revisado; **no mergear antes de desplegar** |
-  - **Despliegue pendiente, en este orden** (desde el worktree `.claude/worktrees/integra`, rama `integracion/piloto`). El modo automático lo bloquea al agente: lo corre o lo autoriza el CTO.
-    1. `npx supabase functions deploy delete-account admin-delete-account --project-ref mrhwceepvcjcdntvnsgs`
-    2. Migración `20261212130000_admin_delete_account.sql`, y mergear #80.
-    3. Migración `20261213100000_panel_sos_piloto.sql`.
-    4. `npx supabase functions deploy push --project-ref mrhwceepvcjcdntvnsgs --no-verify-jwt`, y mergear #84.
-    5. Migración `20261213110000_offer_expires_in.sql`. Ensayada en el remoto con `rollback`, sin errores. Sin ella la app usa un cálculo de respaldo.
-    - Después: huellas contra el repo, advisors y una prueba del panel real. Las tres migraciones solo crean o reemplazan funciones; no tocan datos.
+    | #82, #86 | Correcciones móviles | Mergeados; migración en el remoto |
+    | #80 | Baja de cuenta por el sindicato | Mergeado y desplegado |
+    | #84 | Panel y SOS del piloto | Mergeado y desplegado |
+  - **Desplegado el 2026-12-14** (autorización permanente del CTO: desplegar si pasan las pruebas): funciones `delete-account`, `admin-delete-account` y `push` (las tres dan 401 sin cuenta o sin secreto); migraciones `20261212130000`, `20261213100000` y `20261213110000`, cada una ensayada antes con `rollback`. Huellas 91/91 iguales al repo (solo `fare_zone_for` difiere en cómo se imprime `extensions.geography`, ya pasaba antes); `anon` sigue ejecutando solo `get_shared_trip`; advisors sin avisos nuevos salvo las RPC de admin, que exigen `require_admin`. **No verificado:** el panel real con una cuenta admin (baja y SOS).
   - **Revisión:** Opus (SHIP WITH FIXES, corregido), seguridad sin hallazgos altos ni medios, `/code-review` y `/ponytail-review` sin bloqueantes. Codex: no verificado (sin cuota hasta el 2027-01-03).
   - **Probado en dos emuladores** (360×640 dp, backend local, APK combinado):
     - Viaje completo, SOS, cobro en efectivo y calificaciones.
