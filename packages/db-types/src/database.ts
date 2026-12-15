@@ -25,14 +25,14 @@ export type Database = {
           Tables: {
             "app_config": {
                   Row: {
-                    "base_cents": number,"id": boolean,"long_stop_s": number,"min_fare_cents": number,"offer_ttl_s": number,"per_km_cents": number,"per_min_cents": number,"ride_ttl_s": number,"search_radius_m": number,"updated_at": string
+                    "base_cents": number,"id": boolean,"long_stop_s": number,"min_android_version_code": number,"min_fare_cents": number,"offer_ttl_s": number,"per_km_cents": number,"per_min_cents": number,"ride_ttl_s": number,"search_radius_m": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "base_cents": number,"id"?: boolean,"long_stop_s"?: number,"min_fare_cents": number,"offer_ttl_s"?: number,"per_km_cents": number,"per_min_cents": number,"ride_ttl_s": number,"search_radius_m": number,"updated_at"?: string
+                    "base_cents": number,"id"?: boolean,"long_stop_s"?: number,"min_android_version_code"?: number,"min_fare_cents": number,"offer_ttl_s"?: number,"per_km_cents": number,"per_min_cents": number,"ride_ttl_s": number,"search_radius_m": number,"updated_at"?: string
                   }
                   Update: {
-                    "base_cents"?: number,"id"?: boolean,"long_stop_s"?: number,"min_fare_cents"?: number,"offer_ttl_s"?: number,"per_km_cents"?: number,"per_min_cents"?: number,"ride_ttl_s"?: number,"search_radius_m"?: number,"updated_at"?: string
+                    "base_cents"?: number,"id"?: boolean,"long_stop_s"?: number,"min_android_version_code"?: number,"min_fare_cents"?: number,"offer_ttl_s"?: number,"per_km_cents"?: number,"per_min_cents"?: number,"ride_ttl_s"?: number,"search_radius_m"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     

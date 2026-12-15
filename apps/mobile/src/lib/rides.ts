@@ -163,3 +163,9 @@ export async function getLongStopS(): Promise<number> {
   if (error) throw new RideError(error);
   return data?.long_stop_s ?? 300;
 }
+
+// Versión mínima: null si falla la lectura (sin red) -> la app no bloquea.
+export async function getMinVersionCode(): Promise<number | null> {
+  const { data, error } = await supabase.from('app_config').select('min_android_version_code').limit(1).maybeSingle();
+  return error ? null : (data?.min_android_version_code ?? 0);
+}

@@ -78,6 +78,13 @@ Antes de repartir el APK: `sha256sum -c SHA256SUMS`. El AAB se sube a Play Conso
 - **Riesgo:** si se borra y recrea el archivo del workflow, el contador vuelve a 1. Antes de eso, subir `VERSION_CODE_OFFSET` en el workflow por encima del último código publicado. Play rechaza (con error claro) un código repetido o menor: no hay publicación silenciosa de una versión vieja.
 - Un build local sin `ANDROID_VERSION_CODE` sale con 1 y clave de debug (lo avisa en consola): sirve para probar, no para publicar.
 
+## Retirar una versión rota
+1. Panel > Configuración > "Versión mínima de la app (versionCode)": poner el `versionCode` de la primera versión buena (se ve en Perfil como `Vyro 1.0.0 (1042)`) y guardar. Cada cambio queda en `config_audit`. Poner `0` lo desactiva.
+2. Las apps con un `versionCode` menor ven "Actualiza Vyro" con un botón de descarga: `EXPO_PUBLIC_UPDATE_URL` (variable del repo, se fija al compilar) o, si falta, el WhatsApp del sindicato.
+3. Un viaje en curso y la pantalla de SOS no se bloquean; la app se bloquea cuando termina. Sin red o en modo demo tampoco bloquea.
+4. Primero publica y reparte la versión buena; subir el mínimo antes deja a todos bloqueados sin dónde descargar.
+5. Una app instalada antes de esta función no tiene el bloqueo: solo protege a las que ya la incluyen.
+
 ## Artefactos en un repo público (decisión)
 Los artefactos de un repo público los puede bajar cualquiera con cuenta de GitHub. **Aceptable para el APK y el AAB:** son lo mismo que ya se reparte por WhatsApp o se publica en Play, no contienen secretos (la verificación del workflow falla si el bundle trae `service_role`, claves `sb_secret_`, JWT que no sean `anon`, o apunta a Supabase local), y la firma no se puede falsificar sin la clave. Se acorta la exposición con retención de 3 días. **Lo que sí queda visible:** el hash, el nombre del paquete y las claves públicas `EXPO_PUBLIC_*`, que ya van dentro de cualquier APK. **Alternativa si no te gusta:** cifrar con `gpg --symmetric` y una frase en un secreto antes de subir, o publicar directo a Play con la API (cuenta de servicio) sin dejar archivos. No implementadas; pídelo si quieres.
 

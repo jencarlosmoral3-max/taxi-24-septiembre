@@ -104,7 +104,7 @@ function estadoInicial() {
       { kind: "taxi", search_radius_m: 3000, pickup_free_m: 1000, max_passengers: 4, updated_at: hace(5000) },
       { kind: "moto", search_radius_m: 3000, pickup_free_m: 1000, max_passengers: 1, updated_at: hace(5000) },
     ],
-    app_config: [{ id: true, offer_ttl_s: 45, ride_ttl_s: 300, long_stop_s: 300, base_cents: 500, per_km_cents: 300, per_min_cents: 50, min_fare_cents: 1000, search_radius_m: 3000, updated_at: hace(5000) }],
+    app_config: [{ id: true, offer_ttl_s: 45, ride_ttl_s: 300, long_stop_s: 300, min_android_version_code: 0, base_cents: 500, per_km_cents: 300, per_min_cents: 50, min_fare_cents: 1000, search_radius_m: 3000, updated_at: hace(5000) }],
   };
   // QR de cobro de los conductores ficticios: el 1 y el 2 tienen uno vigente, el 5 lo quitó y el resto nunca subió.
   const qrs = [

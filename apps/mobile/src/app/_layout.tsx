@@ -23,6 +23,7 @@ import { DriverSync } from '@/lib/useDriver';
 import { RideSync } from '@/lib/useRide';
 import { useSlow } from '@/lib/useSlow';
 import { Button, Text } from '@/components';
+import { UpdateGate } from '@/components/UpdateGate';
 import { useAppMode } from '@/store/appMode';
 import { useOnboarding } from '@/store/onboarding';
 import { useProfileSetup } from '@/store/profileSetup';
@@ -205,6 +206,7 @@ function Gate() {
         <Stack.Screen name="dev-components" />
       </Stack.Protected>
     </Stack>
+    {inApp && !demo && <UpdateGate />}
     {demo && (
       // Superpuesto y sin capturar toques: no tapa ningun control.
       <View pointerEvents="none" style={{ position: 'absolute', top: insets.top, left: 0, right: 0, height: DEMO_BANNER_H, zIndex: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.primary }}>

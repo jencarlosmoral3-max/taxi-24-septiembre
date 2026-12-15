@@ -434,7 +434,7 @@ function tabla(nombre: string): Fila[] {
         ...CONDUCTORES.flatMap((c, i) => (['taxi', 'moto'] as const).map((kind) => ({ id: vehDe(i, kind), brand: c.brand, model: c.model, color: c.color, plate: `DEMO-${kind === 'moto' ? 2 : 1}0${i + 1}`, kind }))),
       ];
     case 'app_config':
-      return [{ long_stop_s: 300 }];
+      return [{ long_stop_s: 300, min_android_version_code: 0 }];
     default:
       return [];
   }

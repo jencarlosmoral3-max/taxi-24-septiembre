@@ -324,3 +324,11 @@ Riesgos aceptados del cobro con QR (revisión de seguridad, 2026-12-12):
 - **Por qué:** en Android 14 con la ubicación activa pero sin "Precisión de ubicación de Google", `Balanced` no enciende ningún proveedor GPS, `last location=null` y el conductor recibía siempre "No pudimos ponerte en línea". `High` usa red y GPS a la vez. Evidencia: emulador Android 14; no verificado en teléfono real.
 - **Costo:** mayor gasto de batería, aceptado para el piloto. Pedido por el coordinador de la sesión el 2026-12-13; confirmación del CTO pendiente de anotar.
 - **Revertir:** cambiar `Location.Accuracy.High` por `Location.Accuracy.Balanced` en `app/index.tsx`, `lib/rideUi.tsx`, `lib/useDriver.ts` (4 sitios) y `lib/useLongStop.ts`, o revertir el commit `fix(mobile): pedir ubicación con GPS y no solo por red`.
+
+### Versión mínima de la app (2026-12-14)
+- **Qué:** columna `app_config.min_android_version_code` (entero, `>= 0`, por defecto 0) editable por el admin en Configuración. La app compara su `versionCode` (`Constants.expoConfig.android.versionCode`, el mismo que muestra Perfil) con el mínimo y, si es menor, tapa todo con "Actualiza Vyro" y un botón a `EXPO_PUBLIC_UPDATE_URL` (o al WhatsApp del sindicato). Regla en `apps/mobile/src/lib/versionCore.ts`.
+- **Por qué:** poder retirar APK rotos repartidos fuera de Play (etapa 7 de `plan-produccion-final.md`).
+- **Decisiones:** sin red no bloquea (fallar abierto: no dejar a nadie sin taxi por un fallo de lectura); demo no bloquea; las pantallas de viaje en curso (`viaje/en-camino|en-curso|fin`, `conductor/recoger|en-curso|cobro`) y SOS se excluyen por ruta, no por estado del viaje (más simple; el bloqueo cae al salir de ellas). La auditoría existente (`to_jsonb(old/new)`) ya registra la columna. Lectura para `authenticated` como el resto de `app_config`; anon sin acceso.
+- **Lo no verificado:** el bloqueo en un dispositivo real; que `expoConfig.android.versionCode` llegue al APK de release (Perfil ya lo usa, pero no se probó aquí). No aplicado al remoto.
+- **Orden de despliegue:** migración `20261214100000` antes que el panel y el APK nuevos (contra la base vieja, la lectura de la app falla y no bloquea; el panel falla al cargar Configuración).
+- **Revertir:** migración que quite la columna y sus grants, y revertir el commit.
