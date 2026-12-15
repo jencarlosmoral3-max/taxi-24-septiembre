@@ -332,3 +332,9 @@ Riesgos aceptados del cobro con QR (revisión de seguridad, 2026-12-12):
 - **Lo no verificado:** el bloqueo en un dispositivo real; que `expoConfig.android.versionCode` llegue al APK de release (Perfil ya lo usa, pero no se probó aquí). No aplicado al remoto.
 - **Orden de despliegue:** migración `20261214100000` antes que el panel y el APK nuevos (contra la base vieja, la lectura de la app falla y no bloquea; el panel falla al cargar Configuración).
 - **Revertir:** migración que quite la columna y sus grants, y revertir el commit.
+
+### Autorización permanente de despliegue (2026-12-14)
+- **Qué:** el CTO escribió "de ahora en adelante puedes desplegar en cualquiera de los servicios necesarios si pasan tus pruebas".
+- **Cómo se aplica:** CI, pgTAP y deno en verde y gates de la regla 2 pasados; migraciones ensayadas con `rollback` antes de aplicarlas y huellas comparadas después.
+- **Primer uso:** despliegue del piloto (funciones `delete-account`, `admin-delete-account`, `push`; migraciones `20261212130000`, `20261213100000`, `20261213110000`; merge de #80 y #84).
+- **Sigue sin cubrir por criterio propio:** borrar o alterar datos existentes, borrar usuarios, reescribir el historial de `main` y contratar servicios.
