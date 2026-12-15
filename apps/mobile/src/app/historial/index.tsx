@@ -2,8 +2,8 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
-import { Button, Text } from '@/components';
-import { CommonScreen, rowStyles } from '@/components/CommonScreen';
+import { Button, Rise, Text } from '@/components';
+import { CommonScreen, Group } from '@/components/CommonScreen';
 import { formatDateTime, tripDate, tripStatus } from '@/lib/commonExtras';
 import { formatMoney } from '@/lib/money';
 import { rideErrorMessage } from '@/lib/rideCore';
@@ -35,46 +35,48 @@ export default function Historial() {
       )}
       {trips.isSuccess && list.length === 0 && (
         <View style={styles.empty}>
-          <MaterialCommunityIcons name="taxi" size={theme.size.icon * 2} color={theme.colors.textMuted} />
+          <MaterialCommunityIcons name="map-marker-path" size={theme.size.icon * 2} color={theme.colors.textMuted} />
           <Text muted style={styles.center}>
             {driver ? 'Aún no tienes viajes como conductor. Cuando completes el primero, aparecerá aquí.' : 'Aún no tienes viajes. Cuando hagas el primero, aparecerá aquí.'}
           </Text>
         </View>
       )}
-      {list.map((t) => {
-        const st = tripStatus(t.status, t.cancel_reason);
-        const date = formatDateTime(tripDate(t), false);
-        return (
-          <Pressable
-            key={t.id}
-            accessibilityRole="button"
-            accessibilityLabel={`${date}, de ${t.origin_text ?? '—'} a ${t.destination_text ?? '—'}, ${t.final_fare_cents === null ? '' : formatMoney(t.final_fare_cents) + ', '}${st.label}`}
-            onPress={() => router.push({ pathname: '/historial/[id]', params: { id: t.id } })}
-            style={({ pressed }) => [rowStyles.row, styles.trip, pressed && styles.pressed]}
-          >
-            <View style={styles.line}>
-              <Text variant="body14" muted>
-                {date}
-              </Text>
-              <Text variant="body14Medium" color={st.ok ? theme.colors.success : theme.colors.danger}>
-                {st.label}
-              </Text>
-            </View>
-            <Text variant="body16Medium">
-              {t.origin_text ?? '—'} → {t.destination_text ?? '—'}
-            </Text>
-            {t.final_fare_cents !== null && <Text variant="amount20">{formatMoney(t.final_fare_cents)}</Text>}
-          </Pressable>
-        );
-      })}
+      {list.length > 0 && (
+        <Group>
+          {list.map((t, i) => {
+            const st = tripStatus(t.status, t.cancel_reason);
+            const date = formatDateTime(tripDate(t), false);
+            return (
+              <Rise key={t.id} index={i}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${date}, de ${t.origin_text ?? '—'} a ${t.destination_text ?? '—'}, ${t.final_fare_cents === null ? '' : formatMoney(t.final_fare_cents) + ', '}${st.label}`}
+                  onPress={() => router.push({ pathname: '/historial/[id]', params: { id: t.id } })}
+                  style={({ pressed }) => [styles.trip, pressed && styles.pressed]}
+                >
+                  <View style={styles.main}>
+                    <Text variant="body16Medium" numberOfLines={2}>
+                      {t.origin_text ?? '—'} → {t.destination_text ?? '—'}
+                    </Text>
+                    <Text variant="body14" muted>
+                      {date} · <Text variant="body14Medium" color={st.ok ? theme.colors.success : theme.colors.danger}>{st.label}</Text>
+                    </Text>
+                  </View>
+                  {t.final_fare_cents !== null && <Text variant="amount20">{formatMoney(t.final_fare_cents)}</Text>}
+                </Pressable>
+              </Rise>
+            );
+          })}
+        </Group>
+      )}
     </CommonScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  trip: { flexDirection: 'column', alignItems: 'stretch', gap: theme.spacing['2xs'] },
-  line: { flexDirection: 'row', justifyContent: 'space-between' },
-  pressed: { opacity: 0.8 },
+  trip: { minHeight: theme.size.ctaHeight + theme.spacing.md, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md, padding: theme.spacing.md },
+  main: { flex: 1, gap: theme.spacing['2xs'] },
+  pressed: { backgroundColor: theme.colors.surface2 },
   empty: { alignItems: 'center', gap: theme.spacing.md, paddingVertical: theme.spacing['4xl'] },
   center: { textAlign: 'center' },
 });

@@ -7,7 +7,8 @@ export const theme = {
     border: '#3A3A3A',
     primary: '#F6C200',
     onPrimary: '#191919',
-    danger: '#FF3B30', // texto/icono sobre fondo oscuro
+    // Texto/icono sobre fondo oscuro. Razón de contraste (WCAG): 6,04:1 sobre bg #191919, 5,34:1 sobre surface #242424 y 4,67:1 sobre surface2 #2E2E2E (AA pide 4,5). El #FF3B30 anterior daba 4,38:1 sobre surface.
+    danger: '#FF6459',
     dangerStrong: '#D92D20', // relleno con texto blanco
     success: '#1FA05A',
     successStrong: '#178048',

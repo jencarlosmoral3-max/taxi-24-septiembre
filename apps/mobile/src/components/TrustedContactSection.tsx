@@ -75,8 +75,10 @@ export function TrustedContactSection() {
               +591 {contact.phone}
             </Text>
           </View>
-          <Button label="Editar contacto" variant="secondary" onPress={edit} />
-          <Button label="Quitar contacto" variant="secondary" loading={clearContact.isPending} onPress={remove} />
+          <View style={styles.pair}>
+            <Button label="Editar" accessibilityLabel="Editar contacto" variant="secondary" onPress={edit} style={styles.half} />
+            <Button label="Quitar" accessibilityLabel="Quitar contacto" variant="secondary" loading={clearContact.isPending} onPress={remove} style={styles.half} />
+          </View>
         </>
       )}
       {failed && (
@@ -89,5 +91,7 @@ export function TrustedContactSection() {
 }
 
 const styles = StyleSheet.create({
+  pair: { flexDirection: 'row', gap: theme.spacing.sm },
+  half: { flex: 1 },
   card: { gap: theme.spacing.sm, padding: theme.spacing.md, borderRadius: theme.radii.card, backgroundColor: theme.colors.surface },
 });

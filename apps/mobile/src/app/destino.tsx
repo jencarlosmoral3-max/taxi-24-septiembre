@@ -1,10 +1,11 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, Text, TextField } from '@/components';
+import { Button, RoundButton, Text, TextField } from '@/components';
 import { geoSearch, httpStatus } from '@/lib/geo';
 import { SAVED_KINDS, SAVED_LABEL, useTripDraft, type Place } from '@/store/tripDraft';
 import { theme } from '@/theme/theme';
@@ -53,13 +54,19 @@ export default function Destino() {
     status = 'No encontramos ese lugar.';
   }
 
+  const icon = (name: React.ComponentProps<typeof MaterialCommunityIcons>['name']) => <MaterialCommunityIcons name={name} size={theme.size.icon + 2} color={theme.colors.textMuted} />;
   return (
-    <View style={[styles.container, { paddingTop: insets.top + theme.spacing.md, paddingBottom: insets.bottom }]}>
+    <View style={[styles.container, { paddingTop: insets.top + theme.spacing.xs, paddingBottom: insets.bottom }]}>
       <View style={styles.head}>
-        <Button label="Volver" variant="secondary" onPress={() => router.back()} />
+        <View style={styles.bar}>
+          <RoundButton icon="arrow-left" label="Volver" onPress={() => router.back()} />
+          <Text variant="title20" accessibilityRole="header" style={styles.flex}>
+            ¿A dónde vas?
+          </Text>
+        </View>
         <TextField
           label="Destino"
-          placeholder="¿A dónde vas?"
+          placeholder="Busca una calle o un lugar"
           value={text}
           onChangeText={setText}
           autoFocus
@@ -81,7 +88,6 @@ export default function Destino() {
         )}
         {enabled && search.isError && !rateLimited && <Button label="Reintentar" variant="secondary" onPress={() => search.refetch()} />}
         {!enabled && recents.length === 0 && <Text muted>Escribe al menos 3 letras o fija el punto en el mapa.</Text>}
-        <Button label="Fijar en el mapa" variant="secondary" onPress={() => router.push('/fijar-destino')} />
       </View>
       <FlatList
         keyboardShouldPersistTaps="handled"
@@ -89,9 +95,13 @@ export default function Destino() {
         data={enabled ? (results ?? []) : recents}
         keyExtractor={(p, i) => `${p.lat},${p.lng},${i}`}
         ListHeaderComponent={
-          enabled ? undefined : (
-            <View>
-              {SAVED_KINDS.map((k) => {
+          <View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Fijar en el mapa" onPress={() => router.push('/fijar-destino')} style={styles.row}>
+              {icon('map-marker-radius-outline')}
+              <Text variant="body16Medium" color={theme.colors.primary} style={styles.flex}>Fijar en el mapa</Text>
+            </Pressable>
+            {!enabled &&
+              SAVED_KINDS.map((k) => {
                 const p = saved[k];
                 const label = SAVED_LABEL[k];
                 return (
@@ -102,8 +112,11 @@ export default function Destino() {
                       onPress={() => (p ? pick(p) : router.push({ pathname: '/fijar-destino', params: { guardar: k } }))}
                       style={styles.savedMain}
                     >
-                      <Text variant="body16Medium" numberOfLines={1} muted={!p}>{p ? label : `Agregar ${label.toLowerCase()}`}</Text>
-                      {!!p?.address && <Text variant="body14" muted numberOfLines={1}>{p.address}</Text>}
+                      {icon(k === 'home' ? 'home-outline' : 'briefcase-outline')}
+                      <View style={styles.flex}>
+                        <Text variant="body16Medium" numberOfLines={1} muted={!p}>{p ? label : `Agregar ${label.toLowerCase()}`}</Text>
+                        {!!p?.address && <Text variant="body14" muted numberOfLines={1}>{p.address}</Text>}
+                      </View>
                     </Pressable>
                     {p && (
                       <Pressable
@@ -118,14 +131,16 @@ export default function Destino() {
                   </View>
                 );
               })}
-              {recents.length > 0 && <Text variant="body14Medium" muted style={styles.section}>Recientes</Text>}
-            </View>
-          )
+            {!enabled && recents.length > 0 && <Text variant="body14Medium" muted style={styles.section}>Recientes</Text>}
+          </View>
         }
         renderItem={({ item }) => (
           <Pressable accessibilityRole="button" accessibilityLabel={`${item.name}. ${item.address}`} onPress={() => pick(item)} style={styles.row}>
-            <Text variant="body16Medium" numberOfLines={1}>{item.name}</Text>
-            {!!item.address && <Text variant="body14" muted numberOfLines={1}>{item.address}</Text>}
+            {icon(enabled ? 'map-marker-outline' : 'history')}
+            <View style={styles.flex}>
+              <Text variant="body16Medium" numberOfLines={1}>{item.name}</Text>
+              {!!item.address && <Text variant="body14" muted numberOfLines={1}>{item.address}</Text>}
+            </View>
           </Pressable>
         )}
       />
@@ -135,18 +150,22 @@ export default function Destino() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.bg },
+  flex: { flex: 1 },
   head: { gap: theme.spacing.xs, paddingHorizontal: theme.size.screenPadding, paddingBottom: theme.spacing.sm },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, marginLeft: -theme.spacing.xs },
   section: { paddingHorizontal: theme.size.screenPadding, paddingVertical: theme.spacing.xs },
   row: {
-    minHeight: theme.size.touchMin,
-    justifyContent: 'center',
+    minHeight: theme.size.ctaHeight,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.md,
     paddingHorizontal: theme.size.screenPadding,
-    paddingVertical: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: theme.colors.border,
   },
   savedRow: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.border },
-  savedMain: { flex: 1, minHeight: theme.size.touchMin, justifyContent: 'center', paddingLeft: theme.size.screenPadding, paddingVertical: theme.spacing.sm },
+  savedMain: { flex: 1, minHeight: theme.size.ctaHeight, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md, paddingLeft: theme.size.screenPadding, paddingVertical: theme.spacing.xs },
   savedEdit: { minHeight: theme.size.touchMin, justifyContent: 'center', paddingHorizontal: theme.size.screenPadding },
   dim: { opacity: 0.5 },
 });

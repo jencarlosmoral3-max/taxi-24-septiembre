@@ -18,3 +18,4 @@ export { VyroMap } from './VyroMap';
 export { tabBarOptions } from './tabBarOptions';
 export { Text } from './Text';
 export { TextField } from './TextField';
+export { TripRoute } from './TripRoute';

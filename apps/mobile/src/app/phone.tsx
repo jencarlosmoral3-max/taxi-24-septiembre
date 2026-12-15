@@ -1,13 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Alert } from 'react-native';
 
-import { Button, isValidBoMobile, PhoneField, Text } from '@/components';
+import { Button, isValidBoMobile, PhoneField } from '@/components';
+import { StepScreen } from '@/components/CommonScreen';
 import { useSession } from '@/lib/auth';
 import { signOut } from '@/lib/googleSignIn';
 import { supabase } from '@/lib/supabase';
-import { theme } from '@/theme/theme';
 
 const INVALID = 'Ingresa un celular válido: 8 dígitos que empiecen con 6 o 7.';
 
@@ -22,7 +21,6 @@ function messageFor(e: { code?: string; message?: string }) {
 }
 
 export default function Phone() {
-  const insets = useSafeAreaInsets();
   const userId = useSession()?.user.id;
   const qc = useQueryClient();
   const [digits, setDigits] = useState('');
@@ -48,38 +46,25 @@ export default function Phone() {
   const error = serverError ?? (digits.length === 8 && !valid ? INVALID : undefined);
 
   return (
-    <KeyboardAvoidingView
-      behavior="padding"
-      style={[styles.container, { paddingTop: insets.top + theme.spacing['3xl'], paddingBottom: Math.max(insets.bottom, theme.spacing.md) + theme.spacing.xl }]}
+    <StepScreen
+      title="Tu celular"
+      subtitle="Lo verá el conductor o el pasajero solo cuando tengas un viaje asignado."
+      footer={
+        <>
+          <Button label="Continuar" loading={save.isPending} disabled={!valid} onPress={() => save.mutate()} />
+          <Button label="Cerrar sesión" variant="text" onPress={confirmSignOut} />
+        </>
+      }
     >
-      <View style={styles.body}>
-        <Text variant="title24">Tu celular</Text>
-        <Text muted>Lo verá el conductor o el pasajero solo cuando tengas un viaje asignado.</Text>
-        <PhoneField
-          value={digits}
-          onChange={(d) => {
-            setDigits(d);
-            setServerError(null);
-          }}
-          error={error}
-          onSubmit={() => valid && !save.isPending && save.mutate()}
-        />
-      </View>
-      <View style={styles.actions}>
-        <Button
-          label="Continuar"
-          loading={save.isPending}
-          disabled={!valid}
-          onPress={() => save.mutate()}
-        />
-        <Button label="Cerrar sesión" variant="secondary" onPress={confirmSignOut} />
-      </View>
-    </KeyboardAvoidingView>
+      <PhoneField
+        value={digits}
+        onChange={(d) => {
+          setDigits(d);
+          setServerError(null);
+        }}
+        error={error}
+        onSubmit={() => valid && !save.isPending && save.mutate()}
+      />
+    </StepScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: theme.colors.bg, paddingHorizontal: theme.size.screenPadding, justifyContent: 'space-between' },
-  body: { gap: theme.spacing.md },
-  actions: { gap: theme.spacing.sm },
-});

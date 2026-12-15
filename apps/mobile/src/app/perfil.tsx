@@ -1,13 +1,12 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
-import { Text } from '@/components';
+import { Button, Text } from '@/components';
 import { MyQrSection } from '@/components/driver/MyQrSection';
 import { TrustedContactSection } from '@/components/TrustedContactSection';
-import { CommonScreen, rowStyles } from '@/components/CommonScreen';
+import { CommonScreen, Group, ListRow } from '@/components/CommonScreen';
 import { maskPhone } from '@/lib/commonExtras';
 import { modeSwitchGate } from '@/lib/rideCore';
 import { useActiveRide } from '@/lib/useRide';
@@ -25,19 +24,6 @@ const MODES: { mode: AppMode; label: string }[] = [
   { mode: 'passenger', label: 'Pasajero' },
   { mode: 'driver', label: 'Conductor' },
 ];
-
-function Row({ icon, label, onPress, danger, busy }: { icon: React.ComponentProps<typeof MaterialCommunityIcons>['name']; label: string; onPress: () => void; danger?: boolean; busy?: boolean }) {
-  const color = danger ? theme.colors.danger : theme.colors.text;
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!busy, busy: !!busy }} disabled={busy} onPress={onPress} style={({ pressed }) => [rowStyles.row, (pressed || busy) && styles.pressed]}>
-      {busy ? <ActivityIndicator color={color} /> : <MaterialCommunityIcons name={icon} size={theme.size.icon} color={color} />}
-      <Text variant="body16Medium" color={color} style={rowStyles.grow}>
-        {label}
-      </Text>
-      {!danger && <MaterialCommunityIcons name="chevron-right" size={theme.size.icon} color={theme.colors.textMuted} />}
-    </Pressable>
-  );
-}
 
 export default function Perfil() {
   const router = useRouter();
@@ -126,11 +112,19 @@ export default function Perfil() {
       ],
     );
 
+  const initial = (name.trim()[0] ?? 'V').toUpperCase();
   return (
     <CommonScreen title="Perfil y ajustes">
       <View style={styles.head}>
-        <Text variant="title20">{name}</Text>
-        <Text muted accessibilityLabel={phone ? `Teléfono terminado en ${phone.replace(/\D/g, '').slice(-3)}` : undefined}>{phone ? `Teléfono de contacto: ${maskPhone(phone)}` : 'Sin teléfono de contacto'}</Text>
+        <View style={styles.avatar} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          <Text variant="title20" color={theme.colors.onPrimary}>
+            {initial}
+          </Text>
+        </View>
+        <View style={styles.who}>
+          <Text variant="title18" numberOfLines={2}>{name}</Text>
+          <Text variant="body14" muted accessibilityLabel={phone ? `Teléfono terminado en ${phone.replace(/\D/g, '').slice(-3)}` : undefined}>{phone ? maskPhone(phone) : 'Sin teléfono de contacto'}</Text>
+        </View>
       </View>
 
       <View style={styles.segment} accessibilityRole="radiogroup" accessibilityLabel="Modo de la app">
@@ -148,15 +142,17 @@ export default function Perfil() {
 
       {mode === 'passenger' && <TrustedContactSection />}
       {mode === 'driver' && approved && <MyQrSection />}
-      <Row icon="history" label="Historial" onPress={() => router.push('/historial')} />
-      <Row icon="lifebuoy" label="Soporte" onPress={() => router.push('/soporte')} />
-      <Row icon="logout" label="Cerrar sesión" onPress={confirmSignOut} />
-      <Row icon="account-remove" label={deleting ? 'Eliminando…' : 'Eliminar cuenta'} onPress={confirmDelete} danger busy={deleting} />
+      <Group>
+        <ListRow icon="history" label="Historial" onPress={() => router.push('/historial')} />
+        <ListRow icon="lifebuoy" label="Soporte" onPress={() => router.push('/soporte')} />
+        <ListRow icon="logout" label="Cerrar sesión" onPress={confirmSignOut} />
+      </Group>
       {deleteError && (
         <Text variant="body14" accessibilityRole="alert" color={theme.colors.danger}>
           {deleteError}
         </Text>
       )}
+      <Button label="Eliminar cuenta" variant="text" labelColor={theme.colors.danger} loading={deleting} onPress={confirmDelete} />
 
       <Text variant="body14" muted style={styles.version}>
         Vyro {Constants.expoConfig?.version ?? ''}{Constants.expoConfig?.android?.versionCode ? ` (${Constants.expoConfig.android.versionCode})` : ''}
@@ -165,11 +161,13 @@ export default function Perfil() {
   );
 }
 
+const AVATAR = theme.size.touchMin + theme.spacing.xs;
 const styles = StyleSheet.create({
-  head: { gap: theme.spacing['2xs'], paddingVertical: theme.spacing.md },
-  segment: { flexDirection: 'row', backgroundColor: theme.colors.surface, borderRadius: theme.radii.pill, padding: theme.spacing['2xs'], marginBottom: theme.spacing.xs },
+  head: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md },
+  avatar: { width: AVATAR, height: AVATAR, borderRadius: theme.radii.pill, backgroundColor: theme.colors.primary, alignItems: 'center', justifyContent: 'center' },
+  who: { flex: 1 },
+  segment: { flexDirection: 'row', backgroundColor: theme.colors.surface, borderRadius: theme.radii.pill, padding: theme.spacing['2xs'] },
   seg: { flex: 1, minHeight: theme.size.touchMin, alignItems: 'center', justifyContent: 'center', borderRadius: theme.radii.pill },
   segOn: { backgroundColor: theme.colors.primary },
-  pressed: { opacity: 0.8 },
-  version: { textAlign: 'center', marginTop: theme.spacing.md },
+  version: { textAlign: 'center' },
 });

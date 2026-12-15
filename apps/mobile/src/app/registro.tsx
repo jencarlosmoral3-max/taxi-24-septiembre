@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text, TextField } from '@/components';
+import { StepScreen } from '@/components/CommonScreen';
 import { useSession } from '@/lib/auth';
 import { fillMyName, NAME_MAX, useMyName } from '@/lib/profileName';
 import { rideErrorMessage } from '@/lib/rideCore';
@@ -55,31 +56,29 @@ export default function Registro() {
   }
 
   return (
-    <KeyboardAvoidingView
-      behavior="padding"
-      style={[styles.container, { paddingTop: insets.top + theme.spacing['3xl'], paddingBottom: Math.max(insets.bottom, theme.spacing.md) + theme.spacing.xl }]}
+    <StepScreen
+      title="¿Cómo te llamamos?"
+      subtitle="Tu nombre ayuda a que el conductor te reconozca en el punto de recogida."
+      footer={
+        <>
+          <Button label={error ? 'Reintentar' : 'Continuar'} disabled={!valid} loading={saving} onPress={save} />
+          <Button label={error ? 'Continuar sin guardar' : 'Omitir'} variant="text" disabled={saving} onPress={() => uid && finish(error ? clean : undefined, uid)} />
+        </>
+      }
     >
-      <View style={styles.body}>
-        <Text variant="title24" accessibilityRole="header">¿Cómo te llamamos?</Text>
-        <Text muted>Tu nombre ayuda a que el conductor te reconozca en el punto de recogida.</Text>
-        <TextField
-          label="Nombre"
-          placeholder="Tu nombre"
-          value={name}
-          onChangeText={setName}
-          autoCapitalize="words"
-          autoComplete="name"
-          maxLength={NAME_MAX}
-          returnKeyType="done"
-          onSubmitEditing={save}
-        />
-        {error && <Text accessibilityRole="alert" color={theme.colors.danger}>{error}</Text>}
-      </View>
-      <View style={styles.actions}>
-        <Button label={error ? 'Reintentar' : 'Continuar'} disabled={!valid} loading={saving} onPress={save} />
-        <Button label={error ? 'Continuar sin guardar' : 'Omitir'} variant="secondary" disabled={saving} onPress={() => uid && finish(error ? clean : undefined, uid)} />
-      </View>
-    </KeyboardAvoidingView>
+      <TextField
+        label="Nombre"
+        placeholder="Tu nombre"
+        value={name}
+        onChangeText={setName}
+        autoCapitalize="words"
+        autoComplete="name"
+        maxLength={NAME_MAX}
+        returnKeyType="done"
+        onSubmitEditing={save}
+      />
+      {error && <Text accessibilityRole="alert" color={theme.colors.danger}>{error}</Text>}
+    </StepScreen>
   );
 }
 

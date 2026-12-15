@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, KeyboardAvoidingView, Linking, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, DateField, Text, TextField } from '@/components';
+import { Button, DateField, RoundButton, Text, TextField } from '@/components';
 import { PHOTO_LABELS, PhotoSlot } from '@/components/driver/PhotoSlot';
 import { useSession } from '@/lib/auth';
 import { myNameKey, useMyName } from '@/lib/profileName';
@@ -414,15 +414,7 @@ function RegistroForm({ base, ignoreDraft }: { base: { form: Form; photos: Photo
   return (
     <KeyboardAvoidingView behavior="padding" style={[styles.root, { paddingTop: insets.top + theme.spacing.xs }]}>
       <View style={styles.header}>
-        {step > 0 ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Paso anterior" onPress={back} style={styles.back}>
-            <MaterialCommunityIcons name="arrow-left" size={theme.size.icon * 1.2} color={theme.colors.text} />
-          </Pressable>
-        ) : (
-          <Pressable accessibilityRole="button" accessibilityLabel="Cerrar registro" onPress={exit} style={styles.back}>
-            <MaterialCommunityIcons name="close" size={theme.size.icon * 1.2} color={theme.colors.text} />
-          </Pressable>
-        )}
+        <RoundButton icon={step > 0 ? 'arrow-left' : 'close'} label={step > 0 ? 'Paso anterior' : 'Cerrar registro'} onPress={step > 0 ? back : exit} />
         <View style={styles.flex}>
           <Text variant="body14Medium" muted accessibilityLabel={`Paso ${step + 1} de ${TITLES.length}`}>
             Paso {step + 1}/{TITLES.length}
@@ -505,8 +497,7 @@ function RegistroForm({ base, ignoreDraft }: { base: { form: Form; photos: Photo
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.colors.bg },
-  header: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs, paddingHorizontal: theme.spacing.xs },
-  back: { width: theme.size.touchMin, height: theme.size.touchMin, alignItems: 'center', justifyContent: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, paddingHorizontal: theme.spacing.sm },
   flex: { flex: 1, paddingRight: theme.size.screenPadding, gap: theme.spacing['2xs'] },
   bars: { flexDirection: 'row', gap: theme.spacing['2xs'] },
   bar: { flex: 1, height: theme.size.handleHeight, borderRadius: theme.radii.pill, backgroundColor: theme.colors.border },
@@ -518,6 +509,6 @@ const styles = StyleSheet.create({
     borderRadius: theme.radii.input, backgroundColor: theme.colors.surface2, borderWidth: 1, borderColor: theme.colors.border,
   },
   choiceOn: { borderColor: theme.colors.primary },
-  footer: { paddingHorizontal: theme.size.screenPadding, paddingTop: theme.spacing.sm, gap: theme.spacing.xs },
+  footer: { paddingHorizontal: theme.size.screenPadding, paddingTop: theme.spacing.sm, gap: theme.spacing.xs, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.border },
   loading: { justifyContent: 'center', gap: theme.spacing.md, padding: theme.size.screenPadding },
 });
