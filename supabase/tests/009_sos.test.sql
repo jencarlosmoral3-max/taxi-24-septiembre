@@ -1,5 +1,5 @@
 begin;
-select plan(33);
+select plan(35);
 
 -- Usuarios: pasajeros a1, b1; conductores d1 (viaje R1 con a1), d2 (oferta rechazada en R2 de b1), d3 pendiente.
 create function pg_temp.id(p text) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-0000000000' || p)::uuid $$;
@@ -98,14 +98,18 @@ select isnt(pg_temp.g('sx'), pg_temp.g('ult'), 'último resuelto: devuelve un id
 reset role;
 select is((select count(*)::int from public.sos_events where user_id = pg_temp.id('b1')), 6, 'último resuelto: se creó el sexto');
 select is((select count(*)::int from private.push_outbox where kind = 'sos' and payload->>'event_id' = pg_temp.g('sx')::text and user_id = pg_temp.id('ad')), 1, 'último resuelto: se encoló el push al admin');
--- Tope duro: 20 en la última hora devuelven el último id aunque estén resueltos.
+-- Tope duro: 20 en la última hora con el último abierto devuelven ese id; con el último atendido se crea uno nuevo.
 insert into public.sos_events (user_id, client_event_id, created_at, handled_at, handled_by)
 select pg_temp.id('b1'), gen_random_uuid(), now() - interval '20 minutes', now(), pg_temp.id('ad') from generate_series(1, 14) g;
+select pg_temp.login(pg_temp.id('b1'));
+select is(public.trigger_sos(-63.18, -17.78, gen_random_uuid()), pg_temp.g('sx'), 'tope de 20 por hora, último abierto: devuelve el último id');
+reset role;
+select is((select count(*)::int from public.sos_events where user_id = pg_temp.id('b1')), 20, 'tope de 20 por hora, último abierto: no crea el 21.º');
 update public.sos_events set handled_at = now(), handled_by = pg_temp.id('ad') where id = pg_temp.g('sx');
 select pg_temp.login(pg_temp.id('b1'));
-select is(public.trigger_sos(-63.18, -17.78, gen_random_uuid()), pg_temp.g('sx'), 'tope de 20 por hora: devuelve el último id');
+select isnt(public.trigger_sos(-63.18, -17.78, gen_random_uuid()), pg_temp.g('sx'), 'con 20 en una hora y el último atendido: id nuevo');
 reset role;
-select is((select count(*)::int from public.sos_events where user_id = pg_temp.id('b1')), 20, 'tope de 20 por hora: no crea el 21.º');
+select is((select count(*)::int from public.sos_events where user_id = pg_temp.id('b1')), 21, 'con 20 en una hora y el último atendido: se creó el 21.º');
 select pg_temp.login(pg_temp.id('e9'));
 select throws_ok($$select public.trigger_sos(-63.18, -17.78, gen_random_uuid())$$, '42501', 'not_allowed', 'sin perfil rechazado');
 

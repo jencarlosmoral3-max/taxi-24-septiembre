@@ -29,10 +29,10 @@ begin
   select s.id into v_id from public.sos_events s where s.user_id = v_uid and s.client_event_id = p_client_event_id;
   if found then return v_id; end if; -- reintento: mismo id, sin duplicar ni volver a notificar
 
-  -- Límite: 5 en 10 min solo si el último SOS sigue abierto (si un admin ya lo atendió, el nuevo es real y se crea); tope duro de 20 por hora.
+  -- Límite: 5 en 10 min solo si el último SOS sigue abierto (si un admin ya lo atendió, el nuevo es real y se crea); tope duro de 20 por hora, también solo con el último abierto (cada SOS nuevo exige que un admin cierre el anterior).
   select s.id, s.handled_at is null into v_id, v_open from public.sos_events s where s.user_id = v_uid order by s.created_at desc, s.id desc limit 1;
-  if found and (
-       ((select count(*) from public.sos_events s where s.user_id = v_uid and s.created_at > now() - interval '10 minutes') >= 5 and v_open)
+  if found and v_open and (
+       (select count(*) from public.sos_events s where s.user_id = v_uid and s.created_at > now() - interval '10 minutes') >= 5
     or (select count(*) from public.sos_events s where s.user_id = v_uid and s.created_at > now() - interval '1 hour') >= 20) then
     return v_id;
   end if;
