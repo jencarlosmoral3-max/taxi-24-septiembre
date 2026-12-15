@@ -112,6 +112,64 @@ Deno.test("handle: 400 cuenta como hecho (sin reintento ni borrado); 503 y 429 d
   eq(t.rpcs.some(([f]) => f === "push_drop_token"), false);
 });
 
+// Formas reales del error FCM v1 (google.rpc.BadRequest + FcmError).
+const fcmErr = (status: number, st: string, errorCode: string, field?: string) =>
+  Response.json({ error: { code: status, status: st, details: [
+    ...(field ? [{ "@type": "type.googleapis.com/google.rpc.BadRequest", fieldViolations: [{ field, description: "x" }] }] : []),
+    { "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError", errorCode },
+  ] } }, { status });
+
+Deno.test("handle: SENDER_ID_MISMATCH (403) e INVALID_ARGUMENT sobre message.token borran el token y cierran la fila", async () => {
+  const t = mk({
+    rows: [{ id: 1, kind: "sos", payload: { event_id: "e" }, tokens: ["otro-proyecto", "token-roto", "bueno"] }],
+    fcm: (tok) => tok === "otro-proyecto" ? fcmErr(403, "PERMISSION_DENIED", "SENDER_ID_MISMATCH")
+      : tok === "token-roto" ? fcmErr(400, "INVALID_ARGUMENT", "INVALID_ARGUMENT", "message.token") : Response.json({}),
+  });
+  eq(await (await handle(req("s3cret"), await t.mkDeps())).json(), { sent: 1, dropped: 2 });
+  eq(t.rpcs.filter(([f]) => f === "push_drop_token").map(([, a]) => (a as { p_token: string }).p_token).sort(), ["otro-proyecto", "token-roto"]);
+  eq(t.rpcs.find(([f]) => f === "push_done"), ["push_done", { p_ids: [1] }]);
+});
+
+Deno.test("handle: lote entero con SENDER_ID_MISMATCH (credencial de otro proyecto) no borra y reintenta", async () => {
+  const t = mk({
+    rows: [{ id: 1, kind: "sos", payload: { event_id: "e" }, tokens: ["a", "b"] }, { id: 2, kind: "driver_arrived", payload: {}, tokens: ["c"] }],
+    fcm: () => fcmErr(403, "PERMISSION_DENIED", "SENDER_ID_MISMATCH"),
+  });
+  eq(await (await handle(req("s3cret"), await t.mkDeps())).json(), { sent: 0, dropped: 0 });
+  eq(t.rpcs.some(([f]) => f === "push_drop_token" || f === "push_done" || f === "push_mark_sent"), false);
+});
+
+Deno.test("handle: lote mixto borra solo el token con SENDER_ID_MISMATCH", async () => {
+  const t = mk({
+    rows: [{ id: 1, kind: "driver_arrived", payload: {}, tokens: ["otro", "bueno"] }],
+    fcm: (tok) => tok === "otro" ? fcmErr(403, "PERMISSION_DENIED", "SENDER_ID_MISMATCH") : Response.json({}),
+  });
+  eq(await (await handle(req("s3cret"), await t.mkDeps())).json(), { sent: 1, dropped: 1 });
+  eq(t.rpcs.filter(([f]) => f === "push_drop_token"), [["push_drop_token", { p_token: "otro" }]]);
+  eq(t.rpcs.find(([f]) => f === "push_done"), ["push_done", { p_ids: [1] }]);
+});
+
+Deno.test("handle: UNREGISTERED borra aunque ningún otro envío del lote salga bien", async () => {
+  const t = mk({ rows: [{ id: 1, kind: "driver_arrived", payload: {}, tokens: ["muerto"] }], fcm: () => fcmErr(404, "NOT_FOUND", "UNREGISTERED") });
+  eq(await (await handle(req("s3cret"), await t.mkDeps())).json(), { sent: 0, dropped: 1 });
+  eq(t.rpcs.find(([f]) => f === "push_done"), ["push_done", { p_ids: [1] }]);
+});
+
+Deno.test("handle: INVALID_ARGUMENT por el payload (otro campo) o sin detalle NO borra tokens", async () => {
+  for (const r of [fcmErr(400, "INVALID_ARGUMENT", "INVALID_ARGUMENT", "message.android.ttl"), fcmErr(400, "INVALID_ARGUMENT", "INVALID_ARGUMENT"), new Response("INVALID_ARGUMENT", { status: 400 })]) {
+    const t = mk({ rows: [{ id: 1, kind: "driver_arrived", payload: {}, tokens: ["a"] }], fcm: () => r.clone() });
+    eq(await (await handle(req("s3cret"), await t.mkDeps())).json(), { sent: 0, dropped: 0 });
+    eq(t.rpcs.some(([f]) => f === "push_drop_token"), false);
+    eq(t.rpcs.find(([f]) => f === "push_done"), ["push_done", { p_ids: [1] }]); // 400: cerrada sin reintento
+  }
+});
+
+Deno.test("handle: un 403 sin SENDER_ID_MISMATCH (credencial) sigue reintentando y no borra", async () => {
+  const t = mk({ rows: [{ id: 1, kind: "sos", payload: { event_id: "e" }, tokens: ["a"] }], fcm: () => fcmErr(403, "PERMISSION_DENIED", "THIRD_PARTY_AUTH_ERROR") });
+  await handle(req("s3cret"), await t.mkDeps());
+  eq(t.rpcs.some(([f]) => f === "push_drop_token" || f === "push_done"), false);
+});
+
 Deno.test("handle: un 404 sin UNREGISTERED no borra el token", async () => {
   const t = mk({ rows: [{ id: 1, kind: "driver_arrived", payload: {}, tokens: ["a"] }], fcm: () => new Response("nope", { status: 404 }) });
   eq(await (await handle(req("s3cret"), await t.mkDeps())).json(), { sent: 0, dropped: 0 });

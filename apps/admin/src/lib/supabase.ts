@@ -16,8 +16,13 @@ export function supabase(): SupabaseClient<Database> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) throw new Error("Falta configurar NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY.");
+  // sessionStorage: evita que otras pestañas o sitios del origen github.io lean la sesión desde localStorage. No aísla del todo: auth-js la
+  // publica por un BroadcastChannel que cualquier página del mismo origen puede escuchar; el aislamiento completo requiere un origen propio.
+  // Mismo storage para sesión y verificador PKCE (auth-js usa `storage` para ambos); el login vuelve en la misma pestaña.
+  const prefijo = `sb-${new URL(url).hostname.split(".")[0]}-auth-token`; // clave por defecto de supabase-js
+  for (const k of Object.keys(window.localStorage)) if (k.startsWith(prefijo)) window.localStorage.removeItem(k); // sesión vieja
   client = createClient<Database>(url, key, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce", storage: window.localStorage },
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce", storage: window.sessionStorage },
   });
   return client;
 }
@@ -46,6 +51,7 @@ const ERRORES: Record<string, string> = {
   vehicle_not_found: "No se encontró el vehículo.",
   sos_not_found: "No se encontró la alerta.",
   invalid_input: "Datos inválidos. Revisa las fechas.",
+  date_in_past: "Las fechas de vencimiento no pueden ser anteriores a hoy.",
   stale_review: "La solicitud cambió mientras la revisabas. Recarga y vuelve a revisarla.",
   union_number_taken: "Ese número de socio ya lo usa otro conductor aprobado.",
   driver_busy: "El conductor tiene un viaje en curso. Espera a que termine para suspenderlo.",
