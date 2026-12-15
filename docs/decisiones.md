@@ -345,5 +345,7 @@ Riesgos aceptados del cobro con QR (revisión de seguridad, 2026-12-12):
 - **Por qué:** era una segunda implementación de todas las RPC que había que mantener en paralelo, con ramas `if (demo)` repartidas por toda la app y riesgo de que la demo tocara el estado o el servidor reales.
 - **Costo:** para la revisión de Google Play hace falta una cuenta de prueba en el Supabase real (pasajero y conductor aprobado). Las capturas de QA salen contra el Supabase local, no contra datos ficticios en el APK.
 - **Cuentas anónimas:** la demo no usaba `signInAnonymously` (no existe en la app). Quedan comprobaciones `is_anonymous` en `_layout.tsx`, `push.tsx` y `useRide.ts` que cierran sesiones anónimas viejas de APK anteriores; no se tocaron.
+- **Migración de restos:** `migrarRestosDemo` (en `googleSignIn.ts`, al arrancar) restaura los pagos y el borrador reales guardados en `vyro-demo-reservado` por un APK viejo cortado en plena demo, limpia los stores ficticios si había `vyro-demo-pendiente` y borra ambas claves. Se puede quitar cuando no quede ningún APK con demo instalado.
+- **Inicio de sesión anónimo:** sigue activo en `supabase/config.jsonc` y en el remoto; se apaga aparte (lo hace el coordinador).
 - **Verificación:** typecheck, lint, `pnpm check` de la app y build del panel. No verificado en emulador ni teléfono.
-- **Revertir:** `git revert` del commit `refactor: quita el modo demo de la app móvil`.
+- **Revertir:** `git revert` de los commits `refactor(mobile): quita el modo demo de la app móvil` y `fix: migra restos de demo`.

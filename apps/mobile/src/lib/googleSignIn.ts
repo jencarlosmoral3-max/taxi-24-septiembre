@@ -90,6 +90,31 @@ const hidratados = () =>
     new Promise<void>((ok) => setTimeout(ok, 4000)),
   ]);
 
+// Migración de un solo uso: un APK viejo cortado en plena demo dejó en AsyncStorage la reserva (pagos sin enviar y borrador de registro REALES),
+// la marca de demo a medias y stores con datos ficticios. Se restaura lo real, se limpia lo ficticio y se borran las dos claves.
+// Se puede borrar cuando ningún APK con demo siga instalado.
+const DEMO_KEY = 'vyro-demo-pendiente';
+const RESERVA_KEY = 'vyro-demo-reservado';
+export async function migrarRestosDemo() {
+  try {
+    const [reserva, marca] = await Promise.all([AsyncStorage.getItem(RESERVA_KEY), AsyncStorage.getItem(DEMO_KEY)]);
+    if (reserva === null && marca === null) return;
+    await hidratados();
+    if (reserva) {
+      const r = JSON.parse(reserva) as { items?: Record<string, never>; draft?: Record<string, unknown> };
+      if (r.items) usePendingPayments.getState().set(r.items);
+      if (r.draft) useDriverDraft.setState(r.draft); // si era de otra cuenta, limpiarBorradorAjeno lo descarta al entrar
+    }
+    if (marca !== null) {
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) await limpiarLocal(marca === 'driver' || marca === 'passenger' ? marca : 'passenger', true); // true: no borra lo recién restaurado
+    }
+    await AsyncStorage.multiRemove([RESERVA_KEY, DEMO_KEY]);
+  } catch {
+    // las claves quedan en disco: se reintenta en el próximo arranque
+  }
+}
+
 // Sesión caída sin pasar por signOut (refresh token revocado, SIGNED_OUT): los datos de la cuenta anterior no pasan a la siguiente.
 // Un fallo de red no emite SIGNED_OUT (supabase-js conserva la sesión), así que esto no borra por quedarse sin señal.
 export async function limpiarSesionCaida() {

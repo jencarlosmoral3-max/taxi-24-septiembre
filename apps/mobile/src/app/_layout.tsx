@@ -9,7 +9,7 @@ import { ActivityIndicator, Alert, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SessionProvider, useIsAdmin, useMyPhone, useSession } from '@/lib/auth';
-import { limpiarBorradorAjeno, limpiarSesionCaida, signOut } from '@/lib/googleSignIn';
+import { limpiarBorradorAjeno, limpiarSesionCaida, migrarRestosDemo, signOut } from '@/lib/googleSignIn';
 import { ProfileNameSync } from '@/lib/profileName';
 import { profileDoneFor } from '@/lib/profileNameCore';
 import { PushSync } from '@/lib/push';
@@ -49,6 +49,10 @@ export default function RootLayout() {
   useEffect(() => {
     const t = setTimeout(() => setTimedOut(true), 4000);
     return () => clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    void migrarRestosDemo();
   }, []);
 
   // Sesión caída sin signOut(): se limpian los datos locales de esa cuenta.
