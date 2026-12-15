@@ -1,10 +1,11 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, Chip, Text } from '@/components';
+import { Button, Text } from '@/components';
 import { useSession } from '@/lib/auth';
 import { conflictOutcome, rideErrorCode, rideErrorMessage } from '@/lib/rideCore';
 import { useRideGuard } from '@/lib/rideUi';
@@ -52,10 +53,18 @@ export default function Cancelar() {
         <Text variant="title24" accessibilityRole="header">
           ¿Por qué cancelas?
         </Text>
-        <View style={styles.chips} accessibilityRole="radiogroup">
-          {reasons.map((r) => (
-            <Chip key={r} label={r} selected={r === reason} role="radio" onPress={() => setReason(r)} />
-          ))}
+        <View accessibilityRole="radiogroup">
+          {reasons.map((r) => {
+            const on = r === reason;
+            return (
+              <Pressable key={r} accessibilityRole="radio" accessibilityLabel={r} accessibilityState={{ checked: on }} onPress={() => setReason(r)} style={styles.reason}>
+                <MaterialCommunityIcons name={on ? 'radiobox-marked' : 'radiobox-blank'} size={theme.size.icon + 4} color={on ? theme.colors.primary : theme.colors.textMuted} />
+                <Text variant={on ? 'body16Medium' : 'body16'} style={styles.flex}>
+                  {r}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
       </ScrollView>
       <View style={styles.actions}>
@@ -65,7 +74,7 @@ export default function Cancelar() {
           </Text>
         )}
         <Button label="Cancelar viaje" variant="danger" loading={cancel.isPending} disabled={!reason || !ride} onPress={() => reason && ride && cancel.mutate({ id: ride.id, reason })} />
-        <Button label="Volver" variant="secondary" onPress={() => router.back()} />
+        <Button label="Volver" variant="text" onPress={() => router.back()} />
       </View>
     </View>
   );
@@ -74,7 +83,8 @@ export default function Cancelar() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.colors.bg, paddingHorizontal: theme.size.screenPadding },
   scroll: { gap: theme.spacing.md },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.xs },
+  flex: { flex: 1 },
+  reason: { minHeight: theme.size.ctaHeight, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.border },
   hint: { textAlign: 'center' },
   actions: { gap: theme.spacing.sm },
 });

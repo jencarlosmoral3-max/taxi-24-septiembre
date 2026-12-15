@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Animated, Easing, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Keyboard, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useReduceMotion } from '@/lib/useReduceMotion';
@@ -11,16 +11,33 @@ type Props = {
   above?: ReactNode; // controles sobre el borde superior de la hoja (p. ej. centrar)
   maxHeight?: number; // tope de la hoja; por defecto 75 % de la pantalla
   animateKey?: string; // al cambiar vuelve a entrar (cambio de estado)
+  avoidKeyboard?: boolean; // con campos de texto: la hoja sube sobre el teclado (la ventana no se redimensiona)
 };
 
 const { sheet } = theme.motion;
 const ease = Easing.bezier(...theme.motion.ease);
 
+// Alto del teclado abierto; 0 con `on` apagado o teclado cerrado.
+function useKeyboardHeight(on: boolean) {
+  const [h, setH] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    const show = Keyboard.addListener('keyboardDidShow', (e) => setH(e.endCoordinates.height));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setH(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [on]);
+  return on ? h : 0;
+}
+
 // Hoja inferior del mapa: pegada al borde, sin modal ni fondo oscurecido; el mapa sigue a la vista.
-export function MapSheet({ children, footer, above, maxHeight, animateKey }: Props) {
+export function MapSheet({ children, footer, above, maxHeight, animateKey, avoidKeyboard }: Props) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const reduce = useReduceMotion();
+  const kb = useKeyboardHeight(!!avoidKeyboard);
   const [t] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
@@ -37,14 +54,14 @@ export function MapSheet({ children, footer, above, maxHeight, animateKey }: Pro
   return (
     <Animated.View
       pointerEvents="box-none"
-      style={[styles.root, { opacity: t, transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [sheet.rise, 0] }) }] }]}
+      style={[styles.root, { bottom: kb, opacity: t, transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [sheet.rise, 0] }) }] }]}
     >
       {!!above && (
         <View pointerEvents="box-none" style={styles.above}>
           {above}
         </View>
       )}
-      <View style={[styles.sheet, { maxHeight: maxHeight ?? height * 0.75, paddingBottom: insets.bottom + theme.spacing.md }]}>
+      <View style={[styles.sheet, { maxHeight: Math.min(maxHeight ?? height * 0.75, height - kb - insets.top - theme.spacing.xl), paddingBottom: (kb ? 0 : insets.bottom) + theme.spacing.md }]}>
         <View style={styles.handle} />
         <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" bounces={false}>
           {children}
