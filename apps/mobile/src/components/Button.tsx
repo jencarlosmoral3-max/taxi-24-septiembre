@@ -14,6 +14,7 @@ type Props = {
   loading?: boolean;
   disabled?: boolean;
   accessibilityLabel?: string;
+  labelColor?: string; // p. ej. rojo en "Cancelar" como texto
   style?: StyleProp<ViewStyle>;
 };
 
@@ -37,7 +38,7 @@ const fg: Record<ButtonVariant, string> = {
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-export function Button({ label, onPress, variant = 'primary', loading, disabled, accessibilityLabel, style }: Props) {
+export function Button({ label, onPress, variant = 'primary', loading, disabled, accessibilityLabel, labelColor, style }: Props) {
   const inactive = disabled || loading;
   const off = disabled && !loading && variant !== 'text';
   const press = usePressScale();
@@ -63,7 +64,7 @@ export function Button({ label, onPress, variant = 'primary', loading, disabled,
       {loading ? (
         <ActivityIndicator color={fg[variant]} />
       ) : (
-        <Text variant="body16Medium" color={off ? colors.textMuted : fg[variant]} maxFontSizeMultiplier={1.3} style={styles.label}>
+        <Text variant="body16Medium" color={off ? colors.textMuted : (labelColor ?? fg[variant])} maxFontSizeMultiplier={1.3} style={styles.label}>
           {label}
         </Text>
       )}

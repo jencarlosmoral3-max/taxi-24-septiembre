@@ -2,19 +2,20 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, StyleSheet, View } from 'react-native';
 
-import { Button, MapSheet, OfferCard, Text } from '@/components';
+import { Button, CountdownBar, Dots, MapSheet, OfferCard, Rise, Text } from '@/components';
 import { useSession } from '@/lib/auth';
-import { offerRemainingMs } from '@/lib/driverCore';
+import { offerRemainingMs, reanchorOffer, type OfferAnchor } from '@/lib/driverCore';
+import { hapticSoft } from '@/lib/haptics';
 import { KIND_LABEL } from '@/lib/labels';
 import { formatMoney } from '@/lib/money';
 import { rideErrorMessage } from '@/lib/rideCore';
-import { Pulse, RideMap, useHardwareBack, useNow, useGoToCancel, useRideGuard, useTripPoints } from '@/lib/rideUi';
+import { RideMap, useHardwareBack, useNow, useGoToCancel, useRideGuard, useTripPoints } from '@/lib/rideUi';
 import { acceptOffer, raiseRideFare } from '@/lib/rides';
 import { rideKey, useActiveRide, useOffers, useRefreshRide, type ActiveRide } from '@/lib/useRide';
 import { theme } from '@/theme/theme';
 
 export default function Esperando() {
-  const { origin, destination } = useTripPoints();
+  const { origin } = useTripPoints();
   const { ride } = useActiveRide();
   const refreshRide = useRefreshRide();
   const qc = useQueryClient();
@@ -65,6 +66,17 @@ export default function Esperando() {
     if (selected !== null) setLockUntil(now + 1500); // `now` va hasta 1 s atrasado: el bloqueo real es de 0,5 a 1,5 s
   }
   const openId = open?.id;
+  // Vigencia con la que se vio la oferta abierta (100 % de su barra); se reancla solo si el servidor la renueva.
+  const [seen, setSeen] = useState<Record<string, OfferAnchor>>({});
+  const anchorNow = open ? reanchorOffer(seen[open.id], open.expiresAt, now) : undefined;
+  if (open && anchorNow !== seen[open.id]) setSeen({ ...seen, [open.id]: anchorNow! });
+  // Háptica suave cuando llega una oferta nueva (no en la primera lectura vacía).
+  const offerCount = offers.length;
+  const prevCount = useRef(0);
+  useEffect(() => {
+    if (offerCount > prevCount.current) hapticSoft();
+    prevCount.current = offerCount;
+  }, [offerCount]);
   const openText = open ? `Ahora se muestra la oferta de ${open.driverName}, ${formatMoney(open.priceCents)}` : null;
   const shownBefore = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -88,18 +100,25 @@ export default function Esperando() {
   const busy = accept.isPending || accept.isSuccess;
   const locked = now < lockUntil;
 
+  const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  const openLeft = open ? expiresIn(open) : 0;
+
   return (
     <View style={styles.root}>
       {/* Con ofertas la hoja llega al 75 % (MapSheet): el mapa reserva lo mismo. */}
-      <RideMap origin={origin} destination={destination} kind={kind} route panel={offers.length ? 0.75 : 0.5} />
+      <RideMap origin={origin} kind={kind} pulse panel={offers.length ? 0.75 : 0.5} />
       <MapSheet
         footer={
           open ? (
             <>
-              <Button label={`Aceptar · ${formatMoney(open.priceCents)}`} accessibilityLabel={`Aceptar la oferta de ${open.driverName} por ${formatMoney(open.priceCents)}`} loading={accept.isPending && accept.variables === open.id} disabled={busy || locked} onPress={() => accept.mutate(open.id)} />
+              <CountdownBar remainingMs={Math.max(0, open.expiresAt - now)} totalMs={anchorNow?.totalMs ?? 0} resetKey={`${open.id}:${anchorNow?.gen}`} />
+              <Button label={`Aceptar · ${formatMoney(open.priceCents)}`} accessibilityLabel={`Aceptar la oferta de ${open.driverName} por ${formatMoney(open.priceCents)}`} loading={accept.isPending && accept.variables === open.id} disabled={busy || locked} onPress={() => { hapticSoft(); accept.mutate(open.id); }} />
               <View style={styles.actions}>
-                <Button label="Subir +1 Bs" variant="text" accessibilityLabel="Subir tarifa un boliviano" loading={raise.isPending} disabled={busy} onPress={() => raise.mutate(ride.fareCents + 100)} style={styles.flex} />
-                <Button label="Cancelar" variant="text" disabled={accept.isPending || raise.isPending} onPress={goToCancel} style={styles.flex} />
+                <Button label="Subir +1 Bs" variant="text" accessibilityLabel="Subir tarifa un boliviano" loading={raise.isPending} disabled={busy} onPress={() => raise.mutate(ride.fareCents + 100)} style={styles.side} />
+                <Text variant="body14" muted style={styles.expires} accessibilityLabel={`La oferta expira en ${Math.floor(openLeft / 60)} minutos ${openLeft % 60} segundos`}>
+                  Expira en {mmss(openLeft)}
+                </Text>
+                <Button label="Cancelar" variant="text" labelColor={theme.colors.danger} disabled={accept.isPending || raise.isPending} onPress={goToCancel} style={styles.side} />
               </View>
             </>
           ) : (
@@ -111,50 +130,53 @@ export default function Esperando() {
         }
       >
         <View style={styles.head}>
-          <Pulse />
-          <View style={styles.flex}>
-            <Text variant="title18" accessibilityRole="header" accessibilityLiveRegion="polite">
-              {status}
-            </Text>
-            {offersDown ? (
-              <>
-                <Text variant="body14" muted>
-                  {rideErrorMessage(offersQ.error)}
-                </Text>
-                <Button label="Reintentar" variant="secondary" onPress={() => offersQ.refetch()} />
-              </>
-            ) : null}
+          <Text variant="title20" accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.flex}>
+            {status}
+          </Text>
+          <Text variant="body14" muted>
+            Tu tarifa: {formatMoney(ride.fareCents)}
+          </Text>
+        </View>
+        {offersDown ? (
+          <>
             <Text variant="body14" muted>
-              Tu tarifa: {formatMoney(ride.fareCents)}
+              {rideErrorMessage(offersQ.error)}
             </Text>
+            <Button label="Reintentar" variant="secondary" onPress={() => offersQ.refetch()} />
+          </>
+        ) : null}
+        {!offers.length && (
+          <View style={styles.search}>
+            {!empty && <Dots />}
             {left !== null && (
               <Text variant="body14" muted accessibilityLabel={left > 0 ? `La búsqueda termina en ${Math.floor(left / 60)} minutos ${left % 60} segundos` : 'La búsqueda terminó'}>
                 {left > 0 ? `La búsqueda termina en ${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}` : 'La búsqueda terminó'}
               </Text>
             )}
           </View>
-        </View>
-        {offers.map((o) => (
-          <OfferCard
-            key={o.id}
-            compact={o !== open}
-            inlineAccept={false}
-            onSelect={() => setSelected(o.id)}
-            driverName={o.driverName}
-            rating={o.rating}
-            carModel={`${o.brand} ${o.model}`.trim()}
-            carColor={o.color}
-            plate={o.plate}
-            unionNumber={o.unionNumber}
-            priceCents={o.priceCents}
-            expiresInS={expiresIn(o)}
-            kind={o.kind}
-            ownership={o.ownership}
-            badges={o.badges}
-            disabled={busy}
-            onAccept={() => accept.mutate(o.id)}
-            onReject={() => setRejected((r) => [...r, o.id])}
-          />
+        )}
+        {offers.map((o, i) => (
+          <Rise key={o.id} index={i}>
+            <OfferCard
+              compact={o !== open}
+              inlineAccept={false}
+              onSelect={() => setSelected(o.id)}
+              driverName={o.driverName}
+              rating={o.rating}
+              carModel={`${o.brand} ${o.model}`.trim()}
+              carColor={o.color}
+              plate={o.plate}
+              unionNumber={o.unionNumber}
+              priceCents={o.priceCents}
+              expiresInS={expiresIn(o)}
+              kind={o.kind}
+              ownership={o.ownership}
+              badges={o.badges}
+              disabled={busy}
+              onAccept={() => accept.mutate(o.id)}
+              onReject={() => setRejected((r) => [...r, o.id])}
+            />
+          </Rise>
         ))}
       </MapSheet>
     </View>
@@ -164,6 +186,9 @@ export default function Esperando() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.colors.bg },
   flex: { flex: 1 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
-  actions: { flexDirection: 'row', gap: theme.spacing.sm },
+  head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: theme.spacing.sm },
+  search: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
+  side: { paddingHorizontal: theme.spacing['2xs'], flexShrink: 1 },
+  expires: { flex: 1, textAlign: 'center' },
 });

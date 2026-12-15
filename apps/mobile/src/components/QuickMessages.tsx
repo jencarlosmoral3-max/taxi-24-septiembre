@@ -2,6 +2,7 @@
 // Compacto: una línea de mensaje recibido y una sola fila de botones con scroll horizontal.
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import type { ReactNode } from 'react';
 
 import { codesFor, incomingLine, statusLine, textOf, type MsgRole } from '@/lib/messagesCore';
 import { useRideMessages } from '@/lib/useRideMessages';
@@ -12,7 +13,7 @@ import { Text } from './Text';
 
 const WHO: Record<MsgRole, string> = { passenger: 'Conductor', driver: 'Pasajero' }; // quién habla a quien ve la pantalla
 
-export function QuickMessages({ role, rideId }: { role: MsgRole; rideId: string }) {
+export function QuickMessages({ role, rideId, trailing }: { role: MsgRole; rideId: string; trailing?: ReactNode }) {
   const { incoming, out, send, retry, dismiss, busy, cooling } = useRideMessages(rideId, role);
   const [now, setNow] = useState(Date.now);
   const has = !!incoming;
@@ -35,11 +36,14 @@ export function QuickMessages({ role, rideId }: { role: MsgRole; rideId: string 
           </Text>
         </View>
       )}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
-        {codesFor(role).map((code) => (
-          <Chip key={code} label={textOf(code)!} accessibilityLabel={`Enviar mensaje: ${textOf(code)}`} disabled={busy} onPress={() => send(code)} />
-        ))}
-      </ScrollView>
+      <View style={styles.row}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.flex} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
+          {codesFor(role).map((code) => (
+            <Chip key={code} label={textOf(code)!} accessibilityLabel={`Enviar mensaje: ${textOf(code)}`} disabled={busy} onPress={() => send(code)} />
+          ))}
+        </ScrollView>
+        {trailing}
+      </View>
       {line && (
         <View style={styles.status}>
           <Text variant="body14" muted={line.kind === 'info'} accessibilityLiveRegion="polite" accessibilityRole={line.kind === 'error' ? 'alert' : undefined} style={styles.flex}>
@@ -54,7 +58,8 @@ export function QuickMessages({ role, rideId }: { role: MsgRole; rideId: string 
 
 const styles = StyleSheet.create({
   box: { gap: theme.spacing.xs },
+  row: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs },
   chips: { gap: theme.spacing.xs },
   status: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs },
-  flex: { flexShrink: 1 },
+  flex: { flex: 1 },
 });

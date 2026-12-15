@@ -62,6 +62,7 @@ export const theme = {
     body16Medium: { fontFamily: 'Poppins_500Medium', fontSize: 16, lineHeight: 24 },
     body14: { fontFamily: 'Poppins_400Regular', fontSize: 14, lineHeight: 20 },
     body14Medium: { fontFamily: 'Poppins_500Medium', fontSize: 14, lineHeight: 20 },
+    amount56: { fontFamily: 'Poppins_600SemiBold', fontSize: 56, lineHeight: 64, fontVariant: ['tabular-nums'] },
     amount40: { fontFamily: 'Poppins_600SemiBold', fontSize: 40, lineHeight: 46, fontVariant: ['tabular-nums'] },
     amount32: { fontFamily: 'Poppins_600SemiBold', fontSize: 32, lineHeight: 40, fontVariant: ['tabular-nums'] },
     amount20: { fontFamily: 'Poppins_600SemiBold', fontSize: 20, lineHeight: 28, fontVariant: ['tabular-nums'] },

@@ -6,9 +6,9 @@ import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useMutation, useMutationState } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Alert, Animated, BackHandler, Linking, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Alert, BackHandler, Linking, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { Button, Text, VyroMap } from '@/components';
+import { Button, PulseDot, Text, VyroMap } from '@/components';
 import { socioTag } from '@/lib/driverCore';
 import { esDemo } from '@/lib/demo';
 import { useRoute } from '@/lib/geo';
@@ -247,10 +247,10 @@ const MARKER_R = Math.max(theme.size.touchMin * 0.75, theme.size.starInput, them
 
 const lngLat = (p: { lat: number; lng: number }): LngLat => [p.lng, p.lat];
 
-type MapProps = { origin: Place; destination?: Place; driver?: { lat: number; lng: number }; route?: boolean | LngLat[]; panel?: number; kind?: VehicleKind };
+type MapProps = { origin: Place; destination?: Place; driver?: { lat: number; lng: number }; route?: boolean | LngLat[]; routeColor?: string; panel?: number; kind?: VehicleKind; pulse?: boolean };
 
-// Mapa de fondo de las pantallas del viaje: marcadores propio / conductor / destino y ruta recta opcional.
-export function RideMap({ origin, destination, driver, route, panel = 0.5, kind = 'taxi' }: MapProps) {
+// Mapa de fondo de las pantallas del viaje: marcadores propio / conductor / destino y ruta opcional. `pulse`: onda en el punto de recogida.
+export function RideMap({ origin, destination, driver, route, routeColor = theme.colors.primary, panel = 0.5, kind = 'taxi', pulse }: MapProps) {
   const { height } = useWindowDimensions();
   const topInset = useSafeAreaInsets().top;
   const roadQ = useRoute(route === true ? origin : null, route === true ? destination : null);
@@ -264,7 +264,7 @@ export function RideMap({ origin, destination, driver, route, panel = 0.5, kind 
     ? ([Math.min(...pts.map((p) => p.lng)), Math.min(...pts.map((p) => p.lat)), Math.max(...pts.map((p) => p.lng)), Math.max(...pts.map((p) => p.lat))] as [number, number, number, number])
     : null;
   const pad = theme.size.screenPadding * 2;
-  const top = (panel ? pad * 2 : pad) + topInset;
+  const top = pad + topInset; // el marcador del destino (pin) sube sobre su punto: con la hoja alta cada dp de mapa cuenta
   // El marcador se centra en el punto: el margen inferior suma su radio para que la hoja no lo tape a medias.
   // Con la franja visible chica, top + bottom deja siempre al menos `touchMin` de alto libre.
   const bottom = Math.max(0, Math.min(height * panel + MARKER_R, height - top - theme.size.touchMin));
@@ -288,12 +288,18 @@ export function RideMap({ origin, destination, driver, route, panel = 0.5, kind 
             key={straightFailed ? 'recta' : 'continua'}
             id={straightFailed ? 'ruta-recta' : 'ruta-linea'}
             type="line"
-            paint={straightFailed ? { 'line-color': theme.colors.primary, 'line-width': theme.spacing['2xs'], 'line-dasharray': [2, 2] } : { 'line-color': theme.colors.primary, 'line-width': theme.spacing['2xs'] }}
+            paint={straightFailed ? { 'line-color': routeColor, 'line-width': theme.spacing['2xs'], 'line-dasharray': [2, 2] } : { 'line-color': routeColor, 'line-width': theme.spacing['2xs'] }}
           />
         </GeoJSONSource>
       )}
       <Marker lngLat={lngLat(origin)}>
-        <View style={styles.dot} accessible accessibilityLabel="Punto de recogida" />
+        {pulse ? (
+          <View accessible accessibilityLabel="Punto de recogida">
+            <PulseDot color={theme.colors.primary} />
+          </View>
+        ) : (
+          <View style={styles.dot} accessible accessibilityLabel="Punto de recogida" />
+        )}
       </Marker>
       {destination && (
         <Marker lngLat={lngLat(destination)}>
@@ -310,31 +316,6 @@ export function RideMap({ origin, destination, driver, route, panel = 0.5, kind 
         </Marker>
       )}
     </VyroMap>
-  );
-}
-
-// Indicador de busqueda: punto con pulso; estatico si el sistema pide reducir movimiento.
-export function Pulse() {
-  const reduce = useReduceMotion();
-  const [v] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (reduce) return;
-    const loop = Animated.loop(Animated.timing(v, { toValue: 1, duration: 1400, useNativeDriver: true }));
-    loop.start();
-    return () => loop.stop();
-  }, [reduce, v]);
-  return (
-    <View style={styles.pulseBox} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-      {!reduce && (
-        <Animated.View
-          style={[
-            styles.ring,
-            { opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.6, 0] }), transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 2.2] }) }] },
-          ]}
-        />
-      )}
-      <View style={styles.core} />
-    </View>
   );
 }
 
@@ -357,7 +338,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pulseBox: { width: theme.size.touchMin, height: theme.size.touchMin, alignItems: 'center', justifyContent: 'center' },
-  core: { width: theme.size.dot * 1.5, height: theme.size.dot * 1.5, borderRadius: theme.radii.pill, backgroundColor: theme.colors.primary },
-  ring: { position: 'absolute', width: theme.size.dot * 1.5, height: theme.size.dot * 1.5, borderRadius: theme.radii.pill, backgroundColor: theme.colors.primary },
 });
