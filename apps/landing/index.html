@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es-BO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vyro: taxi y moto en Santa Cruz. Tú pones la tarifa</title>
+<meta name="description" content="App Android de taxi y moto en Santa Cruz de la Sierra. Propones tu tarifa, recibes ofertas y eliges conductor. Estamos en piloto.">
+<meta name="theme-color" content="#191919">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_BO">
+<meta property="og:title" content="Vyro: en Santa Cruz, la tarifa la pones tú">
+<meta property="og:description" content="Taxi y moto. Propones tu tarifa y eliges conductor. Piloto en Santa Cruz.">
+<meta property="og:image" content="https://vyro-bolivia.vercel.app/assets/vyro-1024x500.png">
+<meta property="og:image:width" content="1024">
+<meta property="og:image:height" content="500">
+<link rel="icon" href="assets/vyro-app-icon.png">
+<link rel="preload" href="assets/mapa-inclinado.webp" as="image">
+<link rel="preload" href="assets/poppins-600semibold.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="saltar" href="#contenido">Ir al contenido</a>
+<header class="top">
+  <a href="#inicio" class="marca"><img src="assets/vyro-wordmark-light.svg" width="99" height="36" alt="Vyro, inicio"></a>
+  <nav aria-label="Principal"><a href="#como">Cómo funciona</a><a href="#conductores">Conducir</a></nav>
+</header>
+
+<main id="contenido">
+<section class="hero" id="inicio" aria-labelledby="t-hero">
+  <div class="ciudad">
+    <svg class="mapa" viewBox="0 0 2560 1100" role="img" aria-label="Mapa de Santa Cruz de la Sierra con una ruta marcada en amarillo">
+      <image href="assets/mapa-inclinado.webp" width="2560" height="1100"/>
+      <!-- Puntos trazados sobre las avenidas de mapa-inclinado.webp: si cambia la imagen, hay que volver a trazarlos -->
+      <path class="halo" pathLength="1" d="M1161 1027 L1177 967 L1204 884 Q1206 877 1214 878 L1258 884 L1272 820 L1295 723 L1317 657 L1342 573 L1350 525 L1358 494 Q1362 481 1376 483 C1422 491 1480 508 1522 528 C1552 545 1567 566 1566 600 L1565 640 L1557 690"/>
+      <path class="ruta" pathLength="1" d="M1161 1027 L1177 967 L1204 884 Q1206 877 1214 878 L1258 884 L1272 820 L1295 723 L1317 657 L1342 573 L1350 525 L1358 494 Q1362 481 1376 483 C1422 491 1480 508 1522 528 C1552 545 1567 566 1566 600 L1565 640 L1557 690"/>
+      <circle class="origen" cx="1161" cy="1027" r="17"/>
+      <g class="destino"><circle cx="1557" cy="690" r="34" class="aro"/><circle cx="1557" cy="690" r="15"/></g>
+    </svg>
+  </div>
+  <div class="hero-texto">
+    <h1 id="t-hero">La tarifa la pones tú.</h1>
+    <p class="bajada">Taxi y moto en Santa Cruz. Propones, te responden y eliges con quién ir.</p>
+    <div class="cta">
+      <a class="btn" href="#como" data-wa="Hola, quiero probar Vyro." data-label="Quiero probar Vyro">Cómo funciona</a>
+      <p class="piloto">Piloto en Santa Cruz. Pronto en Google Play.</p>
+    </div>
+  </div>
+  <figure class="tel hero-tel"><img src="assets/4-en-viaje.webp" width="720" height="1280" alt="Pantalla de Vyro durante un viaje hacia la Plaza 24 de Septiembre, con la ruta en el mapa y los botones para compartir y SOS"></figure>
+</section>
+
+<section class="tarifa" id="como" aria-labelledby="t-tarifa">
+  <p class="monto" aria-hidden="true"><small>Bs</small>15</p>
+  <div class="tarifa-texto ver">
+    <h2 id="t-tarifa">Dices a dónde vas y cuánto ofreces.</h2>
+    <p>El conductor cercano acepta o te propone otro monto. Pagas directo a él, en efectivo o con su QR. Vyro no procesa pagos.</p>
+    <p class="nota">El monto es un ejemplo.</p>
+  </div>
+  <figure class="tel tarifa-tel ver"><img src="assets/1-inicio.webp" width="720" height="1280" loading="lazy" alt="Pantalla de inicio de Vyro que pregunta a dónde vas"></figure>
+</section>
+
+<section class="elige" aria-labelledby="t-elige">
+  <figure class="hoja ver"><img src="assets/2-ofertas.webp" width="720" height="1280" loading="lazy" alt="Oferta de un conductor: nombre, vehículo, placa, documentos revisados, precio de Bs 17 y botón Aceptar"></figure>
+  <div class="ver">
+    <h2 id="t-elige">Miras quién viene y recién aceptas.</h2>
+    <ul class="datos"><li>Nombre</li><li>Calificación</li><li>Vehículo</li><li>Placa</li></ul>
+    <p>Eliges entre las ofertas que te llegan, en taxi o en moto.</p>
+  </div>
+</section>
+
+<section class="sigue" aria-labelledby="t-sigue">
+  <div class="sigue-texto ver">
+    <h2 id="t-sigue">Lo ves llegar. Los tuyos te ven ir.</h2>
+    <dl>
+      <div><dt>PIN de 4 dígitos</dt><dd>El viaje empieza solo cuando se lo dictas.</dd></div>
+      <div><dt>Viaje en vivo</dt><dd>Lo compartes con un enlace.</dd></div>
+      <div><dt><span class="sos">SOS</span></dt><dd>Avisa a Vyro con tu ubicación. No llama al 110 por ti.</dd></div>
+    </dl>
+  </div>
+  <figure class="tel sigue-tel ver"><img src="assets/3-en-camino.webp" width="720" height="1280" loading="lazy" alt="Conductor en camino en el mapa, con su placa, tu PIN de 4 dígitos y los botones para compartir y SOS"></figure>
+</section>
+
+<section class="conduce" id="conductores" aria-labelledby="t-conduce">
+  <div class="conduce-texto ver">
+    <h2 id="t-conduce">¿Manejas? Mira el viaje antes de aceptar.</h2>
+    <p>Ves el recorrido y el monto, contraofertas con un toque y revisas tus ganancias del día.</p>
+    <h3>Antes de recibir pedidos revisamos</h3>
+    <ol class="papeles"><li>Licencia</li><li>Carnet</li><li>SOAT</li><li>RUAT</li><li>Inspección</li><li>Fotos del vehículo</li><li>Selfie</li></ol>
+    <div class="cta">
+      <a class="btn" hidden data-wa="Hola, quiero conducir con Vyro." data-label="Quiero conducir">Quiero conducir</a>
+      <p class="piloto">Piloto en Santa Cruz. Pronto en Google Play.</p>
+    </div>
+  </div>
+  <div class="pareja ver">
+    <figure class="tel"><img src="assets/5-pedido-conductor.webp" width="720" height="1280" loading="lazy" alt="Pedido nuevo en el teléfono del conductor: Bs 15, recorrido, botones para contraofertar y aceptar"></figure>
+    <figure class="tel"><img src="assets/7-navegacion-conductor.webp" width="720" height="1280" loading="lazy" alt="Navegación del conductor con la ruta amarilla hasta el destino"></figure>
+  </div>
+</section>
+
+<section class="cierre" aria-labelledby="t-cierre">
+  <h2 id="t-cierre">Santa Cruz, anillo por anillo.</h2>
+  <div class="cta">
+    <a class="btn" hidden data-wa="Hola, quiero probar Vyro." data-label="Quiero probar Vyro">Quiero probar Vyro</a>
+    <p class="piloto">Piloto en Santa Cruz. Pronto en Google Play.</p>
+  </div>
+  <p class="req">Para Android 7 o superior. Ingresas con tu cuenta de Google.</p>
+</section>
+</main>
+
+<footer>
+  <img src="assets/vyro-wordmark-yellow.svg" width="99" height="36" loading="lazy" alt="Vyro">
+  <nav aria-label="Legal"><a href="./privacidad/">Privacidad</a><a href="./terminos/">Términos</a><a href="./eliminar-cuenta/">Eliminar cuenta</a></nav>
+  <p>Mapa © OpenStreetMap, OpenFreeMap, OpenMapTiles</p>
+</footer>
+<script src="main.js"></script>
+</body>
+</html>

@@ -1,0 +1,138 @@
+@font-face{font-family:Poppins;font-weight:400;font-display:swap;src:url(assets/poppins-400regular.woff) format("woff")}
+@font-face{font-family:Poppins;font-weight:500;font-display:swap;src:url(assets/poppins-500medium.woff) format("woff")}
+@font-face{font-family:Poppins;font-weight:600;font-display:swap;src:url(assets/poppins-600semibold.woff) format("woff")}
+:root{--fondo:#191919;--sup:#242424;--sup2:#2e2e2e;--borde:#3a3a3a;--am:#f6c200;--gris:#a6a6a6;--rojo:#d92d20;--curva:cubic-bezier(.16,1,.3,1);--lado:clamp(20px,6vw,104px)}
+*{box-sizing:border-box;margin:0;padding:0}
+html{color-scheme:dark;-webkit-text-size-adjust:100%}
+body{background:var(--fondo);color:#fff;font:400 clamp(1rem,.55vw + .85rem,1.2rem)/1.6 Poppins,system-ui,sans-serif;overflow-x:clip}
+img{display:block;max-width:100%;height:auto}
+[hidden]{display:none!important}
+a{color:inherit}
+.saltar{position:absolute;z-index:4;left:-999px}
+.saltar:focus{left:16px;top:16px;padding:12px 20px;border-radius:999px;background:var(--am);color:var(--fondo)}
+:focus-visible{outline:3px solid var(--am);outline-offset:3px}
+h1,h2{font-weight:600;letter-spacing:-.035em;line-height:1.04;text-wrap:balance}
+h1{font-size:clamp(2.6rem,min(6.4vw,11.5svh),6.5rem)}
+h2{font-size:clamp(2rem,min(4.4vw,9svh),4.25rem)}
+h3{font-size:1rem;font-weight:500}
+p,dd{color:var(--gris);max-width:44ch}
+section{position:relative;min-height:100svh;padding:clamp(72px,10svh,140px) var(--lado)}
+
+.top{position:absolute;z-index:3;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px var(--lado)}
+.top a{display:inline-flex;align-items:center;min-height:48px;text-decoration:none;font-weight:500;font-size:.9375rem;white-space:nowrap}
+.marca img{width:88px}
+.top nav{display:flex;gap:clamp(16px,3vw,40px)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 32px;border-radius:999px;background:var(--am);color:var(--fondo);font-weight:600;text-decoration:none;white-space:nowrap;transition:transform .5s var(--curva)}
+.btn:hover{transform:translateY(-2px)}
+.btn:active{transform:scale(.98)}
+.cta{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;margin-top:32px}
+.piloto{font-size:.9375rem;max-width:24ch;line-height:1.45}
+
+.tel{background:var(--sup2);padding:7px;border-radius:34px;box-shadow:0 0 0 1px var(--borde),0 40px 80px -30px #000c}
+.tel img{width:100%;border-radius:27px}
+
+/* Hero: el mapa de borde a borde. .mapa cubre la caja como object-fit:cover, con punto focal en la ruta */
+.hero{display:flex;align-items:flex-end;padding-bottom:clamp(48px,9svh,104px)}
+.ciudad{position:absolute;inset:0;overflow:hidden;container-type:size}
+.ciudad::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#191919f2 0,#191919b3 30%,#19191900 52%),linear-gradient(0deg,#191919 0,#19191900 26%),linear-gradient(180deg,#191919cc 0,#19191900 18%)}
+.mapa{--w:max(100cqw,100cqh * 2.3273);--h:calc(var(--w) * .4297);position:absolute;width:var(--w);height:var(--h);left:clamp(100cqw - var(--w),54cqw - var(--w) * .532,0px);top:clamp(100cqh - var(--h),54cqh - var(--h) * .7,0px)}
+.mapa image{filter:brightness(1.25)}
+.mapa path{fill:none;stroke:var(--am);stroke-linecap:round;stroke-linejoin:round}
+.mapa .ruta{stroke-width:11}
+.mapa .halo{stroke-width:34;opacity:.16}
+.mapa circle{fill:var(--am);stroke:var(--fondo);stroke-width:7}
+.mapa .aro{fill:#f6c20029;stroke:none}
+.hero-texto{position:relative;z-index:1;max-width:min(36rem,44vw)}
+.bajada{margin-top:20px;color:#fff;max-width:34ch}
+.hero-tel{position:absolute;z-index:1;right:var(--lado);bottom:clamp(-90px,-6svh,0px);width:min(25vw,45svh,360px)}
+
+/* Tarifa: el número es la escena */
+.tarifa{display:grid;grid-template-columns:1fr minmax(0,300px);grid-template-rows:auto auto;align-content:center;column-gap:6vw;row-gap:24px}
+.monto{grid-column:1;color:var(--am);font-weight:600;font-size:min(34vw,50svh);line-height:.82;letter-spacing:-.07em;max-width:none;font-variant-numeric:tabular-nums}
+.monto small{font-size:.28em;letter-spacing:-.02em;margin-right:.35em}
+.tarifa-texto{grid-column:1;border-top:1px solid var(--borde);padding-top:32px}
+.tarifa-texto h2{max-width:18ch;margin-bottom:18px}
+.nota{font-size:.8125rem;margin-top:12px}
+.tarifa-tel{grid-column:2;grid-row:1/3;align-self:center}
+
+/* Elige: la hoja de ofertas recortada y grande */
+.elige{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:7vw;background:var(--sup)}
+.hoja{aspect-ratio:720/628;overflow:hidden;width:min(100%,88svh);justify-self:center;border-radius:20px;box-shadow:0 0 0 1px var(--borde),0 40px 80px -30px #000c}
+.hoja img{width:100%;margin-top:-77.8%}
+.datos{list-style:none;margin:32px 0;font-size:clamp(1.75rem,min(3.4vw,6svh),3rem);font-weight:500;letter-spacing:-.02em;line-height:1.35}
+.datos li{border-bottom:1px solid var(--borde);padding:6px 0}
+
+/* Sigue: mapa plano de fondo */
+.sigue{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:6vw;background:linear-gradient(90deg,#191919f2,#19191999),url(assets/mapa-plano.webp) center/cover}
+.sigue dl{margin-top:36px;display:grid;gap:24px}
+.sigue dt{color:#fff;font-weight:500;font-size:1.25em}
+.sos{display:inline-block;background:var(--rojo);border-radius:999px;padding:2px 18px;font-size:.8em;font-weight:600}
+.sigue-tel{width:min(100%,42svh);justify-self:center}
+.pareja{display:flex;justify-content:center;align-items:flex-start;gap:clamp(12px,2vw,28px)}
+.pareja .tel{width:min(48%,42svh)}
+.pareja .tel+.tel{margin-top:12svh}
+
+.conduce{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:6vw;background:var(--sup)}
+.conduce-texto>p{margin-top:20px}
+.conduce h3{margin-top:48px;padding-bottom:14px;border-bottom:2px solid var(--am)}
+.papeles{list-style:none;display:flex;flex-wrap:wrap;column-gap:32px;font-size:clamp(1.25rem,2.2vw,2rem);font-weight:500;line-height:2}
+
+.cierre{min-height:80svh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.cierre h2{font-size:clamp(2.6rem,8vw,7.5rem);max-width:12ch}
+.cierre .cta{justify-content:center;margin-top:44px}
+.req{font-size:.875rem;margin-top:32px}
+
+footer{border-top:1px solid var(--borde);padding:32px var(--lado) calc(32px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 40px}
+footer img{width:88px}
+footer nav{display:flex;flex-wrap:wrap;column-gap:28px}
+footer a{display:inline-flex;align-items:center;min-height:48px;font-size:.9375rem}
+footer p{font-size:.8125rem;width:100%;max-width:none}
+
+@media (prefers-reduced-motion:no-preference){
+  html{scroll-behavior:smooth}
+  .ver{transition:opacity .9s var(--curva),transform .9s var(--curva)}
+  .ver.oculto{opacity:0;transform:translateY(40px)}
+  /* stroke-dashoffset es la excepción a "solo transform y opacity": es lo que dibuja la ruta */
+  .mapa path{stroke-dasharray:1 1;animation:dibuja 2.4s var(--curva) .3s both}
+  .destino{animation:aparece .6s var(--curva) 1.7s both}
+  .hero-texto,.hero-tel{animation:sube 1s var(--curva) both}
+  .hero-tel{animation-delay:.15s}
+}
+@keyframes dibuja{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes aparece{from{opacity:0}}
+@keyframes sube{from{opacity:0;transform:translateY(28px)}}
+
+/* Vertical (celulares y tablets paradas) */
+@media (max-width:760px), (max-width:1024px) and (orientation:portrait){
+  section{min-height:0;padding-block:80px}
+  .hero{display:block;padding:0 var(--lado) 64px}
+  .ciudad{position:relative;height:52svh;min-height:300px;margin-inline:calc(-1 * var(--lado))}
+  .ciudad::after{background:linear-gradient(0deg,#191919 0,#19191900 22%),linear-gradient(180deg,#191919d9 0,#19191900 30%)}
+  .hero-texto{max-width:none;margin-top:8px}
+  .hero-tel{position:static;width:min(74%,300px);margin:56px auto 0}
+  .tarifa,.elige,.sigue,.conduce{grid-template-columns:minmax(0,1fr);gap:48px}
+  .monto{font-size:46vw}
+  .tarifa-tel{grid-column:1;grid-row:auto;width:min(74%,300px);justify-self:center}
+  .hoja{width:min(100%,460px);order:1}
+  .sigue{background:linear-gradient(#191919d9,#191919d9),url(assets/mapa-plano.webp) center/cover}
+  .pareja .tel+.tel{margin-top:48px}
+  .pareja .tel{width:min(48%,260px)}
+  .sigue-tel{width:min(74%,300px)}
+}
+@media (max-width:360px){.top nav a:last-child{display:none}}
+
+/* Celular acostado */
+@media (orientation:landscape) and (max-height:500px){
+  section{padding-block:56px}
+  .hero{padding-bottom:24px;min-height:max(100svh,340px)}
+  .mapa{--w:150cqw;left:clamp(100cqw - var(--w),58cqw - var(--w) * .532,0px);top:clamp(100cqh - var(--h),52cqh - var(--h) * .7,0px)}
+  h1{font-size:2.5rem}
+  .hero-texto{max-width:52%}
+  .bajada{margin-top:10px;font-size:.9375rem}
+  .cta{margin-top:18px;gap:12px}
+  .btn{min-height:48px;padding:0 24px}
+  .piloto{font-size:.8125rem}
+  .hero-tel{width:150px;bottom:-40px;right:20px;border-radius:22px;padding:4px}
+  .hero-tel img{border-radius:18px}
+}
