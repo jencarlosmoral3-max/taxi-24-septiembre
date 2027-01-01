@@ -57,4 +57,4 @@ where email = 'persona@gmail.com';
 5. **Antes de aprobar conductores** (sin fechas vigentes de SOAT e inspección el RPC rechaza con `documents_expired`): en Solicitudes, fijar las vigencias con los documentos a la vista.
 6. Re-ejecutar el workflow *Admin Pages* (push a `main` o *Run workflow*) tras crear las variables: el export estático las incrusta en el build.
 
-Acciones del panel (aprobar/rechazar, suspender/reactivar, atender SOS) quedan en `private.admin_audit` (sin acceso por API: consultar con service role). Los cambios de configuración quedan en `config_audit`.
+Acciones del panel (aprobar/rechazar, suspender/reactivar, atender SOS, corregir el celular desde Padrón > «Corregir celular»; la auditoría no guarda el número) quedan en `private.admin_audit` (sin acceso por API: consultar con service role). Los cambios de configuración quedan en `config_audit`.
