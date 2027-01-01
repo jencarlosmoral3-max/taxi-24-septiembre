@@ -10,6 +10,7 @@
     "android": {
       "package": "bo.vyro.app",
       "allowBackup": false,
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "adaptiveIcon": {
         "backgroundColor": "#F6C200",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -40,7 +41,8 @@
         "expo-image-picker",
         {
           "photosPermission": "Vyro necesita tus fotos para que elijas los documentos de tu solicitud de conductor.",
-          "cameraPermission": "Vyro necesita la cámara para fotografiar tus documentos y tu vehículo."
+          "cameraPermission": "Vyro necesita la cámara para fotografiar tus documentos y tu vehículo.",
+          "microphonePermission": false
         }
       ],
       [
