@@ -77,7 +77,7 @@ Orden de capturas: inicio, tarifa, ofertas, en camino con PIN, viaje compartido,
 La app solo entra con Google, así que el revisor necesita cuentas reales que funcionen:
 1. Crear dos cuentas de Google exclusivas: pasajero y conductor. No usar cuentas personales.
 2. Entrar una vez con cada una, registrar celular y nombre, y aprobar al conductor desde el panel con un vehículo de prueba.
-3. En App content > Sign-in details, cargar correo y contraseña de ambas y estas instrucciones: "Toque «Continuar con Google» e ingrese con la cuenta indicada. Para probar un viaje hacen falta dos teléfonos: uno como pasajero y otro como conductor en línea a menos de 5 km."
+3. En App content > Sign-in details, cargar correo y contraseña de ambas y estas instrucciones: "Toque «Continuar con Google» e ingrese con la cuenta indicada. Para probar un viaje hacen falta dos teléfonos: uno como pasajero y otro como conductor en línea a menos de 3 km."
 4. Riesgo: Google puede pedir una verificación al entrar desde otro país y el revisor quedaría afuera. Si rechazan por acceso, hará falta un ingreso de prueba con correo y contraseña solo para esas cuentas. Hoy no existe y es una decisión del CTO.
 5. Las cuentas quedan en la base real. Un pasajero real podría recibir una oferta del conductor de prueba si está en línea: dejarlo desconectado.
 
