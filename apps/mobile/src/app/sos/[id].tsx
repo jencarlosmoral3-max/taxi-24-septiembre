@@ -1,8 +1,8 @@
-import { Camera, Marker } from '@maplibre/maplibre-react-native';
+import { Marker } from '@maplibre/maplibre-react-native';
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
-import { Button, Text, TripRoute, VyroMap } from '@/components';
+import { Button, Text, TripRoute, VyroCamera, VyroMap } from '@/components';
 import { CommonScreen, Field, Group } from '@/components/CommonScreen';
 import { useIsAdmin } from '@/lib/auth';
 import { useResolveSos, useSosAlert, useSosContact, useSosRide } from '@/lib/adminSos';
@@ -81,7 +81,7 @@ function SosDetail({ id }: { id: string }) {
       {pos ? (
         <View style={styles.map} accessible accessibilityLabel="Mapa con la ubicación de quien pidió ayuda">
           <VyroMap>
-            <Camera initialViewState={{ center: pos, zoom: 15 }} />
+            <VyroCamera initialViewState={{ center: pos, zoom: 15 }} />
             <Marker lngLat={pos}><View style={styles.pin} /></Marker>
           </VyroMap>
         </View>

@@ -1,4 +1,4 @@
-import { Camera, type CameraRef, Marker, type LngLat } from '@maplibre/maplibre-react-native';
+import { type CameraRef, Marker, type LngLat } from '@maplibre/maplibre-react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Redirect, useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import * as Location from 'expo-location';
@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, AppState, Image, Linking, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, MapSheet, PulseDot, RoundButton, Text, Tour, type ViewRef, VyroMap } from '@/components';
+import { Button, MapSheet, PulseDot, RoundButton, Text, Tour, type ViewRef, VyroCamera, VyroMap } from '@/components';
 import { usePressScale } from '@/components/usePressScale';
 import { geoReverseTimed } from '@/lib/geo';
 import { hapticSoft } from '@/lib/haptics';
@@ -320,7 +320,7 @@ function PassengerHome() {
           setSettling(false);
         }}
       >
-        <Camera ref={camera} initialViewState={{ center: fix ?? SANTA_CRUZ, zoom: fix ? 16 : 14, padding: PADDING }} />
+        <VyroCamera ref={camera} initialViewState={{ center: fix ?? SANTA_CRUZ, zoom: fix ? 16 : 14, padding: PADDING }} />
         {fix && (
           <Marker lngLat={fix}>
             <View style={styles.dot} accessibilityLabel="Tu ubicación" />

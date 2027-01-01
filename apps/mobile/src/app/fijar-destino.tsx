@@ -1,10 +1,10 @@
-import { Camera, type LngLat } from '@maplibre/maplibre-react-native';
+import { type LngLat } from '@maplibre/maplibre-react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, MapSheet, RoundButton, Text, VyroMap } from '@/components';
+import { Button, MapSheet, RoundButton, Text, VyroCamera, VyroMap } from '@/components';
 import { geoReverseTimed, inBolivia } from '@/lib/geo';
 import { useTripDraft, type SavedKind, SAVED_LABEL } from '@/store/tripDraft';
 import { theme } from '@/theme/theme';
@@ -77,7 +77,7 @@ export default function FijarDestino() {
           setPoint(e.nativeEvent.center as LngLat);
         }}
       >
-        <Camera initialViewState={{ center: start, zoom: origin ? 16 : 14 }} />
+        <VyroCamera initialViewState={{ center: start, zoom: origin ? 16 : 14 }} />
       </VyroMap>
       <View style={[styles.back, { top: insets.top + theme.spacing.xs }]}>
         <RoundButton icon="arrow-left" label="Volver" onPress={() => router.back()} />

@@ -1,6 +1,6 @@
 // Piezas compartidas de las pantallas del viaje del pasajero (mapa, guarda de ruta, compartir, SOS). RideMap y useReduceMotion tambien los usa el conductor.
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Camera, GeoJSONSource, Layer, Marker, type LngLat } from '@maplibre/maplibre-react-native';
+import { GeoJSONSource, Layer, Marker, type LngLat } from '@maplibre/maplibre-react-native';
 import * as Location from 'expo-location';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useMutation, useMutationState } from '@tanstack/react-query';
@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Alert, BackHandler, Linking, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { Button, PulseDot, Text, VyroMap } from '@/components';
+import { Button, PulseDot, Text, VyroCamera, VyroMap } from '@/components';
 import { socioTag } from '@/lib/driverCore';
 import { useRoute } from '@/lib/geo';
 import { KIND_LABEL, VEHICLE_NOUN, type VehicleKind } from '@/lib/labels';
@@ -262,7 +262,7 @@ export function RideMap({ origin, destination, driver, route, routeColor = theme
   const bottom = Math.max(0, Math.min(height * panel + MARKER_R, height - top - theme.size.touchMin));
   return (
     <VyroMap hasBack={hasBack} style={StyleSheet.absoluteFill}>
-      <Camera
+      <VyroCamera
         key={`${framed ? framed.lat : ''}${framed ? framed.lng : ''}${panel}`}
         initialViewState={
           bounds

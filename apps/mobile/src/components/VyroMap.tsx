@@ -1,4 +1,4 @@
-import { Map, type StyleSpecification } from '@maplibre/maplibre-react-native';
+import { Camera, Map, type StyleSpecification } from '@maplibre/maplibre-react-native';
 import type { ComponentProps } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -19,4 +19,9 @@ export function VyroMap({ hasBack, ...props }: Omit<ComponentProps<typeof Map>, 
       {...props}
     />
   );
+}
+
+// Cámara de todos los mapas, con tope de zoom: pasado el 20, MapLibre duplica la memoria en cada nivel y Android mata la app.
+export function VyroCamera(props: ComponentProps<typeof Camera>) {
+  return <Camera maxZoom={18} {...props} />;
 }
