@@ -57,8 +57,8 @@ No afirmar en la ficha cosas que la app no hace: tiempo estimado de llegada, pag
 Imágenes:
 | Pieza | Requisito | Estado |
 |---|---|---|
-| Ícono | 512 × 512, PNG de 32 bits, hasta 1 MB | Exportar desde `apps/mobile/assets/images/icon.png` |
-| Gráfico de funciones | 1024 × 500, JPEG o PNG sin transparencia | Por hacer |
+| Ícono | 512 × 512, PNG de 32 bits, hasta 1 MB | Listo: [`play/icono-512.png`](play/icono-512.png) |
+| Gráfico de funciones | 1024 × 500, JPEG o PNG sin transparencia | Listo: [`play/grafico-1024x500.png`](play/grafico-1024x500.png), con el mapa de la app y su atribución |
 | Capturas de teléfono | 2 a 8, entre 320 y 3840 px por lado, 9:16 | Por hacer con el APK final. Google sugiere al menos 4 de 1080 px o más |
 
 Orden de capturas: inicio, tarifa, ofertas, en camino con PIN, viaje compartido, pedido del conductor, ganancias. Solo personas, placas y teléfonos ficticios.

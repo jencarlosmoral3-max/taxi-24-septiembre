@@ -384,5 +384,4 @@ labels: backend | Low | B-17
 ---
 
 ## Pendientes menores (2026-12-31)
-- **Panel sin tope de espera de red** (`apps/admin/src/lib/supabase.ts`): con la red colgada, un diálogo que está guardando no se puede cerrar hasta que la petición falle. Poner un tope de tiempo al cliente, como en la app.
 - **Otros avisos del sistema bajo un tour:** el tour espera al pedido de permiso de avisos, no a los demás `Alert`. Solo importa si aparece uno en los primeros segundos de la primera apertura.
