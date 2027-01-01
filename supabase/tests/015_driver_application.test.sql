@@ -1,5 +1,5 @@
 begin;
-select plan(93);
+select plan(91);
 
 -- Usuarios: u1 alta nueva + flujo admin; u2 reenvío en pending; u3 rechazado; u4 aprobado; u5 anónimo; u6 sin solicitud (ve vacío); ad admin.
 create function pg_temp.id(p text) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-0000000000' || p)::uuid $$;
@@ -99,7 +99,7 @@ select is((select count(*) from public.drivers where profile_id = pg_temp.id('a1
 select pg_temp.login(pg_temp.id('a1'));
 select lives_ok($$select public.submit_driver_application(pg_temp.payload('a1', '', '{"ownership": "hired", "owner_name": "Dueño Uno"}'))$$, 'primer envío OK (chofer)');
 select is((select to_jsonb(a) - 'updated_at' - 'documents' - 'vehicle' from public.get_my_driver_application() a),
-  '{"status": "pending", "rejected_reason": null, "approved_at": null, "union_member_number": "24", "ci_number": "1234567-1B", "license_number": "L-99"}'::jsonb,
+  '{"status": "pending", "rejected_reason": null, "approved_at": null, "union_member_number": "1001", "ci_number": "1234567-1B", "license_number": "L-99"}'::jsonb,
   'get_my_driver_application: datos del conductor');
 select is((select vehicle ->> 'plate' || '/' || (vehicle ->> 'ownership') || '/' || (vehicle ->> 'owner_name') || '/' || (vehicle ->> 'kind') from public.get_my_driver_application()),
   'A1777/hired/Dueño Uno/taxi', 'vehículo normalizado (placa a1-777 => A1777)');
@@ -152,8 +152,6 @@ reset role;
 -- Validaciones extra (a1 sigue sin fila hasta el flujo completo; ya aprobado => usamos a6, sin solicitud) (15)
 select pg_temp.login(pg_temp.id('a6'));
 select throws_ok($$select public.submit_driver_application(pg_temp.payload('a6') || '{"ci_number": "12"}')$$, 'P0001', 'invalid_ci', 'CI demasiado corto');
-select throws_ok($$select public.submit_driver_application(pg_temp.payload('a6') || '{"union_member_number": "una cosa larga con espacios"}')$$, 'P0001', 'invalid_union_number', 'número de sindicato con espacios/largo');
-select throws_ok($$select public.submit_driver_application(pg_temp.payload('a6') || jsonb_build_object('union_member_number', repeat('1', 21)))$$, 'P0001', 'invalid_union_number', 'número de sindicato de 21 caracteres');
 select throws_ok($$select public.submit_driver_application(pg_temp.payload('a6') || jsonb_build_object('license_number', repeat('L', 31)))$$, 'P0001', 'invalid_license', 'licencia de 31 caracteres');
 select throws_ok($$select public.submit_driver_application(pg_temp.payload('a6', '', jsonb_build_object('brand', repeat('x', 41))))$$, 'P0001', 'invalid_vehicle', 'marca de 41 caracteres');
 select throws_ok($$select public.submit_driver_application(pg_temp.payload('a6', '', jsonb_build_object('ruat', repeat('x', 31))))$$, 'P0001', 'invalid_vehicle', 'RUAT de 31 caracteres');
@@ -247,31 +245,33 @@ select throws_ok($$select pg_temp.admin_reject_seen(pg_temp.id('a8'), 'Motivo la
 select lives_ok($$select pg_temp.admin_reject_seen(pg_temp.id('a8'), 'Motivo largo suficiente', (select updated_at from public.drivers where profile_id = pg_temp.id('a8')))$$, 'rechazar con el updated_at vigente: OK');
 select is((pg_temp.drv(pg_temp.id('a8'))).status::text, 'rejected', 'a8: quedó rechazado');
 
--- Número de socio: dos pendientes pueden declarar el mismo; al aprobar el segundo con el primero ya aprobado: union_number_taken.
-select pg_temp.login(pg_temp.id('c1'));
-select lives_ok($$select public.submit_driver_application(pg_temp.payload('c1') || '{"union_member_number": "777"}')$$, 'c1: envía con el n.º de socio 777');
-reset role;
-select pg_temp.login(pg_temp.id('c2'));
-select lives_ok($$select public.submit_driver_application(pg_temp.payload('c2') || '{"union_member_number": "777"}')$$, 'c2: otro pendiente declara el mismo n.º (no hay squatting)');
-reset role;
+-- Número de conductor: lo asigna el servidor; lo que mande el cliente se ignora.
+create function pg_temp.num(d uuid) returns text language sql security definer as $$ select union_member_number from public.drivers where profile_id = d $$;
+create function pg_temp.submit(u text) returns void language plpgsql as $$
+begin
+  perform pg_temp.login(pg_temp.id(u));
+  perform public.submit_driver_application(pg_temp.payload(u) || '{"union_member_number": "777"}');
+  reset role;
+end $$;
+select lives_ok($$select pg_temp.submit('c1')$$, 'c1: un APK anterior que manda 777 puede enviar');
+select matches(pg_temp.num(pg_temp.id('c1')), '^1[0-9]{3}$', 'c1: recibe un número del servidor, no el 777');
+select lives_ok($$select pg_temp.submit('c2')$$, 'c2: envía');
+-- Datos anteriores a esta migración: dos solicitudes con el mismo número.
+update public.drivers set union_member_number = '777' where profile_id in (pg_temp.id('c1'), pg_temp.id('c2'));
 select lives_ok($$select pg_temp.admin_flow(pg_temp.id('c1'))$$, 'c1: aprobado con el n.º 777');
 select throws_ok($$select pg_temp.admin_flow(pg_temp.id('c2'))$$, 'P0001', 'union_number_taken', 'c2: aprobar con el n.º de un aprobado: union_number_taken');
-
--- Sin número en la solicitud: lo asigna el servidor, se salta los ya usados y se conserva al reenviar.
-update public.drivers set union_member_number = '1001' where profile_id = pg_temp.id('a9');
-select pg_temp.login(pg_temp.id('c3'));
-select lives_ok($$select public.submit_driver_application(pg_temp.payload('c3') - 'union_member_number')$$, 'c3: envía sin número');
-reset role;
-select is((pg_temp.drv(pg_temp.id('c3'))).union_member_number, '1002', 'c3: recibe el siguiente número libre (1001 ya estaba usado)');
-select pg_temp.login(pg_temp.id('c3'));
-select public.submit_driver_application(pg_temp.payload('c3') - 'union_member_number');
-reset role;
-select is((pg_temp.drv(pg_temp.id('c3'))).union_member_number, '1002', 'c3: al reenviar conserva su número');
-select pg_temp.login(pg_temp.id('c2'));
-select public.submit_driver_application(pg_temp.payload('c2') - 'union_member_number');
-reset role;
-select is((pg_temp.drv(pg_temp.id('c2'))).union_member_number, '1003', 'c2: su 777 es de un aprobado, al reenviar sin número recibe otro');
-select lives_ok($$select pg_temp.admin_flow(pg_temp.id('c2'))$$, 'c2: con el número nuevo sí se puede aprobar');
+select pg_temp.submit('c2');
+select lives_ok($$select pg_temp.admin_flow(pg_temp.id('c2'))$$, 'c2: al reenviar recibe otro número y sí se puede aprobar');
+-- El siguiente de la secuencia ya está usado: se salta.
+update public.drivers set union_member_number = (select (last_value + 1)::text from private.driver_number_seq) where profile_id = pg_temp.id('a9');
+select pg_temp.submit('c3');
+select is(pg_temp.num(pg_temp.id('c3'))::int, pg_temp.num(pg_temp.id('a9'))::int + 1, 'c3: se salta el número ocupado');
+create temp table antes as select pg_temp.num(pg_temp.id('c3')) n;
+select pg_temp.submit('c3');
+select is(pg_temp.num(pg_temp.id('c3')), (select n from antes), 'c3: al reenviar conserva su número');
+update public.drivers set union_member_number = pg_temp.num(pg_temp.id('a9')) where profile_id = pg_temp.id('c3');
+select pg_temp.submit('c3');
+select isnt(pg_temp.num(pg_temp.id('c3')), pg_temp.num(pg_temp.id('a9')), 'c3: no conserva el número de un suspendido');
 
 select * from finish();
 rollback;

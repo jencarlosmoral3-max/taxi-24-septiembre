@@ -1,5 +1,5 @@
--- Vyro opera como empresa: ya no hay un número de socio que el conductor traiga. Si la solicitud llega sin número, lo asigna el servidor.
--- Los APK anteriores siguen mandando el suyo y se acepta igual. Única diferencia con 20261203000200: el manejo de v_union.
+-- Vyro opera como empresa: ya no hay un número de socio que el conductor traiga. Lo asigna siempre el servidor.
+-- Los APK anteriores siguen mandando uno y se ignora: si se aceptara, cualquiera podría quedarse con el número ya asignado a otro. Única diferencia con 20261203000200: el manejo de v_union.
 create sequence private.driver_number_seq start 1001;
 
 create or replace function public.submit_driver_application(p jsonb) returns void
@@ -11,7 +11,7 @@ declare
   v_docs jsonb := p -> 'documents';
   v_name text := nullif(btrim(coalesce(p ->> 'full_name', '')), '');
   v_ci text := upper(btrim(coalesce(p ->> 'ci_number', '')));
-  v_union text := nullif(btrim(coalesce(p ->> 'union_member_number', '')), ''); -- opcional: sin él lo asigna el servidor
+  v_union text;
   v_license text := nullif(btrim(coalesce(p ->> 'license_number', '')), '');
   v_kind public.vehicle_kind;
   v_plate text;
@@ -37,7 +37,6 @@ begin
     raise exception 'invalid_name' using errcode = 'P0001';
   end if;
   if v_ci !~ '^[0-9]{5,10}(-[0-9][A-Z])?$' then raise exception 'invalid_ci' using errcode = 'P0001'; end if;
-  if v_union is not null and v_union !~ '^[A-Za-z0-9-]{1,20}$' then raise exception 'invalid_union_number' using errcode = 'P0001'; end if;
   if v_license is not null and char_length(v_license) > 30 then raise exception 'invalid_license' using errcode = 'P0001'; end if;
 
   if coalesce(v_veh ->> 'kind', '') not in ('taxi', 'moto') then raise exception 'invalid_kind' using errcode = 'P0001'; end if;
@@ -98,15 +97,13 @@ begin
   insert into public.drivers (profile_id) values (v_uid) on conflict (profile_id) do nothing;
   select d.status into v_status from public.drivers d where d.profile_id = v_uid for update;
   if v_status not in ('pending', 'rejected') then raise exception 'invalid_state' using errcode = 'P0001'; end if;
-  if v_union is null then
-    -- Reenvío: conserva su número, salvo que ya sea el de otro conductor aprobado (con ese no se podría aprobar nunca).
-    select d.union_member_number into v_union from public.drivers d where d.profile_id = v_uid
-      and not exists (select 1 from public.drivers o where o.union_member_number = d.union_member_number and o.status = 'approved');
-    while v_union is null loop
-      v_union := nextval('private.driver_number_seq')::text;
-      if exists (select 1 from public.drivers o where o.union_member_number = v_union) then v_union := null; end if;
-    end loop;
-  end if;
+  -- Número: conserva el suyo si nadie más lo tiene (en cualquier estado); si no, el siguiente libre.
+  select d.union_member_number into v_union from public.drivers d where d.profile_id = v_uid
+    and not exists (select 1 from public.drivers o where o.union_member_number = d.union_member_number and o.profile_id <> v_uid);
+  while v_union is null loop
+    v_union := nextval('private.driver_number_seq')::text;
+    if exists (select 1 from public.drivers o where o.union_member_number = v_union) then v_union := null; end if;
+  end loop;
   begin
     update public.drivers set status = 'pending', rejected_reason = null, approved_at = null,
       union_member_number = v_union, license_number = v_license, ci_number = v_ci

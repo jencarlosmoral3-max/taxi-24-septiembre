@@ -28,6 +28,7 @@ Documento vivo. Se actualiza al cerrar cada iteración o PR.
   - **Depende del CTO y del sindicato** (nada de esto lo puede cerrar el código):
     1. Datos de la empresa Vyro para los textos legales ([`legales-pendientes.md`](legales-pendientes.md)): razón social, NIT, domicilio, correo, teléfono y WhatsApp. Y **confirmar los permisos para operar** con la ATT y la Alcaldía (mismo documento): el reglamento municipal pide autorización para apps de taxi y limita la mototaxi a fuera del quinto anillo. Desde el 2027-01-01 Vyro opera como empresa ([decisión](decisiones.md#2027-01-01--vyro-opera-como-empresa-y-alcance-del-piloto)).
     - **Número de conductor:** lo asigna el servidor desde 1001 (migración `20270101100000_numero_conductor`); el registro ya no lo pide. Aplicar la migración **antes** de repartir el APK nuevo: con la base vieja el registro falla.
+    - **No repartir un APK con #106 hasta completar los datos legales:** el ingreso dice «aceptas los Términos» y hoy enlaza a un borrador.
     - **Después de mergear #106:** desplegar la función `push` (cambió el texto del aviso SOS) y armar un APK nuevo; el que tiene el CTO (versión 6) todavía dice sindicato y no muestra los términos.
     - **Landing:** el despliegue copia la rama `feat/landing` de GitHub al compilar. Tras mergear #105, volver a desplegar leyendo `main`.
     2. Clave de firma y rotación de secretos: **aplazadas por el CTO** hasta tener ingresos con los conductores. Play no acepta la clave de debug.
