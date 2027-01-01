@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/rideCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { closeLabel, closeText, conflictIsBenign, conflictOutcome, modeSwitchGate, driverEndText, passengerEndText, distanceM, GENERIC_ERROR, originAfterGesture, pickupAfterRefocus, closesGesture, nextAnchor, NETWORK_ERROR, TIMEOUT_ERROR, parsePoint, rideErrorCode, rideErrorMessage, RideError, stoppedLongEnough, uuidv4, profileSaveMessage } from '../rideCore.ts';
+import { closeLabel, closeText, conflictIsBenign, conflictOutcome, modeSwitchGate, driverEndText, passengerEndText, distanceM, frameBounds, GENERIC_ERROR, originAfterGesture, pickupAfterRefocus, closesGesture, nextAnchor, NETWORK_ERROR, TIMEOUT_ERROR, parsePoint, rideErrorCode, rideErrorMessage, RideError, stoppedLongEnough, uuidv4, profileSaveMessage } from '../rideCore.ts';
 
 // Errores de PostgREST: el texto del `raise exception` llega en message.
 for (const code of ['fare_below_minimum', 'rate_limited', 'fare_raise_limit', 'phone_required', 'not_allowed', 'invalid_route', 'config_missing', 'driver_busy', 'documents_expired', 'offer_expired', 'already_rated', 'passenger_has_open_ride', 'invalid_passenger_count', 'vehicle_kind_mismatch', 'rating_window_closed', 'too_many_shares']) {
@@ -123,4 +123,12 @@ assert.equal(modeSwitchGate(null, false), 'free');
 assert.equal(modeSwitchGate(null, true), 'unknown'); // cargando o sin red: no se sabe
 assert.match(profileSaveMessage({ message: 'not allowed', code: '42501' }), /sesión expiró/);
 assert.match(profileSaveMessage({ message: 'invalid_phone', code: 'P0001' }), /celular válido/);
+// Encuadre: dos puntos iguales o en vertical nunca dan un rectangulo sin ancho (zoom maximo: la app se queda sin memoria); uno amplio no cambia.
+const at = { lat: -17.77, lng: -63.17 };
+for (const other of [at, { lat: -17.7701, lng: -63.17 }, { lat: -17.77, lng: -63.1701 }]) {
+  const [w, s, e, n] = frameBounds([at, other]);
+  assert.ok(e - w > 0.0039 && e - w < 0.0041, `ancho ${e - w}`);
+  assert.ok(w < at.lng && at.lng < e && s <= at.lat && at.lat <= n);
+}
+assert.deepEqual(frameBounds([at, { lat: -17.78, lng: -63.18 }]), [-63.18, -17.78, -63.17, -17.77]);
 console.log('rideCore.check OK');

@@ -12,7 +12,7 @@ import { Button, PulseDot, Text, VyroMap } from '@/components';
 import { socioTag } from '@/lib/driverCore';
 import { useRoute } from '@/lib/geo';
 import { KIND_LABEL, VEHICLE_NOUN, type VehicleKind } from '@/lib/labels';
-import { distanceM, rideErrorMessage, uuidv4 } from '@/lib/rideCore';
+import { distanceM, frameBounds, rideErrorMessage, uuidv4 } from '@/lib/rideCore';
 import { triggerSos } from '@/lib/rides';
 import { stopSharing, TOO_MANY_SHARES, tripLink } from '@/lib/tripShare';
 import { placeOf, useActiveRide, type RideStatus, type TripDriver } from '@/lib/useRide';
@@ -254,9 +254,7 @@ export function RideMap({ origin, destination, driver, route, routeColor = theme
   const [framed, setFramed] = useState(driver);
   if (driver && (!framed || distanceM(driver, framed) > 300)) setFramed(driver);
   const pts = [origin, destination, framed].filter((p): p is { lat: number; lng: number } => !!p);
-  const bounds = pts.length > 1
-    ? ([Math.min(...pts.map((p) => p.lng)), Math.min(...pts.map((p) => p.lat)), Math.max(...pts.map((p) => p.lng)), Math.max(...pts.map((p) => p.lat))] as [number, number, number, number])
-    : null;
+  const bounds = pts.length > 1 ? frameBounds(pts) : null;
   const pad = theme.size.screenPadding * 2;
   const top = pad + topInset; // el marcador del destino (pin) sube sobre su punto: con la hoja alta cada dp de mapa cuenta
   // El marcador se centra en el punto: el margen inferior suma su radio para que la hoja no lo tape a medias.
