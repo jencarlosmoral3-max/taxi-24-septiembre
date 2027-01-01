@@ -8,13 +8,6 @@ export const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
 let client: SupabaseClient<Database> | undefined;
 
-// Tope de red, como en la app: sin él, un diálogo que guarda no se puede cerrar mientras la red esté colgada. La baja de cuenta borra archivos y tarda más.
-const fetchConTope: typeof fetch = (input, init) => {
-  const url = input instanceof Request ? input.url : String(input);
-  const tope = AbortSignal.timeout(url.includes("/functions/v1/") ? 90_000 : 15_000);
-  return fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, tope]) : tope });
-};
-
 // Perezoso: el export estático prerenderiza las páginas sin variables de entorno ni localStorage.
 export function supabase(): SupabaseClient<Database> {
   // Antes del chequeo de env: el modo prueba funciona sin Supabase. Cast único: el falso solo implementa lo que usa el panel.
@@ -30,7 +23,6 @@ export function supabase(): SupabaseClient<Database> {
   for (const k of Object.keys(window.localStorage)) if (k.startsWith(prefijo)) window.localStorage.removeItem(k); // sesión vieja
   client = createClient<Database>(url, key, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce", storage: window.sessionStorage },
-    global: { fetch: fetchConTope },
   });
   return client;
 }
@@ -77,9 +69,13 @@ const ERRORES: Record<string, string> = {
   function_missing: "La función de baja no está desplegada en el servidor. No se borró nada: avisa al responsable técnico.",
 };
 
+// Tope para lo que se guarda desde un diálogo: sin él no se puede cerrar mientras la red esté colgada. Solo en RPC que se pueden repetir sin daño.
+// shortcut: por llamada y no en el cliente entero, que también cortaría el ingreso, la baja y las lecturas con reintento.
+export const topeDeRed = () => AbortSignal.timeout(15_000);
+
 // Los RPC lanzan códigos (message); PostgREST agrega el detalle de las restricciones. Se traducen o se muestran tal cual.
 export function mensajeError(e: { message?: string } | null | undefined): string {
   const m = e?.message ?? "Error desconocido";
-  if (/TimeoutError|due to timeout|timed out|Failed to fetch|Failed to send a request|NetworkError|Load failed/i.test(m)) return "No hubo respuesta del servidor. Revisa tu conexión y recarga para ver si el cambio se guardó.";
+  if (m.startsWith("TimeoutError")) return "No hubo respuesta del servidor. Revisa tu conexión y vuelve a intentarlo.";
   return ERRORES[m] ?? m;
 }

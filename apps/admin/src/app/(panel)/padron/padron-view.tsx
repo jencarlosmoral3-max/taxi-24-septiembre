@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Vigencia } from "@/components/vigencia";
 import { fechaCompleta, fechaIso, miles, telefono, vencido } from "@/lib/format";
 import { PROPIEDAD_LABEL, TIPO_LABEL, type Enums } from "@/lib/labels";
-import { mensajeError, supabase } from "@/lib/supabase";
+import { mensajeError, supabase, topeDeRed } from "@/lib/supabase";
 
 type Conductor = Database["public"]["Functions"]["admin_list_drivers"]["Returns"][number];
 type Qr = Database["public"]["Functions"]["admin_driver_qrs"]["Returns"][number];
@@ -29,7 +29,7 @@ function CorregirCelular({ conductor, onGuardado, onCancelar }: { conductor: Con
     if (!/^(591)?[67]\d{7}$/.test(numero.trim().replace(/[\s-]|^\+/g, ""))) return setInvalido(true); // misma regla que el servidor
     setOcupado(true);
     setError(undefined);
-    const { error } = await supabase().rpc("admin_set_contact_phone", { p_user_id: conductor.driver_id, p_phone: numero });
+    const { error } = await supabase().rpc("admin_set_contact_phone", { p_user_id: conductor.driver_id, p_phone: numero }).abortSignal(topeDeRed());
     setOcupado(false);
     if (error) return setError(mensajeError(error));
     onGuardado();

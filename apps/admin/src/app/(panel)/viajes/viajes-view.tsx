@@ -4,7 +4,7 @@ import type { Database } from "@vyro/db-types";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { centavos, fechaHora, fechaIso } from "@/lib/format";
 import { ESTADO_VIAJE_LABEL, TIPO_LABEL, VIAJE_EN_VIVO, ZONA_LABEL, type Enums } from "@/lib/labels";
-import { mensajeError, supabase } from "@/lib/supabase";
+import { mensajeError, supabase, topeDeRed } from "@/lib/supabase";
 
 type Viaje = Database["public"]["Functions"]["admin_list_rides"]["Returns"][number];
 
@@ -39,7 +39,7 @@ function CerrarViaje({ viaje, onCerrado, onCambio, onCancelar }: { viaje: Viaje;
     if (largo < MOTIVO_MIN || largo > MOTIVO_MAX) return setErrorMotivo(true);
     setOcupado(true);
     setError(undefined);
-    const { error } = await supabase().rpc("admin_close_ride", { p_ride_id: viaje.id, p_reason: motivo.trim() });
+    const { error } = await supabase().rpc("admin_close_ride", { p_ride_id: viaje.id, p_reason: motivo.trim() }).abortSignal(topeDeRed());
     setOcupado(false);
     if (error) {
       setError(mensajeError(error));
