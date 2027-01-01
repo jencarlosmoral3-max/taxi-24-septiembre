@@ -9,9 +9,9 @@ import { MapTools } from '@/components/driver/MapTools';
 import { NoMapPanel } from '@/components/driver/NoMapPanel';
 import { useSos } from '@/components/driver/useSos';
 import { completeRide } from '@/lib/driver';
-import { remainingM, routeAhead } from '@/lib/driverCore';
+import { remainingM } from '@/lib/driverCore';
 import { confirmAction, openNavigation, useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
-import { useRoute } from '@/lib/geo';
+import { useLiveRoute } from '@/lib/geo';
 import { formatKm } from '@/lib/money';
 import { useReduceMotion } from '@/lib/rideUi';
 import { useDriverAction, useDriverApplication, useDriverLocal, useDriverPhase } from '@/lib/useDriver';
@@ -71,9 +71,8 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
   const { ask: askSos, status: sosStatus } = useSos(rideId);
   useBackConfirm('Viaje en curso', BACK_MSG);
 
-  const route = useRoute(origin, dropoff).data; // la misma ruta (cacheada) que ve el pasajero
-  const geometry = route?.geometry ?? null;
   const here: Pt = live ?? origin;
+  const { ahead, route } = useLiveRoute(origin, dropoff, live); // parte de la misma ruta (cacheada) que ve el pasajero
   const pos: [number, number] = [here.lng, here.lat];
   const heading = live?.heading ?? null;
   useEffect(() => {
@@ -85,7 +84,7 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
   }, [pos[0], pos[1], bearing, reduce, height]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const straight = Math.round(Math.hypot((here.lat - dropoff.lat) * 111_320, (here.lng - dropoff.lng) * 111_320 * Math.cos((here.lat * Math.PI) / 180)));
-  const leftM = geometry && geometry.length > 1 ? remainingM(geometry, here) : straight;
+  const leftM = ahead ? remainingM(ahead, here) : straight;
   const arrived = leftM <= ARRIVED_M;
   const speed = route?.distanceM && route.durationS ? route.distanceM / route.durationS : null; // m/s promedio de la ruta
   const leftMin = speed ? Math.max(1, Math.ceil(leftM / speed / 60)) : null;
@@ -113,7 +112,7 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
         </>
       }
       pins={[{ lngLat: [dropoff.lng, dropoff.lat], kind: 'dropoff', label: `Destino: ${dropoff.name}` }]}
-      route={geometry ? [pos, ...routeAhead(geometry, here)] : [pos, [dropoff.lng, dropoff.lat]]}
+      route={ahead ? [pos, ...ahead] : [pos, [dropoff.lng, dropoff.lat]]}
       camera={
         <VyroCamera
           ref={cam}

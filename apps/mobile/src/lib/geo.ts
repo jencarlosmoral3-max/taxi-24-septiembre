@@ -1,6 +1,8 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 
+import { needsReroute, routeAhead, startProgress } from '@/lib/driverCore';
 import { supabase } from '@/lib/supabase';
 import type { Place } from '@/store/tripDraft';
 
@@ -53,4 +55,19 @@ export function useRoute(origin?: LatLng | null, destination?: LatLng | null) {
       return { geometry: d.geometry ?? null, distanceM: d.distance_m ?? null, durationS: d.duration_s ?? null } satisfies RouteInfo;
     },
   });
+}
+
+// Ruta que sigue el conductor: recuerda el avance y se pide de nuevo si se desvia. Mientras llega la nueva (o si falla) queda la anterior.
+export function useLiveRoute(start: LatLng | null, destination: LatLng | null, car: LatLng | null) {
+  const [from, setFrom] = useState({ at: start, asked: 0 }); // asked: cuantas veces se recalculo
+  if (!from.at && start) setFrom({ at: start, asked: 0 });
+  const q = useRoute(from.at, destination);
+  const [nav, setNav] = useState<{ route: RouteInfo; geometry: [number, number][]; line: [number, number][]; done: number; at: LatLng | null } | null>(null);
+  let next = nav;
+  const geometry = q.data?.geometry;
+  if (q.data && geometry && q.data !== nav?.route) next = { route: q.data, geometry, line: geometry, done: 0, at: null };
+  if (next && car && (next.at?.lat !== car.lat || next.at.lng !== car.lng)) next = { ...next, ...routeAhead(next.geometry, car, next.at ? next.done : startProgress(next.geometry, car)), at: car };
+  if (next !== nav) setNav(next);
+  if (next && car && from.at && !q.isPending && needsReroute(car, next.line, from.at, from.asked)) setFrom({ at: car, asked: from.asked + 1 });
+  return { ahead: next?.line ?? null, route: next?.route ?? q.data ?? null }; // sin trazado igual sirven la distancia y la duracion
 }

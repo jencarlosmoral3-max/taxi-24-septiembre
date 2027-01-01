@@ -250,34 +250,50 @@ export function summarizeEarnings(rides: EarnedRide[], now: number, nDays = 7) {
 }
 
 // Tramo de la ruta ([lng, lat][]) que falta: desde el punto del trazado mas cercano a pos (sobre el segmento, no el vertice) hasta el final.
-// shortcut: sin memoria del avance; si la ruta va y vuelve por la misma calle, la linea, los metros y el aviso de llegada pueden tomar la otra pasada. Guardar el ultimo segmento si pasa en la calle.
-export function routeAhead(geometry: [number, number][], pos: LatLng): [number, number][] {
-  if (geometry.length < 2) return geometry;
+// `done` = metros de ruta ya recorridos en la lectura anterior (null = no se sabe: gana el mas cercano). Alejarse de ese avance cuesta 5 % hacia
+// adelante y 6 % hacia atras: si la ruta va y vuelve por la misma calle gana la pasada que toca, y un GPS malo se corrige con la lectura siguiente.
+// Tope de 40 m: tras un hueco largo sin GPS manda la calle donde esta.
+export function routeAhead(geometry: [number, number][], pos: LatLng, done: number | null = null): { line: [number, number][]; done: number } {
   const kx = Math.cos((pos.lat * Math.PI) / 180); // un grado de longitud mide menos que uno de latitud
-  let best: [number, number][] = geometry;
-  let bestD = Infinity;
+  let best = { line: geometry, done: 0 };
+  let bestCost = Infinity;
+  let along = 0;
   for (let i = 0; i < geometry.length - 1; i++) {
     const [a, b] = [geometry[i], geometry[i + 1]];
     const [dx, dy] = [(b[0] - a[0]) * kx, b[1] - a[1]];
     const len2 = dx * dx + dy * dy;
     const t = len2 ? Math.min(1, Math.max(0, ((pos.lng - a[0]) * kx * dx + (pos.lat - a[1]) * dy) / len2)) : 0;
     const at: [number, number] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-    const d = distanceM(pos, { lng: at[0], lat: at[1] });
-    if (d < bestD) [best, bestD] = [[at, ...geometry.slice(i + 1)], d];
+    const len = distanceM({ lng: a[0], lat: a[1] }, { lng: b[0], lat: b[1] });
+    const here = along + len * t;
+    const shift = done === null ? 0 : here - done;
+    const cost = distanceM(pos, { lng: at[0], lat: at[1] }) + Math.min(40, shift > 0 ? 0.05 * shift : -0.06 * shift);
+    if (cost < bestCost) [best, bestCost] = [{ line: [at, ...geometry.slice(i + 1)], done: here }, cost];
+    along += len;
   }
   return best;
 }
 
-// Metros que faltan por la ruta desde pos: hasta su punto mas cercano y de ahi al final.
-export function remainingM(geometry: [number, number][], pos: LatLng): number {
+// Metros desde pos por el tramo que falta (`line` de routeAhead).
+export function remainingM(line: [number, number][], pos: LatLng): number {
   let sum = 0;
   let from = pos;
-  for (const [lng, lat] of routeAhead(geometry, pos)) {
+  for (const [lng, lat] of line) {
     sum += distanceM(from, { lng, lat });
     from = { lng, lat };
   }
   return sum;
 }
+
+// shortcut: si se reabre la app cuando la ruta vuelve a pasar a menos de 150 m de su inicio, se toma como recien empezada. Guardar el avance por viaje si pasa.
+// Avance al recibir una ruta: 0 si el conductor esta al inicio (viaje recien empezado o ruta pedida desde el); si no, no se sabe (app reabierta a mitad).
+export const startProgress = (geometry: [number, number][], car: LatLng): number | null =>
+  geometry.length > 0 && distanceM(car, { lng: geometry[0][0], lat: geometry[0][1] }) < 150 ? 0 : null;
+
+// Pedir otra ruta: el conductor va a mas de 150 m del trazado. La distancia minima desde el pedido anterior crece en cada uno (300, 600, 900 m…):
+// por un camino que no esta en el mapa, 30 km gastan unos 14 pedidos y no la cuota del dia (100 por usuario).
+export const needsReroute = (car: LatLng, line: [number, number][], askedFrom: LatLng, asked: number): boolean =>
+  line.length > 0 && distanceM(car, { lng: line[0][0], lat: line[0][1] }) > 150 && distanceM(car, askedFrom) > 300 * (asked + 1);
 
 // Borrador del registro de otra cuenta: al entrar una cuenta distinta se descarta (la misma cuenta que reentra lo conserva).
 export const draftIsForeign = (draftUid: string | null | undefined, uid: string): boolean => !!draftUid && draftUid !== uid;

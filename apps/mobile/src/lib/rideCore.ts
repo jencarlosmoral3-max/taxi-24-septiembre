@@ -183,6 +183,14 @@ export function frameBounds(pts: LatLng[]): [number, number, number, number] {
   return [w - grow, Math.min(...lats), e + grow, Math.max(...lats)];
 }
 
+// Rehacer el encuadre de conductor + recogida: el conductor se salio del cuadro (5 % de tolerancia, menos que el margen de la camara) o ya hizo
+// la mitad del camino y conviene acercar.
+export function needsReframe(car: LatLng, framed: LatLng, at: LatLng): boolean {
+  const [w, s, e, n] = frameBounds([at, framed]);
+  const tol = 0.05 * Math.max(e - w, n - s);
+  return car.lng < w - tol || car.lng > e + tol || car.lat < s - tol || car.lat > n + tol || distanceM(car, at) < distanceM(framed, at) / 2;
+}
+
 // Al soltar el mapa tras un gesto: el origen sigue valido solo si el centro casi no se movio (ruido del GPS); si no, se vuelve a resolver.
 export const NEAR_M = 25;
 // Sin centro final conocido (gesto cortado por foco, recarga o Centrar) el origen anterior no vale: nunca se restaura a ciegas.

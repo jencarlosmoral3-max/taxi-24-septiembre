@@ -371,3 +371,10 @@ Salió de la auditoría. Migración `20261215100000_retencion_gps_sos.sql`. Apli
 - **No verificado:** push de SOS real con dos admins y corrección de un celular en el panel real.
 - **Revertir:** migración nueva con `expire_stale` y `trigger_sos` de `20261215100000_retencion_gps_sos.sql`, `set_my_phone` de `20261201000100_service_kinds_fares_safety.sql`, `drop trigger profiles_name_lock on public.profiles`, `drop function private.lock_driver_name()` y `drop function public.admin_set_contact_phone(uuid, text)`. Antes, volver atrás el panel: su botón llama a esa función. Los viajes ya cerrados y las posiciones borradas no vuelven.
 - **Costo:** ninguno.
+
+## 2027-01-01 · Vyro opera como empresa y alcance del piloto
+Decidido por el CTO en el chat el 2027-01-01.
+- **Vyro es la empresa que opera el servicio**, en lugar del Sindicato 24 de Septiembre. Los textos legales se redactan con Vyro como responsable. El CTO encargó su elaboración a Claude. **No verificado:** no hay revisión de un abogado y faltan razón social, NIT, domicilio y correo.
+- **Clave de firma y secretos: no se cambian durante el piloto**, hasta tener ingresos con los conductores. Riesgos aceptados: (a) los APK van firmados con la clave de debug, que es pública: cualquiera puede firmar un APK que se instale encima del piloto, así que solo se reparten por un canal propio; (b) al pasar a una clave propia, cada teléfono tendrá que desinstalar y volver a instalar; (c) Google Play no acepta esa clave; (d) el secret de Google OAuth y la key de Geoapify siguen siendo los actuales. Revertir: `runbook-release.md`, pasos 1 a 4.
+- **Landing de promoción en Vercel**: aprobada.
+- **Tarifas:** el CTO las pasará después.

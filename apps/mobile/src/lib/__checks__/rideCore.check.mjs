@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/rideCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { closeLabel, closeText, conflictIsBenign, conflictOutcome, modeSwitchGate, driverEndText, passengerEndText, distanceM, frameBounds, GENERIC_ERROR, originAfterGesture, pickupAfterRefocus, closesGesture, nextAnchor, NETWORK_ERROR, TIMEOUT_ERROR, parsePoint, rideErrorCode, rideErrorMessage, RideError, stoppedLongEnough, uuidv4, profileSaveMessage } from '../rideCore.ts';
+import { closeLabel, closeText, conflictIsBenign, conflictOutcome, modeSwitchGate, driverEndText, passengerEndText, distanceM, frameBounds, needsReframe, GENERIC_ERROR, originAfterGesture, pickupAfterRefocus, closesGesture, nextAnchor, NETWORK_ERROR, TIMEOUT_ERROR, parsePoint, rideErrorCode, rideErrorMessage, RideError, stoppedLongEnough, uuidv4, profileSaveMessage } from '../rideCore.ts';
 
 // Errores de PostgREST: el texto del `raise exception` llega en message.
 for (const code of ['fare_below_minimum', 'rate_limited', 'fare_raise_limit', 'phone_required', 'not_allowed', 'invalid_route', 'config_missing', 'driver_busy', 'documents_expired', 'offer_expired', 'already_rated', 'passenger_has_open_ride', 'invalid_passenger_count', 'vehicle_kind_mismatch', 'rating_window_closed', 'too_many_shares']) {
@@ -131,4 +131,12 @@ for (const other of [at, { lat: -17.7701, lng: -63.17 }, { lat: -17.77, lng: -63
   assert.ok(w < at.lng && at.lng < e && s <= at.lat && at.lat <= n);
 }
 assert.deepEqual(frameBounds([at, { lat: -17.78, lng: -63.18 }]), [-63.18, -17.78, -63.17, -17.77]);
+// Encuadre de recogida (cuadro de ~1 km): quieto mientras el conductor esta dentro; se rehace al salir o al hacer la mitad del camino.
+const enc = { lat: -17.78, lng: -63.18 };
+assert.equal(needsReframe(enc, enc, at), false);
+assert.equal(needsReframe({ lat: -17.7803, lng: -63.18 }, enc, at), false); // 33 m fuera: tolerancia
+assert.equal(needsReframe({ lat: -17.781, lng: -63.18 }, enc, at), true);
+assert.equal(needsReframe({ lat: -17.777, lng: -63.177 }, enc, at), false);
+assert.equal(needsReframe({ lat: -17.774, lng: -63.174 }, enc, at), true);
+assert.equal(needsReframe(at, at, at), false); // ya en la recogida
 console.log('rideCore.check OK');
