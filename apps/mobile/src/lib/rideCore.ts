@@ -172,6 +172,17 @@ export function distanceM(a: LatLng, b: LatLng): number {
   return 12742000 * Math.asin(Math.sqrt(h));
 }
 
+// Rectangulo [oeste, sur, este, norte] para la camara. Con los puntos casi juntos (el conductor ya llego) el rectangulo mide cero, MapLibre
+// sube al zoom maximo y gasta mas de 1 GB hasta que Android mata la app. El ancho minimo (~420 m) limita el zoom a ~16 sin cambiar el resto.
+const MIN_SPAN_LNG = 0.004;
+export function frameBounds(pts: LatLng[]): [number, number, number, number] {
+  const lngs = pts.map((p) => p.lng);
+  const lats = pts.map((p) => p.lat);
+  const [w, e] = [Math.min(...lngs), Math.max(...lngs)];
+  const grow = Math.max(0, MIN_SPAN_LNG - (e - w)) / 2;
+  return [w - grow, Math.min(...lats), e + grow, Math.max(...lats)];
+}
+
 // Al soltar el mapa tras un gesto: el origen sigue valido solo si el centro casi no se movio (ruido del GPS); si no, se vuelve a resolver.
 export const NEAR_M = 25;
 // Sin centro final conocido (gesto cortado por foco, recarga o Centrar) el origen anterior no vale: nunca se restaura a ciegas.

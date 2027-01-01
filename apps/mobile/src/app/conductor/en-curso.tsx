@@ -1,9 +1,9 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Camera, Marker, type CameraRef } from '@maplibre/maplibre-react-native';
+import { Marker, type CameraRef } from '@maplibre/maplibre-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { Button, Text } from '@/components';
+import { Button, Text, VyroCamera } from '@/components';
 import { MapScreen } from '@/components/driver/MapScreen';
 import { MapTools } from '@/components/driver/MapTools';
 import { NoMapPanel } from '@/components/driver/NoMapPanel';
@@ -116,7 +116,7 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
       pins={[{ lngLat: [dropoff.lng, dropoff.lat], kind: 'dropoff', label: `Destino: ${dropoff.name}` }]}
       route={geometry ? [pos, ...geometry] : [pos, [dropoff.lng, dropoff.lat]]}
       camera={
-        <Camera
+        <VyroCamera
           ref={cam}
           initialViewState={{ center: pos, zoom: ZOOM, pitch: PITCH, bearing, padding: { bottom: height * 0.3 } }}
         />

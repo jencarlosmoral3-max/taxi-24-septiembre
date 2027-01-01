@@ -1,10 +1,10 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Camera, type CameraRef, Marker } from '@maplibre/maplibre-react-native';
+import { type CameraRef, Marker } from '@maplibre/maplibre-react-native';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { Button, Dots, OnlineToggle, PulseDot, RoundButton, Text, Tour, type ViewRef, TripRoute } from '@/components';
+import { Button, Dots, OnlineToggle, PulseDot, RoundButton, Text, Tour, type ViewRef, TripRoute, VyroCamera } from '@/components';
 import { CancelNotice } from '@/components/driver/CancelNotice';
 import { LocationBannerInline } from '@/components/driver/LocationBanner';
 import { MapScreen } from '@/components/driver/MapScreen';
@@ -191,7 +191,7 @@ export default function ConductorHome() {
       <MapScreen
         center={SANTA_CRUZ}
         zoom={14}
-        camera={<Camera ref={cam} initialViewState={{ center: pos ? [pos.lng, pos.lat] : SANTA_CRUZ, zoom: pos ? 15 : 14, padding: { bottom: height * 0.4 } }} />}
+        camera={<VyroCamera ref={cam} initialViewState={{ center: pos ? [pos.lng, pos.lat] : SANTA_CRUZ, zoom: pos ? 15 : 14, padding: { bottom: height * 0.4 } }} />}
         onUserMove={() => (userMoved.current = true)}
         top={profileButton}
         footer={footer}

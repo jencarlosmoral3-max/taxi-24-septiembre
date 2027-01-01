@@ -1,6 +1,6 @@
 // Piezas compartidas de las pantallas del viaje del pasajero (mapa, guarda de ruta, compartir, SOS). RideMap y useReduceMotion tambien los usa el conductor.
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Camera, GeoJSONSource, Layer, Marker, type LngLat } from '@maplibre/maplibre-react-native';
+import { GeoJSONSource, Layer, Marker, type LngLat } from '@maplibre/maplibre-react-native';
 import * as Location from 'expo-location';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useMutation, useMutationState } from '@tanstack/react-query';
@@ -8,11 +8,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Alert, BackHandler, Linking, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { Button, PulseDot, Text, VyroMap } from '@/components';
+import { Button, PulseDot, Text, VyroCamera, VyroMap } from '@/components';
 import { socioTag } from '@/lib/driverCore';
 import { useRoute } from '@/lib/geo';
 import { KIND_LABEL, VEHICLE_NOUN, type VehicleKind } from '@/lib/labels';
-import { distanceM, rideErrorMessage, uuidv4 } from '@/lib/rideCore';
+import { distanceM, frameBounds, rideErrorMessage, uuidv4 } from '@/lib/rideCore';
 import { triggerSos } from '@/lib/rides';
 import { stopSharing, TOO_MANY_SHARES, tripLink } from '@/lib/tripShare';
 import { placeOf, useActiveRide, type RideStatus, type TripDriver } from '@/lib/useRide';
@@ -247,16 +247,12 @@ type MapProps = { origin: Place; destination?: Place; driver?: { lat: number; ln
 export function RideMap({ origin, destination, driver, route, routeColor = theme.colors.primary, panel = 0.5, kind = 'taxi', pulse, hasBack }: MapProps) {
   const { height } = useWindowDimensions();
   const topInset = useSafeAreaInsets().top;
-  const roadQ = useRoute(route === true ? origin : null, route === true ? destination : null);
-  const road = roadQ.data?.geometry; // recta mientras carga o si falla; un array ya trae su geometria
-  const straightFailed = route === true && !road && (roadQ.isError || (roadQ.isSuccess && !roadQ.data?.geometry));
+  const road = useRoute(route === true ? origin : null, route === true ? destination : null).data?.geometry; // recta mientras carga o si falla; un array ya trae su geometria
   // La camara solo reencuadra al aparecer el conductor o si se aleja >300 m de donde se encuadro: no en cada latido.
   const [framed, setFramed] = useState(driver);
   if (driver && (!framed || distanceM(driver, framed) > 300)) setFramed(driver);
   const pts = [origin, destination, framed].filter((p): p is { lat: number; lng: number } => !!p);
-  const bounds = pts.length > 1
-    ? ([Math.min(...pts.map((p) => p.lng)), Math.min(...pts.map((p) => p.lat)), Math.max(...pts.map((p) => p.lng)), Math.max(...pts.map((p) => p.lat))] as [number, number, number, number])
-    : null;
+  const bounds = pts.length > 1 ? frameBounds(pts) : null;
   const pad = theme.size.screenPadding * 2;
   const top = pad + topInset; // el marcador del destino (pin) sube sobre su punto: con la hoja alta cada dp de mapa cuenta
   // El marcador se centra en el punto: el margen inferior suma su radio para que la hoja no lo tape a medias.
@@ -264,7 +260,7 @@ export function RideMap({ origin, destination, driver, route, routeColor = theme
   const bottom = Math.max(0, Math.min(height * panel + MARKER_R, height - top - theme.size.touchMin));
   return (
     <VyroMap hasBack={hasBack} style={StyleSheet.absoluteFill}>
-      <Camera
+      <VyroCamera
         key={`${framed ? framed.lat : ''}${framed ? framed.lng : ''}${panel}`}
         initialViewState={
           bounds
@@ -277,13 +273,7 @@ export function RideMap({ origin, destination, driver, route, routeColor = theme
           id="ruta"
           data={{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: Array.isArray(route) ? route : (road ?? [lngLat(origin), lngLat(destination)]) } }}
         >
-          {/* Sin line-dasharray la linea es continua ([1, 0] no pinta en nativo). Nativo no restablece props quitadas: key/id distintos al cambiar. */}
-          <Layer
-            key={straightFailed ? 'recta' : 'continua'}
-            id={straightFailed ? 'ruta-recta' : 'ruta-linea'}
-            type="line"
-            paint={straightFailed ? { 'line-color': routeColor, 'line-width': theme.spacing['2xs'], 'line-dasharray': [2, 2] } : { 'line-color': routeColor, 'line-width': theme.spacing['2xs'] }}
-          />
+          <Layer id="ruta-linea" type="line" paint={{ 'line-color': routeColor, 'line-width': theme.spacing['2xs'] }} />
         </GeoJSONSource>
       )}
       <Marker lngLat={lngLat(origin)}>

@@ -1,10 +1,10 @@
-import { Camera, GeoJSONSource, Layer, Marker, type LngLat } from '@maplibre/maplibre-react-native';
+import { GeoJSONSource, Layer, Marker, type LngLat } from '@maplibre/maplibre-react-native';
 import type { ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MapSheet } from '@/components/MapSheet';
-import { VyroMap } from '@/components/VyroMap';
+import { VyroCamera, VyroMap } from '@/components/VyroMap';
 import { theme } from '@/theme/theme';
 
 export type Pin = { lngLat: LngLat; kind: 'pickup' | 'dropoff'; label: string };
@@ -31,7 +31,7 @@ export function MapScreen({ center, zoom, pins = [], route, camera, mapChildren,
   return (
     <View style={styles.root}>
       <VyroMap style={styles.map} onRegionWillChange={(e) => e.nativeEvent.userInteraction && onUserMove?.()}>
-        {camera ?? <Camera initialViewState={{ center, zoom, padding: { bottom: height * 0.4 } }} />}
+        {camera ?? <VyroCamera initialViewState={{ center, zoom, padding: { bottom: height * 0.4 } }} />}
         {route && (
           <GeoJSONSource id="ruta" data={{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route } }}>
             <Layer
