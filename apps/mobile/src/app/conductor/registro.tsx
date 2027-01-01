@@ -25,13 +25,13 @@ const REQUIRED = 'Obligatorio';
 const MAX_YEAR = new Date().getFullYear() + 1;
 
 type Form = {
-  name: string; ci: string; member: string; ownership: Ownership | ''; ownerName: string;
+  name: string; ci: string; ownership: Ownership | ''; ownerName: string;
   kind: VehicleKind; plate: string; brand: string; model: string; color: string; year: string; ruat: string;
 };
 // Fechas de SOAT e inspección: propuestas del conductor; Vyro las confirma o corrige al revisar.
 type Dates = { soat: Date | null; inspection: Date | null };
 const NO_DATES: Dates = { soat: null, inspection: null };
-const EMPTY: Form = { name: '', ci: '', member: '', ownership: '', ownerName: '', kind: 'taxi', plate: '', brand: '', model: '', color: '', year: '', ruat: '' };
+const EMPTY: Form = { name: '', ci: '', ownership: '', ownerName: '', kind: 'taxi', plate: '', brand: '', model: '', color: '', year: '', ruat: '' };
 // Placeholders segun el tipo de vehiculo.
 const HINTS = {
   taxi: { brand: 'Toyota', model: 'Corolla', color: 'Blanco' },
@@ -59,11 +59,10 @@ const STEP_PHOTOS: Partial<Record<number, PhotoKey[]>> = { 1: ['license', 'ciFro
 function validate(step: number, f: Form, dates: Dates, photos: Photos): Errors {
   const e: Errors = {};
   if (STEP_PHOTOS[step]?.some((k) => !photos[k]?.uri && !photos[k]?.path)) e.photos = 'Agrega todas las fotos para continuar';
-  const required: (keyof Form)[] = step === 0 ? ['name', 'ci', 'member', 'ownership', ...(f.ownership === 'hired' ? ['ownerName' as const] : [])] : step === 2 ? ['plate', 'brand', 'model', 'color', 'year', 'ruat'] : [];
+  const required: (keyof Form)[] = step === 0 ? ['name', 'ci', 'ownership', ...(f.ownership === 'hired' ? ['ownerName' as const] : [])] : step === 2 ? ['plate', 'brand', 'model', 'color', 'year', 'ruat'] : [];
   for (const k of required) if (!f[k].trim()) e[k] = REQUIRED;
   if (step === 0 && !e.name && f.name.trim().length < 3) e.name = 'Escribe tu nombre completo';
   if (step === 0 && !e.ci && !/^\d{5,10}(-[0-9][A-Za-z])?$/.test(f.ci.trim())) e.ci = 'Solo números, con complemento opcional, p. ej. 1234567 o 1234567-1B';
-  if (step === 0 && !e.member && !/^[A-Za-z0-9-]{1,20}$/.test(f.member.trim())) e.member = 'Solo letras, números y guion, hasta 20 caracteres';
   if (step === 0 && !e.name && f.name.trim().length > 120) e.name = 'El nombre es demasiado largo';
   if (step === 0 && f.ownership === 'hired' && !e.ownerName && f.ownerName.trim().length < 2) e.ownerName = 'Escribe el nombre del propietario';
   if (step === 2) {
@@ -92,7 +91,7 @@ function prefill(a: DriverApplication | null | undefined, name: string): { form:
   return {
     photos,
     dates: { soat: alive(v.soatExpiresAt), inspection: alive(v.inspectionExpiresAt) },
-    form: { ...EMPTY, name, ci: a.ci, member: a.unionNumber, ownership: v.ownership, ownerName: v.ownerName ?? '', kind: v.kind, plate: v.plate, brand: v.brand, model: v.model, color: v.color, year: String(v.year), ruat: v.ruat },
+    form: { ...EMPTY, name, ci: a.ci, ownership: v.ownership, ownerName: v.ownerName ?? '', kind: v.kind, plate: v.plate, brand: v.brand, model: v.model, color: v.color, year: String(v.year), ruat: v.ruat },
   };
 }
 
@@ -153,7 +152,7 @@ export default function Registro() {
   return <RegistroForm base={prefill(app.data, name.data ?? '')} ignoreDraft={sent} />;
 }
 
-const FIELD_ORDER = ['name', 'ci', 'member', 'ownership', 'ownerName', 'plate', 'brand', 'model', 'color', 'year', 'ruat', 'soat', 'inspection', 'photos'];
+const FIELD_ORDER = ['name', 'ci', 'ownership', 'ownerName', 'plate', 'brand', 'model', 'color', 'year', 'ruat', 'soat', 'inspection', 'photos'];
 
 function RegistroForm({ base, ignoreDraft }: { base: { form: Form; photos: Photos; dates: Dates }; ignoreDraft: boolean }) {
   const router = useRouter();
@@ -440,7 +439,6 @@ function RegistroForm({ base, ignoreDraft }: { base: { form: Form; photos: Photo
             </View>
             {field('name', 'Nombre completo', { autoCapitalize: 'words', textContentType: 'name', maxLength: 120 })}
             {field('ci', 'Carnet de identidad (CI)', { autoCapitalize: 'characters', autoCorrect: false, maxLength: 13, placeholder: '1234567 o 1234567-1B' })}
-            {field('member', 'Número de conductor', { maxLength: 20, placeholder: 'Te lo da Vyro', autoCapitalize: 'characters', autoCorrect: false })}
             <View accessibilityRole="radiogroup" accessibilityLabel="¿Eres propietario del vehículo o conductor contratado?" style={styles.group} {...at('ownership')}>
               <Text variant="body14Medium" muted>¿Eres propietario del vehículo o conductor contratado?</Text>
               <Text variant="body14" muted>Propietario: el vehículo es tuyo. Conductor contratado: manejas el vehículo de otra persona.</Text>
