@@ -240,7 +240,10 @@ class Consulta implements PromiseLike<{ data: unknown; error: Err }> {
 
 // Solo lo que usa el panel hoy; si una vista nueva usa otra API, falla aquí y no contra la base real.
 export const clienteDemo = {
-  rpc: (n: string, a?: Args) => Promise.resolve(rpc(n, a)),
+  rpc: (n: string, a?: Args) => {
+    const r = Promise.resolve(rpc(n, a));
+    return Object.assign(r, { abortSignal: () => r }); // los diálogos del panel ponen un tope de red
+  },
   from: (t: keyof Tablas & string) => new Consulta(t),
   // El QR de la demo es un dibujo marcado DEMO que ninguna cámara lee.
   // Imita delete-account: mismas validaciones que el servidor y los mismos códigos de error en la Response de error.context.

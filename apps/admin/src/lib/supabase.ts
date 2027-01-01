@@ -69,8 +69,18 @@ const ERRORES: Record<string, string> = {
   function_missing: "La función de baja no está desplegada en el servidor. No se borró nada: avisa al responsable técnico.",
 };
 
+// Tope para lo que se guarda desde un diálogo: sin él no se puede cerrar mientras la red esté colgada. Solo en RPC que se pueden repetir sin daño.
+// shortcut: por llamada y no en el cliente entero, que también cortaría el ingreso, la baja y las lecturas con reintento.
+// AbortController y no AbortSignal.timeout: en un navegador viejo no existe y el diálogo quedaría trabado.
+export const topeDeRed = () => {
+  const c = new AbortController();
+  setTimeout(() => c.abort(), 15_000);
+  return c.signal;
+};
+
 // Los RPC lanzan códigos (message); PostgREST agrega el detalle de las restricciones. Se traducen o se muestran tal cual.
 export function mensajeError(e: { message?: string } | null | undefined): string {
   const m = e?.message ?? "Error desconocido";
+  if (m.startsWith("AbortError")) return "No hubo respuesta del servidor y el cambio pudo haberse guardado. Vuelve a intentarlo o recarga la página.";
   return ERRORES[m] ?? m;
 }
