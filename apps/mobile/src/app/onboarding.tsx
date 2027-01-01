@@ -12,12 +12,12 @@ import { theme } from '@/theme/theme';
 const SLIDES = [
   { art: 'route', title: 'Pide tu taxi', body: 'Elige a dónde vas y te conectamos con taxis cerca de ti.' },
   { art: 'fare', title: 'Ofrece tu tarifa', body: 'Tú propones la tarifa y los conductores te responden.' },
-  { art: 'verified', title: 'Conductores del sindicato verificados', body: 'Todos están registrados y aprobados por el sindicato.' },
+  { art: 'verified', title: 'Conductores verificados', body: 'Todos están registrados y aprobados por Vyro.' },
 ] as const;
 
 type Art = (typeof SLIDES)[number]['art'];
 
-const CHECKS = ['Nombre y foto', 'Placa del vehículo', 'N.º de socio'];
+const CHECKS = ['Nombre y foto', 'Placa del vehículo', 'N.º de conductor'];
 
 // Dibujos de lo que se ve de verdad en la app (recorrido, tarifa, datos del conductor), armados con los mismos componentes.
 function SlideArt({ art }: { art: Art }) {
@@ -112,7 +112,7 @@ export default function Onboarding() {
             style={styles.driverLink}
           >
             <Text variant="body14Medium" color={theme.colors.primary} style={styles.center}>
-              ¿Eres conductor del sindicato? Regístrate aquí
+              ¿Quieres conducir con Vyro? Regístrate aquí
             </Text>
           </Pressable>
         )}

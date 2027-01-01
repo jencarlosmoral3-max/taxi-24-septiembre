@@ -16,7 +16,7 @@ import { unionWhatsAppUrl } from '@/lib/unionContact';
 import { theme } from '@/theme/theme';
 
 const NEXT = [
-  'El sindicato revisa tus documentos y tu vehículo.',
+  'Vyro revisa tus documentos y tu vehículo.',
   'Abre Vyro para ver si ya te aprobaron.',
   'Entras a Vyro y te pones en línea para recibir pedidos.',
 ];
@@ -77,11 +77,11 @@ export default function Pendiente() {
         </Text>
         {!!app && <Text variant="body16Medium">{driverTag(app)}</Text>}
         {suspended ? (
-          <Text muted>Tu cuenta de conductor está suspendida. Escribe al sindicato para saber el motivo.</Text>
+          <Text muted>Tu cuenta de conductor está suspendida. Escribe a Vyro para saber el motivo.</Text>
         ) : rejected ? (
           <>
-            <Text muted>El sindicato no pudo aprobar tu solicitud:</Text>
-            <Text variant="body16Medium">{app?.rejectedReason || 'Sin motivo indicado. Escribe al sindicato.'}</Text>
+            <Text muted>Vyro no pudo aprobar tu solicitud:</Text>
+            <Text variant="body16Medium">{app?.rejectedReason || 'Sin motivo indicado. Escribe a Vyro.'}</Text>
             {rejectedDocs.length > 0 && (
               <>
                 <Text variant="title18" accessibilityRole="header">
@@ -104,7 +104,7 @@ export default function Pendiente() {
           </>
         ) : (
           <>
-            <Text muted>Recibimos tus datos. El sindicato los está revisando; suele tardar poco.</Text>
+            <Text muted>Recibimos tus datos. Vyro los está revisando; suele tardar poco.</Text>
             <Text variant="title18" accessibilityRole="header">
               Qué pasa ahora
             </Text>
@@ -123,7 +123,7 @@ export default function Pendiente() {
       </ScrollView>
       <View style={[styles.footer, { paddingBottom: insets.bottom + theme.spacing.md }]}>
         {rejected && <Button label="Corregir solicitud" onPress={() => router.replace(firstStep ? `/conductor/registro?paso=${firstStep}` : '/conductor/registro')} />}
-        {!!wa && <Button label="Escribir al sindicato por WhatsApp" variant={rejected ? 'secondary' : 'primary'} onPress={() => openUrl(wa)} />}
+        {!!wa && <Button label="Escribir a Vyro por WhatsApp" variant={rejected ? 'secondary' : 'primary'} onPress={() => openUrl(wa)} />}
         <Button label="Volver al inicio" variant="text" onPress={() => router.back()} />
       </View>
     </View>

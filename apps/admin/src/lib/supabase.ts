@@ -53,7 +53,7 @@ const ERRORES: Record<string, string> = {
   invalid_input: "Datos inválidos. Revisa las fechas.",
   date_in_past: "Las fechas de vencimiento no pueden ser anteriores a hoy.",
   stale_review: "La solicitud cambió mientras la revisabas. Recarga y vuelve a revisarla.",
-  union_number_taken: "Ese número de socio ya lo usa otro conductor aprobado.",
+  union_number_taken: "Ese número de conductor ya lo usa otro conductor aprobado.",
   driver_busy: "El conductor tiene un viaje en curso. Espera a que termine para suspenderlo.",
   invalid_transition: "El viaje ya cambió de estado (terminó o se canceló). Se actualizó la lista.",
   ride_not_found: "No se encontró el viaje.",

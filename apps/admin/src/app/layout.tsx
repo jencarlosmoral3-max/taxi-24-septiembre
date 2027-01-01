@@ -9,7 +9,7 @@ const poppins = Poppins({
 });
 
 export const metadata: Metadata = {
-  title: "Vyro — Panel del sindicato",
+  title: "Vyro: panel de administración",
   robots: { index: false, follow: false },
 };
 

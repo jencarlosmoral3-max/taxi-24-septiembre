@@ -59,7 +59,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           <>
             <h1 className="text-xl font-semibold">Tu cuenta no tiene permiso de administrador</h1>
             <p className="mt-2 text-text-muted">
-              {estado.email} no es administradora del sindicato. Si acaban de darte el permiso, cierra sesión y vuelve a entrar.
+              {estado.email} no es administradora de Vyro. Si acaban de darte el permiso, cierra sesión y vuelve a entrar.
             </p>
             <button type="button" className="btn-secondary mt-6" onClick={cerrarSesion}>Cerrar sesión</button>
           </>

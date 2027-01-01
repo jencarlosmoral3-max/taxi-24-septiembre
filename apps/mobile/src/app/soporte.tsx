@@ -17,13 +17,13 @@ export default function Soporte() {
       footer={
         UNION_WHATSAPP ? (
           <>
-            <Button label="WhatsApp del sindicato" onPress={() => openUrl(`https://wa.me/${UNION_WHATSAPP}`)} />
-            <Button label="Llamar al sindicato" variant="text" onPress={() => openUrl(`tel:+${UNION_WHATSAPP}`)} />
+            <Button label="WhatsApp de Vyro" onPress={() => openUrl(`https://wa.me/${UNION_WHATSAPP}`)} />
+            <Button label="Llamar a Vyro" variant="text" onPress={() => openUrl(`tel:+${UNION_WHATSAPP}`)} />
           </>
         ) : undefined
       }
     >
-      <Text muted>{UNION_WHATSAPP ? '¿Necesitas ayuda? Escríbele o llama al sindicato.' : 'Pronto podrás escribir al sindicato desde aquí.'}</Text>
+      <Text muted>{UNION_WHATSAPP ? '¿Necesitas ayuda? Escríbenos o llámanos.' : 'Pronto podrás escribir a Vyro desde aquí.'}</Text>
       <Text variant="title18" accessibilityRole="header">
         Preguntas frecuentes
       </Text>

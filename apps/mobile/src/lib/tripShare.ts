@@ -11,6 +11,8 @@ import { supabase } from '@/lib/supabase';
 
 // Página pública del panel (GitHub Pages); el token va tras # para que no llegue a ningún log.
 export const SHARE_BASE_URL = 'https://jencarlosmoral3-max.github.io/taxi-24-septiembre/viaje/';
+// Páginas legales (apps/landing): /privacidad/, /terminos/ y /eliminar-cuenta/.
+export const LEGAL_BASE_URL = 'https://vyro-bolivia.vercel.app/';
 
 type Shares = { tokens: Record<string, string>; shared: Record<string, true> };
 const useShares = create<Shares>()(
