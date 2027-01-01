@@ -98,7 +98,7 @@ Quitados porque la app no los usa: `RECORD_AUDIO` (lo agregaba `expo-image-picke
 1. Resolver la tabla "Qué bloquea la publicación hoy".
 2. Crear la app en Play Console: nombre, español (Latinoamérica), aplicación, gratuita. Aceptar Play App Signing.
 3. Lanzar el workflow `Android release` y subir el AAB a **Prueba interna**.
-4. Copiar el SHA-1 y SHA-256 de la clave de firma de Play a Google Cloud y Firebase (paso 4 de `runbook-release.md`). Sin eso el ingreso con Google falla en la versión instalada desde Play.
+4. Copiar el SHA-1 y SHA-256 de la clave de firma de Play a Google Cloud y Firebase (paso 4 de `runbook-release.md`). El ingreso con Google no depende de ellas (va por el navegador); sí los avisos push si la API key de Android está restringida a la app.
 5. Probar desde Play en el J7: ingreso, viaje completo, aviso con la app cerrada y SOS.
 6. Completar ficha y App content. Pasar a **Prueba cerrada** con los testers.
 7. Cumplido el plazo, pedir acceso a producción y publicar por etapas (20 %, 50 %, 100 %).
