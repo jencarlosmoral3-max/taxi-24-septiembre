@@ -1,18 +1,20 @@
 import { useRef, useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BottomSheet, Button, RatingStars, Text, TextField } from '@/components';
+import { BottomSheet, Button, RatingStars, Text, TextField, VehicleMarker, VyroCamera } from '@/components';
 import { MapScreen } from '@/components/driver/MapScreen';
 import { MapTools } from '@/components/driver/MapTools';
 import { NoMapPanel } from '@/components/driver/NoMapPanel';
 import { QuickMessages } from '@/components/QuickMessages';
 import { useSos } from '@/components/driver/useSos';
 import { driverArrived, startRide } from '@/lib/driver';
+import { routeAhead } from '@/lib/driverCore';
 import { confirmAction, openNavigation, openUrl, useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
 import { useRoute } from '@/lib/geo';
-import { RideError, rideErrorMessage } from '@/lib/rideCore';
+import { distanceM, frameBounds, RideError, rideErrorMessage } from '@/lib/rideCore';
 import { cancelRide, getRideContact } from '@/lib/rides';
-import { useDriverAction, useDriverPhase, useMyPosition, usePassenger, type DriverRide } from '@/lib/useDriver';
+import { useDriverAction, useDriverApplication, useDriverLocal, useDriverPhase, useMyPosition, usePassenger, type DriverRide } from '@/lib/useDriver';
 import { theme } from '@/theme/theme';
 
 export default function Recoger() {
@@ -27,6 +29,16 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
   const passenger = usePassenger(ride.passengerId).data;
   const me = useMyPosition();
   const road = useRoute(me, at).data?.geometry;
+  const car = useDriverLocal((s) => s.pos) ?? me; // en vivo; la ruta usa `me` para no pedirla en cada posicion
+  // Encuadra conductor y recogida. Se rehace si el conductor se aleja del punto encuadrado (menos margen cerca de la recogida, donde el mapa
+  // muestra poco), salvo que ya haya movido el mapa con el dedo.
+  const [framed, setFramed] = useState(car);
+  const [moved, setMoved] = useState(false);
+  const far = framed && at ? Math.min(300, Math.max(100, distanceM(framed, at) / 2)) : 0;
+  if (car && (!framed || (!moved && distanceM(car, framed) > far))) setFramed(car);
+  const kind = useDriverApplication().data?.vehicle?.kind ?? 'taxi';
+  const { height } = useWindowDimensions();
+  const top = useSafeAreaInsets().top;
   const [sheet, setSheet] = useState(false);
   const [pin, setPin] = useState('');
   const [pinBusy, setPinBusy] = useState(false);
@@ -132,7 +144,25 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
   );
   if (!at) return <NoMapPanel origin={pickup.name} footer={<>{tools}{footer}</>}>{body}</NoMapPanel>;
   return (
-    <MapScreen center={[at.lng, at.lat]} zoom={15} route={road ?? undefined} pins={[{ lngLat: [at.lng, at.lat], kind: 'pickup', label: `Recogida: ${pickup.name}` }]} footer={footer} above={tools} sheetKey={ride.status}>
+    <MapScreen
+      center={[at.lng, at.lat]}
+      zoom={15}
+      route={road && car ? [[car.lng, car.lat], ...routeAhead(road, car)] : undefined}
+      pins={[{ lngLat: [at.lng, at.lat], kind: 'pickup', label: `Recogida: ${pickup.name}` }]}
+      camera={
+        framed && (
+          <VyroCamera
+            key={`${framed.lat},${framed.lng}`}
+            initialViewState={{ bounds: frameBounds([at, framed]), padding: { top: top + theme.size.screenPadding * 2, left: theme.size.screenPadding * 2, right: theme.size.screenPadding * 2, bottom: height * 0.66 } }}
+          />
+        )
+      }
+      onUserMove={() => setMoved(true)}
+      mapChildren={car && <VehicleMarker lngLat={[car.lng, car.lat]} kind={kind} />}
+      footer={footer}
+      above={tools}
+      sheetKey={ride.status}
+    >
       {body}
     </MapScreen>
   );

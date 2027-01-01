@@ -9,7 +9,6 @@ Complementa [`runbook-release.md`](runbook-release.md) (clave, AAB y APK). Requi
 | Clave de firma, entorno `android-release`, secretos y variables | CTO, [`runbook-release.md`](runbook-release.md) pasos 1 a 4 |
 | Cuentas de prueba para el revisor (ver "Acceso para revisores") | CTO |
 | Video del servicio de ubicación | CTO, con el teléfono |
-| Repetir las capturas de viaje y pedido con la línea de ruta (las demás están listas) | Claude |
 
 ## Qué cuenta usar
 - Las cuentas **personales creadas después del 13 de noviembre de 2023** deben hacer una prueba cerrada con **12 testers inscritos 14 días seguidos** antes de pedir acceso a producción. Las personales anteriores no.
@@ -59,7 +58,7 @@ Imágenes:
 |---|---|---|
 | Ícono | 512 × 512, PNG de 32 bits, hasta 1 MB | Listo: [`play/icono-512.png`](play/icono-512.png) |
 | Gráfico de funciones | 1024 × 500, JPEG o PNG sin transparencia | Listo: [`play/grafico-1024x500.png`](play/grafico-1024x500.png), con el mapa de la app y su atribución |
-| Capturas de teléfono | 2 a 8, entre 320 y 3840 px por lado, 9:16 | Seis listas a 1080×1920 con datos ficticios en `~/Documents/taxi-24-septiembre-capturas/play-2026-12-31/`. Las de viaje y pedido se tomaron sin la línea de ruta: conviene repetirlas con el servicio de rutas activo. Google sugiere al menos 4 de 1080 px o más |
+| Capturas de teléfono | 2 a 8, entre 320 y 3840 px por lado, 9:16 | Siete listas a 1080×1920 con datos ficticios en `~/Documents/taxi-24-septiembre-capturas/play-2026-12-31/`. Las de viaje, pedido y navegación muestran la ruta por calles (calculada con OSRM en la prueba; en producción la da Geoapify). Google sugiere al menos 4 de 1080 px o más |
 
 Orden de capturas: inicio, tarifa, ofertas, en camino con PIN, viaje compartido, pedido del conductor, ganancias. Solo personas, placas y teléfonos ficticios.
 

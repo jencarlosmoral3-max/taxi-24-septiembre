@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/driverCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { accountEntry, draftIsForeign, pendingApplication, applicationState, heartbeatFailure, locationIntervalMs, buildApplication, DOC_TYPE, fromYmd, toYmd, docPath, driverTag, MAX_PHOTO_BYTES, offerRemainingMs, offerExpiresAtLocal, reanchorOffer, parseApplication, parseRequest, parseStartResult, photoMeta, PHOTO_KEYS, remainingM, summarizeEarnings, uploadErrorCode } from '../driverCore.ts';
+import { accountEntry, draftIsForeign, pendingApplication, applicationState, heartbeatFailure, locationIntervalMs, buildApplication, DOC_TYPE, fromYmd, toYmd, docPath, driverTag, MAX_PHOTO_BYTES, offerRemainingMs, offerExpiresAtLocal, reanchorOffer, parseApplication, parseRequest, parseStartResult, photoMeta, PHOTO_KEYS, remainingM, routeAhead, summarizeEarnings, uploadErrorCode } from '../driverCore.ts';
 import { rideErrorCode, rideErrorMessage, staleMinutes, GENERIC_ERROR } from '../rideCore.ts';
 
 const UID = '11111111-2222-3333-4444-555555555555';
@@ -113,6 +113,17 @@ const g = [[-63.18, -17.78], [-63.18, -17.779], [-63.18, -17.778]];
 assert.ok(Math.abs(remainingM(g, { lng: -63.18, lat: -17.78 }) - 222) < 3);
 assert.ok(Math.abs(remainingM(g, { lng: -63.18, lat: -17.778 })) < 1);
 assert.equal(remainingM([], { lng: 0, lat: 0 }), 0);
+// La linea de navegacion sale de donde va el conductor: no vuelve al inicio ni al vertice que ya paso.
+assert.deepEqual(routeAhead(g, { lng: g[0][0], lat: g[0][1] }), g);
+const tramo = [[-63.18, -17.78], [-63.18, -17.776], [-63.17, -17.776]]; // 445 m al norte y luego al este
+const sigue = routeAhead(tramo, { lng: -63.18, lat: -17.779 }); // 111 m adelante del primer vertice, que es el mas cercano
+assert.ok(Math.abs(sigue[0][1] - -17.779) < 1e-9);
+assert.deepEqual(sigue.slice(1), tramo.slice(1));
+assert.ok(Math.abs(remainingM([tramo[0], tramo[1]], { lng: -63.18, lat: -17.779 }) - 334) < 3);
+// Ida y vuelta por la misma avenida (15 m entre manos): el conductor que va de ida conserva el retorno.
+const avenida = [[-63.18, -17.78], [-63.18, -17.77], [-63.17986, -17.77], [-63.17986, -17.775], [-63.17986, -17.78]];
+assert.deepEqual(routeAhead(avenida, { lng: -63.18, lat: -17.775 }).slice(1), avenida.slice(1));
+assert.deepEqual(routeAhead([], { lng: 0, lat: 0 }), []);
 
 // Fotos: extension y contentType coherentes con la politica (jpg|jpeg|png), tope de 5 MB.
 assert.match(docPath(UID, 'car', 'x1', 'png'), re);
