@@ -1,11 +1,11 @@
 begin;
-select plan(88);
+select plan(93);
 
 -- Usuarios: u1 alta nueva + flujo admin; u2 reenvío en pending; u3 rechazado; u4 aprobado; u5 anónimo; u6 sin solicitud (ve vacío); ad admin.
 create function pg_temp.id(p text) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-0000000000' || p)::uuid $$;
 insert into auth.users (id, instance_id, aud, role, phone, is_anonymous)
 select pg_temp.id(p), '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', '591700' || lpad(n::text, 5, '0'), p = 'a5'
-from unnest(array['ad','a1','a2','a3','a4','a5','a6','a7','a8','a9','b1','b2','c1','c2']) with ordinality as t(p, n);
+from unnest(array['ad','a1','a2','a3','a4','a5','a6','a7','a8','a9','b1','b2','c1','c2','c3']) with ordinality as t(p, n);
 update public.profiles set full_name = 'U ' || id::text where true;
 update public.profiles set full_name = null where id = pg_temp.id('a8');
 insert into public.drivers (profile_id, status, union_member_number, rejected_reason) values
@@ -15,7 +15,7 @@ insert into public.vehicles (driver_id, plate, kind) values (pg_temp.id('a4'), '
 -- Objetos ya subidos: <uid>/<tipo>.jpg y <uid>/<tipo>_2.jpg para todos los tipos.
 insert into storage.objects (bucket_id, name)
 select 'driver-docs', pg_temp.id(u)::text || '/' || t::text || s || '.jpg'
-from unnest(array['a1','a2','a3','a4','a5','a6','a7','a8','a9','b2','c1','c2']) u, unnest(enum_range(null::public.document_type)) t, unnest(array['', '_2']) s;
+from unnest(array['a1','a2','a3','a4','a5','a6','a7','a8','a9','b2','c1','c2','c3']) u, unnest(enum_range(null::public.document_type)) t, unnest(array['', '_2']) s;
 
 -- Payload válido; s = sufijo de archivo, o = overrides del vehículo (jsonb), d = overrides de documentos.
 create function pg_temp.payload(u text, s text default '', o jsonb default '{}', d jsonb default '{}') returns jsonb language sql stable as $$
@@ -256,6 +256,22 @@ select lives_ok($$select public.submit_driver_application(pg_temp.payload('c2') 
 reset role;
 select lives_ok($$select pg_temp.admin_flow(pg_temp.id('c1'))$$, 'c1: aprobado con el n.º 777');
 select throws_ok($$select pg_temp.admin_flow(pg_temp.id('c2'))$$, 'P0001', 'union_number_taken', 'c2: aprobar con el n.º de un aprobado: union_number_taken');
+
+-- Sin número en la solicitud: lo asigna el servidor, se salta los ya usados y se conserva al reenviar.
+update public.drivers set union_member_number = '1001' where profile_id = pg_temp.id('a9');
+select pg_temp.login(pg_temp.id('c3'));
+select lives_ok($$select public.submit_driver_application(pg_temp.payload('c3') - 'union_member_number')$$, 'c3: envía sin número');
+reset role;
+select is((pg_temp.drv(pg_temp.id('c3'))).union_member_number, '1002', 'c3: recibe el siguiente número libre (1001 ya estaba usado)');
+select pg_temp.login(pg_temp.id('c3'));
+select public.submit_driver_application(pg_temp.payload('c3') - 'union_member_number');
+reset role;
+select is((pg_temp.drv(pg_temp.id('c3'))).union_member_number, '1002', 'c3: al reenviar conserva su número');
+select pg_temp.login(pg_temp.id('c2'));
+select public.submit_driver_application(pg_temp.payload('c2') - 'union_member_number');
+reset role;
+select is((pg_temp.drv(pg_temp.id('c2'))).union_member_number, '1003', 'c2: su 777 es de un aprobado, al reenviar sin número recibe otro');
+select lives_ok($$select pg_temp.admin_flow(pg_temp.id('c2'))$$, 'c2: con el número nuevo sí se puede aprobar');
 
 select * from finish();
 rollback;
