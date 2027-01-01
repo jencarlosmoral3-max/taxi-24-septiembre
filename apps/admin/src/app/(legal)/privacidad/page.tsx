@@ -219,14 +219,16 @@ const secciones: Seccion[] = [
     titulo: "Cuánto tiempo guardamos tus datos",
     cuerpo: (
       <>
-        <p>Hoy no existe un borrado automático de la mayoría de los datos. Esto es lo que sí pasa:</p>
+        <p>Algunos datos se borran solos y otros se conservan:</p>
         <ul>
-          <li><strong>Mientras tengas cuenta:</strong> perfil, teléfono, contacto de confianza, documentos, QR, código de avisos y última posición del conductor.</li>
+          <li><strong>Mientras tengas cuenta:</strong> perfil, teléfono, contacto de confianza, documentos, QR y código de avisos.</li>
+          <li><strong>Última posición del conductor:</strong> se borra a los 30 días sin ponerse en línea, o al eliminar la cuenta.</li>
+          <li><strong>Recorrido de los viajes, punto por punto:</strong> se borra a los 30 días.</li>
           <li><strong>Avisos pendientes:</strong> se borran a las 24 horas.</li>
           <li><strong>Enlaces de viaje:</strong> dejan de funcionar a las 12 horas o 2 horas después del viaje. La huella del código queda guardada.</li>
-          <li><strong>Viajes, recorridos, ofertas, mensajes rápidos, calificaciones y alertas SOS:</strong> se conservan como registro de seguridad del sindicato. Plazo máximo que fije el sindicato: <D k="plazoConservacion" />.</li>
+          <li><strong>Viajes, ofertas, mensajes rápidos, calificaciones y alertas SOS:</strong> se conservan como registro de seguridad del sindicato. Plazo máximo que fije el sindicato: <D k="plazoConservacion" />.</li>
           <li><strong>Registro de acciones de administradores:</strong> se conserva.</li>
-          <li><strong>Cuenta eliminada:</strong> ver la página <Link href="/eliminar-cuenta/">Eliminar mi cuenta</Link>. Los viajes, el recorrido, las calificaciones y los SOS se conservan sin tu nombre. Las direcciones de esos viajes siguen en el registro.</li>
+          <li><strong>Cuenta eliminada:</strong> ver la página <Link href="/eliminar-cuenta/">Eliminar mi cuenta</Link>. Los viajes, las calificaciones y los SOS se conservan sin tu nombre. Las direcciones de esos viajes siguen en el registro.</li>
         </ul>
       </>
     ),
@@ -239,7 +241,7 @@ const secciones: Seccion[] = [
         <ul>
           <li>Tu teléfono se comunica con nuestros servidores por conexión cifrada (HTTPS).</li>
           <li>La base de datos limita qué ve cada persona: un pasajero no ve datos de otros pasajeros, y los documentos están en archivos privados.</li>
-          <li>La sesión se guarda en tu teléfono sin cifrado adicional. Si pierdes el teléfono, cierra sesión en otro dispositivo o quita el acceso desde tu cuenta de Google.</li>
+          <li>La sesión se guarda en tu teléfono sin cifrado adicional. Usa bloqueo de pantalla. Si pierdes el teléfono, bloquéalo o bórralo a distancia con el servicio de Google para encontrar dispositivos.</li>
           <li>Ninguna medida es perfecta. Si detectamos una filtración que te afecte, te avisaremos.</li>
         </ul>
       </>
@@ -253,7 +255,7 @@ const secciones: Seccion[] = [
         <p>Puedes pedirnos que:</p>
         <ul>
           <li><strong>Veas tus datos:</strong> en la app ves tu perfil, tu teléfono, tu contacto de confianza y tu historial de viajes.</li>
-          <li><strong>Corrijas tus datos:</strong> el contacto de confianza lo cambias en la app. Tu nombre y tu teléfono hoy no se pueden editar desde la app: pídenos el cambio en <D k="correo" />.</li>
+          <li><strong>Corrijas tus datos:</strong> tu nombre, tu teléfono y tu contacto de confianza los cambias en Perfil. Si eres un conductor aprobado, el nombre y el teléfono los cambia el sindicato: escribe a <D k="correo" />.</li>
           <li><strong>Los elimines:</strong> en Perfil, «Eliminar cuenta», o sigue los pasos en <Link href="/eliminar-cuenta/">Eliminar mi cuenta</Link>.</li>
           <li><strong>Te expliquemos o limitemos</strong> cualquier otro uso: escribe a <D k="correo" />.</li>
         </ul>

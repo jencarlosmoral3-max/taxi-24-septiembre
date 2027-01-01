@@ -72,7 +72,7 @@ const secciones: Seccion[] = [
           Se conservan, <strong>sin tu nombre</strong>, estos registros que el sindicato guarda por seguridad y para resolver reclamos:
         </p>
         <ul>
-          <li>Los viajes: origen, destino, direcciones, tarifa, fechas y el recorrido.</li>
+          <li>Los viajes: origen, destino, direcciones, tarifa y fechas. El recorrido punto por punto se borra a los 30 días.</li>
           <li>Las ofertas y los mensajes rápidos de esos viajes.</li>
           <li>Las calificaciones (las estrellas).</li>
           <li>Las alertas SOS y su ubicación.</li>
