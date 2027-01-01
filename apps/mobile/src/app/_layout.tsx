@@ -5,7 +5,7 @@ import { ErrorBoundary as RouterErrorBoundary, Stack, type ErrorBoundaryProps } 
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, View } from 'react-native';
+import { ActivityIndicator, Alert, Appearance, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SessionProvider, useIsAdmin, useMyPhone, useSession } from '@/lib/auth';
@@ -34,6 +34,7 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
 }
 
 initErrorReporting();
+Appearance.setColorScheme('dark'); // diálogos y teclado: Android ignora userInterfaceStyle sin expo-system-ui
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
