@@ -12,11 +12,8 @@ export function Rise({ index = 0, children, style }: { index?: number; children:
   const reduce = useReduceMotion();
   const [t] = useState(() => new Animated.Value(0));
   useEffect(() => {
-    if (reduce) {
-      t.setValue(1);
-      return;
-    }
-    const anim = Animated.timing(t, { toValue: 1, duration: rise.ms, delay: Math.min(index * rise.stagger, rise.staggerMax), easing: ease, useNativeDriver: true });
+    // Con movimiento reducido dura 0, no setValue(1): cortar la animación nativa deja corrido el layout medido (ver MapSheet).
+    const anim = Animated.timing(t, { toValue: 1, duration: reduce ? 0 : rise.ms, delay: reduce ? 0 : Math.min(index * rise.stagger, rise.staggerMax), easing: ease, useNativeDriver: true });
     anim.start();
     return () => anim.stop();
   }, [reduce, t]); // eslint-disable-line react-hooks/exhaustive-deps -- el escalón solo vale al montar
