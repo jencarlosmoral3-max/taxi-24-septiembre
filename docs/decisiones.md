@@ -358,3 +358,16 @@ Salió de la auditoría. Migración `20261215100000_retencion_gps_sos.sql`. Apli
 - **SOS:** el límite de 5 en 10 min solo aplica si el último SOS del usuario sigue abierto (`handled_at is null`); si un admin ya lo atendió, el nuevo SOS se crea y notifica. Tope duro de 20 por hora, que devuelve el último id como antes, también solo con el último abierto (cada SOS nuevo exige que un admin cierre el anterior). Por qué: el límite devolvía un id sin crear ni notificar aunque la app dijera "Alerta enviada".
 - **Lo no verificado:** el comportamiento en el remoto y el tiempo del primer borrado grande (con retraso acumulado, 5000 filas por minuto).
 - **Revertir:** migración que restaure las definiciones de `expire_stale` y `trigger_sos` de `20261211000000_backend_firme.sql` (el índice es inocuo).
+
+## 2026-12-31 · Cierre de producción del backend
+- **Qué:** migración `20261231100000_cierre_produccion` en el proyecto `mrhwceepvcjcdntvnsgs` (versión remota `20270101020549`, hora UTC de aplicación) y merge de #98, que publicó el panel.
+  - `trigger_sos` encola el push admin por admin: el fallo de uno no deja sin aviso a los demás.
+  - `expire_stale` cierra los viajes `assigned` y `driver_arrived` abandonados: a las 2 h de aceptados sin latido del conductor en 30 min (nunca con un SOS abierto o atendido hace menos de 2 h), o a las 12 h en cualquier caso. Borra la última posición de conductores fuera de línea hace más de 30 días.
+  - `admin_set_contact_phone`: el sindicato corrige un celular desde el Padrón. Queda en `private.admin_audit` que cambió, no el número.
+  - El nombre de un conductor en revisión, aprobado o suspendido ya no se cambia desde la app. Se corrige por SQL: [`runbook-admin.md`](runbook-admin.md).
+- **Quién y cuándo:** el CTO aprobó esta migración en sesión el 2026-12-31 ("apruebo la migracion supabase remoto").
+- **Por qué:** hallazgos 5 y 8 de [`auditoria-ponytail.md`](auditoria-ponytail.md), y que el pasajero vea el nombre que el sindicato verificó con el CI.
+- **Evidencia:** 1305 pgTAP; ensayo completo en el remoto revertido, con 0 viajes cerrados y 0 filas borradas; después de aplicarla, las 5 funciones con la misma huella que el repo, `anon` sin acceso a las RPC nuevas, trigger activo, `vyro-expire-stale` y `vyro-push-sos` en `succeeded`, 7 perfiles y 3 viajes como antes. Advisors: el único aviso nuevo es la RPC de admin, que exige `require_admin`.
+- **No verificado:** push de SOS real con dos admins y corrección de un celular en el panel real.
+- **Revertir:** migración nueva con `expire_stale` y `trigger_sos` de `20261215100000_retencion_gps_sos.sql`, `set_my_phone` de `20261201000100_service_kinds_fares_safety.sql`, `drop trigger profiles_name_lock on public.profiles`, `drop function private.lock_driver_name()` y `drop function public.admin_set_contact_phone(uuid, text)`. Antes, volver atrás el panel: su botón llama a esa función. Los viajes ya cerrados y las posiciones borradas no vuelven.
+- **Costo:** ninguno.

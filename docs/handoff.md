@@ -3,6 +3,24 @@
 Documento vivo. Se actualiza al cerrar cada iteración o PR.
 
 ## Reanudación
+- **2026-12-31 · RETOMAR AQUÍ: código del plan de producción terminado, falta lo del sindicato.** Plan [`plan-produccion-final.md`](plan-produccion-final.md) (estado por etapa al final de ese archivo).
+  | PR | Contenido | Estado |
+  |---|---|---|
+  | #97 | Quita `RECORD_AUDIO` y `SYSTEM_ALERT_WINDOW`; [`runbook-play.md`](runbook-play.md) | Mergeado |
+  | #96 | Pantallas comunes "El mapa manda" | Mergeado |
+  | #98 | Cierre de viajes abandonados, SOS a cada admin, celular corregido por el sindicato, nombre fijo del conductor verificado | Mergeado; migración en el remoto, panel publicado ([decisión](decisiones.md#2026-12-31--cierre-de-producción-del-backend)) |
+  | #100 (reemplaza a #99) | Tours guiados, "Ver tutorial", editar nombre y celular | Este PR |
+  | #75 | Páginas legales | Borrador: no se publica sin los datos del sindicato |
+  - **Verificado en emulador** (360×640 dp, Supabase local): los tres tours, con letra 1.0 y 1.3 y con movimiento reducido (inicio del pasajero); "Ver tutorial" en ambos modos sin perder la recogida elegida; editar nombre y celular; fijar destino con letra 2.0. Capturas en `~/Documents/taxi-24-septiembre-capturas/2026-12-31-comunes-y-tours/`.
+  - **No verificado:** teléfono físico, TalkBack con voz, que el tour no tape el pedido de permiso de avisos (en emulador ese pedido no sale), push real de SOS, panel real con cuenta admin.
+  - **Depende del CTO y del sindicato** (nada de esto lo puede cerrar el código):
+    1. Datos legales del sindicato y revisión de un abogado (#75). Play exige la política de privacidad.
+    2. Clave de firma, entorno `android-release`, secretos y variables: [`runbook-release.md`](runbook-release.md).
+    3. Apagar "Allow anonymous sign-ins" en Supabase (Authentication, Sign In / Providers); después, `enable_anonymous_sign_ins: false` en `supabase/config.jsonc`.
+    4. Prueba en el J7 con dos cuentas y un SOS real.
+    5. Cuenta de Play (tipo y antigüedad), cuentas de prueba para los revisores y video del servicio de ubicación: [`runbook-play.md`](runbook-play.md).
+    6. Dominio propio antes de repartir el APK de producción: la dirección del enlace compartido queda dentro del binario.
+    7. Tarifas y zonas definitivas, WhatsApp del sindicato, DSN de Sentry, plan de Supabase, y rotar el secret de Google OAuth y la key de Geoapify.
 - **2026-12-15 · "El mapa manda", paso 3: conductor** (rama `feat/ui-conductor`, plan [`plan-ui-mapa-manda.md`](plan-ui-mapa-manda.md), auditoría en [`auditoria-ui-mapa-manda.md`](auditoria-ui-mapa-manda.md)). Rediseñadas `solicitud` (A5), `esperando`, `recoger`, `en-curso`, `cobro` y `ganancias`; nuevo `components/driver/MapTools` (SOS, llamar, navegar sobre la hoja). Sin cambios de guardas ni de datos. Verificado: `pnpm typecheck`, `pnpm lint`, `pnpm check` y recorrido en emulador contra el Supabase local con letra 1.0 y 1.3. **No verificado:** teléfono, TalkBack, reducir movimiento, recargo de recogida, pedido vencido, PR y CI. **Siguiente:** paso 4 (pantallas comunes).
 - **2026-12-15 · Avance del día (todo mergeado salvo lo indicado):**
   | PR | Contenido | Estado |
@@ -17,7 +35,7 @@ Documento vivo. Se actualiza al cerrar cada iteración o PR.
   - **Pendientes de la auditoría:** tope de Geoapify (medir la primera semana), dominio propio para el enlace compartido y el panel (decisión del CTO antes de repartir el APK de producción).
   - **Siguiente paso concreto:** revisar y mergear `feat/ui-conductor`; después el PR 4 de diseño (comunes), los tours (etapa 6) y la QA final con APK (etapa 8).
 - **2026-12-15 · Modo demo quitado de la app móvil** (rama `refactor/sin-demo-movil`, decisión del CTO en [`decisiones.md`](decisiones.md)). Borrados `lib/demo.ts` y su check; el panel conserva su demo. Verificado: `pnpm typecheck`, `pnpm lint`, `pnpm check` en `apps/mobile` y `pnpm build` en `apps/admin`. **No verificado:** emulador/teléfono, PR y CI. Los planes [`plan-demo-movil.md`](plan-demo-movil.md) y [`auditoria-ui-demo-movil.md`](auditoria-ui-demo-movil.md) quedan solo como historia.
-- **2026-12-13 · RETOMAR AQUÍ: preparación del piloto.** Objetivo del CTO: dejar la app lista para un piloto con público, corrigiendo errores de backend y frontend.
+- **2026-12-13 · Preparación del piloto.** Objetivo del CTO: dejar la app lista para un piloto con público, corrigiendo errores de backend y frontend.
   - **Estado (2026-12-14): todo mergeado y desplegado.**
     | PR | Contenido | Estado |
     |---|---|---|
