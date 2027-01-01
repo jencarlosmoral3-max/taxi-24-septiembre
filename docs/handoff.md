@@ -9,9 +9,15 @@ Documento vivo. Se actualiza al cerrar cada iteración o PR.
   | #97 | Quita `RECORD_AUDIO` y `SYSTEM_ALERT_WINDOW`; [`runbook-play.md`](runbook-play.md) | Mergeado |
   | #96 | Pantallas comunes "El mapa manda" | Mergeado |
   | #98 | Cierre de viajes abandonados, SOS a cada admin, celular corregido por el sindicato, nombre fijo del conductor verificado | Mergeado; migración en el remoto, panel publicado ([decisión](decisiones.md#2026-12-31--cierre-de-producción-del-backend)) |
-  | #100 (reemplaza a #99) | Tours guiados, "Ver tutorial", editar nombre y celular | Este PR |
-  | #75 | Páginas legales | Borrador: no se publica sin los datos del sindicato |
+  | #100 (reemplaza a #99) | Tours guiados, "Ver tutorial", editar nombre y celular | Mergeado |
+  | #101 | Tope de espera de red en dos diálogos del panel; ícono y gráfico para Google Play | Mergeado |
+  | #102 | **El mapa agotaba la memoria y Android cerraba la app**; línea de ruta visible aunque falle el servicio de rutas | Este PR |
+  | #75 | Páginas legales | Borrador, rebasado sobre `main` el 2026-12-31: no se publica sin los datos del sindicato |
   - **Verificado en emulador** (360×640 dp, Supabase local): los tres tours, con letra 1.0 y 1.3 y con movimiento reducido (inicio del pasajero); "Ver tutorial" en ambos modos sin perder la recogida elegida; editar nombre y celular; fijar destino con letra 2.0. Capturas en `~/Documents/taxi-24-septiembre-capturas/2026-12-31-comunes-y-tours/`.
+  - **Falla grave encontrada y corregida (#102).** Con el conductor en el punto de recogida, la app del pasajero pasaba de 258 MB a 1,7 GB en segundos, Android la cerraba y al reabrirla volvía a cerrarse, sin dejar ver el PIN. Causa: el encuadre de dos puntos casi iguales mandaba el mapa al zoom máximo. Pasaba lo mismo al acercar cualquier mapa a mano unas once veces. Ahora hay ancho mínimo de encuadre (`frameBounds`) y zoom máximo 18 en todos los mapas (`VyroCamera`; usarla siempre en vez de `Camera`). Con el arreglo: 245 a 280 MB en ambos casos. **Está en todos los APK anteriores al de abajo.**
+  - **Probado en dos emuladores a la vez, APK release, con toques reales** (Supabase local): pedido, contraoferta, aceptación, mensaje rápido, posición en vivo, llegada, PIN equivocado y correcto, trayecto, cobro, calificación de ambos lados y cancelación del pasajero (el conductor recibe el aviso y sigue en línea). También un corte de red de 19 s al aceptar: la app avisa y el pedido se recupera. Capturas en `~/Documents/taxi-24-septiembre-capturas/dos-emuladores-2026-12-31/`.
+  - **APK para teléfonos (prueba, clave de debug):** `~/Documents/taxi-24-septiembre-apk/vyro-2026-12-31-prueba-v4.apk`, 76,6 MB, código de #102, versionCode 4, arm64-v8a y armeabi-v7a, Supabase remoto, SHA-256 `43bea1b546cb39e5461a097a78d3a79aca08f339d46b213f154179800998ca78`. Misma firma que el del 2026-12-13: se instala encima. Revisado por dentro; no se abrió en un teléfono.
+  - **Registrado, no bloquea:** en "Ve a recoger a" el mapa del conductor no marca su propia posición (sí la ruta, si el servicio responde). Si el conductor cambia de teléfono, la app vuelve a pedirle calificar el último viaje ya calificado.
   - **No verificado:** teléfono físico, TalkBack con voz, que el tour no tape el pedido de permiso de avisos (en emulador ese pedido no sale), push real de SOS, panel real con cuenta admin.
   - **Depende del CTO y del sindicato** (nada de esto lo puede cerrar el código):
     1. Datos legales del sindicato y revisión de un abogado (#75). Play exige la política de privacidad.
