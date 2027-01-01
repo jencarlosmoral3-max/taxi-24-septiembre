@@ -32,7 +32,7 @@ function SosDetail({ id }: { id: string }) {
   if (!isUuid(id) || (alert.isSuccess && !a)) {
     return (
       <CommonScreen title="Alerta SOS">
-        <Text muted>No encontramos esta alerta. Puede ser muy antigua: revisa el panel del sindicato.</Text>
+        <Text muted>No encontramos esta alerta. Puede ser muy antigua: revisa el panel de Vyro.</Text>
       </CommonScreen>
     );
   }

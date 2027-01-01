@@ -134,11 +134,11 @@ function Form({ uid, savedName, savedPhone, locked }: FormProps) {
           <>
             <Text variant="body14" muted>
               {locked.phone
-                ? 'El sindicato verificó estos datos al aprobarte. Para cambiarlos, escríbeles.'
-                : 'El sindicato está revisando tu nombre. Para cambiarlo, escríbeles.'}
+                ? 'Vyro verificó estos datos al aprobarte. Para cambiarlos, escríbenos.'
+                : 'Vyro está revisando tu nombre. Para cambiarlo, escríbenos.'}
             </Text>
             {!!url && (
-              <Button label="Escribir al sindicato" variant="secondary" onPress={() => Linking.openURL(url).catch(() => Alert.alert('No pudimos abrirlo', 'Inténtalo de nuevo.'))} />
+              <Button label="Escribir a Vyro" variant="secondary" onPress={() => Linking.openURL(url).catch(() => Alert.alert('No pudimos abrirlo', 'Inténtalo de nuevo.'))} />
             )}
           </>
         )}

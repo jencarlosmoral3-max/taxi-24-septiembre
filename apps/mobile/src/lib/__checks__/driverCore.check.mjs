@@ -15,9 +15,10 @@ for (const k of PHOTO_KEYS) {
 assert.equal(PHOTO_KEYS.length, 8);
 assert.deepEqual(new Set(Object.values(DOC_TYPE)), new Set(['license', 'ci_front', 'ci_back', 'ruat', 'soat', 'vehicle_photo', 'selfie', 'inspection']));
 
-const form = { name: ' Juan Perez ', ci: '1234567-1b', member: ' 118 ', ownership: 'owner', ownerName: 'ignorado', kind: 'moto', plate: 'abc-123', brand: 'Honda', model: 'XR150', color: 'Rojo', year: '2020', ruat: ' R1 ' };
+const form = { name: ' Juan Perez ', ci: '1234567-1b', ownership: 'owner', ownerName: 'ignorado', kind: 'moto', plate: 'abc-123', brand: 'Honda', model: 'XR150', color: 'Rojo', year: '2020', ruat: ' R1 ' };
 const p = buildApplication(form, paths);
 assert.equal(p.ci_number, '1234567-1B');
+assert.equal('union_member_number' in p, false); // lo asigna el servidor
 assert.equal(p.vehicle.plate, 'ABC123');
 assert.equal('owner_name' in p.vehicle, false); // propietario: el backend rechaza owner_name
 assert.equal(Object.keys(p.documents).length, 8);
@@ -49,7 +50,7 @@ assert.equal(applicationState(app), 'rejected');
 assert.equal(applicationState(null), 'none');
 assert.equal(applicationState({ ...app, status: 'pending', vehicle: null }), 'none');
 assert.equal(applicationState({ ...app, status: 'approved' }), 'approved');
-assert.equal(driverTag(app), 'Moto · Socio N.º 118');
+assert.equal(driverTag(app), 'Moto · Conductor N.º 118');
 
 const r = parseRequest({ ride_id: 'r1', origin_text: 'A', destination_text: 'B', origin_lng: -63.1, origin_lat: -17.7, dest_lng: -63.2, dest_lat: -17.8, offered_fare_cents: 1800, passenger_count: 2, comment: null, distance_m: 2400, expires_in_s: 30, service_kind: 'moto', fare_zone: 'express', pickup_surcharge_cents: 300 });
 assert.equal(r.zone, 'express');
@@ -192,9 +193,10 @@ assert.equal(heartbeatFailure('implausible_location', false), 'ignore');
 assert.equal(heartbeatFailure(undefined, false), 'count');
 assert.equal(heartbeatFailure('network', true), 'count');
 // Solicitud recién enviada: "pendiente" no es "sin solicitud" (tiene vehículo) y normaliza como el payload
-const pend = pendingApplication({ name: 'A', ci: ' 123a ', member: '7', ownership: 'hired', ownerName: ' Juan ', kind: 'moto', plate: 'ab-12 c', brand: 'X', model: 'Y', color: 'rojo', year: '2020', ruat: 'r' }, { soat: new Date(2030, 0, 5) });
+const pend = pendingApplication({ name: 'A', ci: ' 123a ', ownership: 'hired', ownerName: ' Juan ', kind: 'moto', plate: 'ab-12 c', brand: 'X', model: 'Y', color: 'rojo', year: '2020', ruat: 'r' }, { soat: new Date(2030, 0, 5) });
 assert.equal(applicationState(pend), 'pending');
 assert.equal(pend.ci, '123A');
+assert.equal(driverTag(pend), 'Moto'); // aún sin número
 assert.equal(pend.vehicle.plate, 'AB12C');
 assert.equal(pend.vehicle.year, 2020);
 assert.equal(pend.vehicle.ownerName, 'Juan');

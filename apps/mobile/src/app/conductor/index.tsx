@@ -118,8 +118,8 @@ export default function ConductorHome() {
   } else if (application === 'none') {
     body = (
       <>
-        <Text variant="title18">Regístrate como conductor del sindicato</Text>
-        <Text muted>Para recibir pedidos, el sindicato debe aprobar tus datos y tu vehículo.</Text>
+        <Text variant="title18">Regístrate como conductor de Vyro</Text>
+        <Text muted>Para recibir pedidos, Vyro debe aprobar tus datos y tu vehículo.</Text>
       </>
     );
     footer = go('Registrarme', '/conductor/registro');
@@ -128,7 +128,7 @@ export default function ConductorHome() {
       <>
         <Text variant="title18">Tu solicitud está en revisión</Text>
         {!!profile && <Text variant="body16Medium">{driverTag(profile)}</Text>}
-        <Text muted>Cuando el sindicato la apruebe podrás ponerte en línea.</Text>
+        <Text muted>Cuando Vyro la apruebe podrás ponerte en línea.</Text>
       </>
     );
     footer = go('Ver estado', '/conductor/pendiente');
@@ -144,7 +144,7 @@ export default function ConductorHome() {
     body = (
       <>
         <Text variant="title18">Tu cuenta está suspendida</Text>
-        <Text muted>No puedes recibir pedidos por ahora. Escribe al sindicato para saber el motivo.</Text>
+        <Text muted>No puedes recibir pedidos por ahora. Escribe a Vyro para saber el motivo.</Text>
       </>
     );
     footer = go('Ver estado', '/conductor/pendiente');

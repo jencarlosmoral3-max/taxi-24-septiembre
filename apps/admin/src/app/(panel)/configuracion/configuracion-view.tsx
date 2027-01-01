@@ -228,7 +228,7 @@ export function ConfiguracionView() {
             </table>
           </div>
           <p className="mt-3 text-sm text-text-muted">
-            * Valor provisional, por confirmar con el sindicato. Solo 3 Bs por km del taxi y 1 Bs por km de la moto (zona urbana) salen de la reunión.
+            * Valor provisional, por confirmar. Solo 3 Bs por km del taxi y 1 Bs por km de la moto (zona urbana) salen de la reunión.
           </p>
         </section>
 

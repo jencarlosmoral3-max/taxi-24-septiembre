@@ -1,4 +1,4 @@
-# Handoff — Vyro (app del Sindicato 24 de Septiembre)
+# Handoff — Vyro
 
 Documento vivo. Se actualiza al cerrar cada iteración o PR.
 
@@ -14,7 +14,8 @@ Documento vivo. Se actualiza al cerrar cada iteración o PR.
   | #102 | **El mapa agotaba la memoria y Android cerraba la app**; línea de ruta visible aunque falle el servicio de rutas | Mergeado |
   | #103 | El conductor se ve en el mapa al ir a recoger; la línea de navegación sale de donde va, no del inicio de la ruta | Mergeado |
   | #104 | Recalcula la ruta si el conductor se desvía, botón "Centrar", ruta de ida y vuelta, y no vuelve a pedir una calificación ya dada en otro teléfono | Mergeado |
-  | #105 | Landing para Vercel y páginas legales con Vyro como empresa, en `apps/landing/` ([`README`](../apps/landing/README.md)) | Este PR |
+  | #105 | Landing y páginas legales con Vyro como empresa, en `apps/landing/` ([`README`](../apps/landing/README.md)). **Publicada en https://vyro-bolivia.vercel.app** desde la rama (proyecto `vyro-bolivia`, equipo del CTO) | Mergeado |
+  | #107 | La app y el panel dicen Vyro en lugar de sindicato; el ingreso y el Perfil enlazan términos y privacidad | Este PR |
   | #75 | Páginas legales en el panel | Reemplazado por #105 |
   - **Verificado en emulador** (360×640 dp, Supabase local): los tres tours, con letra 1.0 y 1.3 y con movimiento reducido (inicio del pasajero); "Ver tutorial" en ambos modos sin perder la recogida elegida; editar nombre y celular; fijar destino con letra 2.0. Capturas en `~/Documents/taxi-24-septiembre-capturas/2026-12-31-comunes-y-tours/`.
   - **Falla grave encontrada y corregida (#102).** Con el conductor en el punto de recogida, la app del pasajero pasaba de 258 MB a 1,7 GB en segundos, Android la cerraba y al reabrirla volvía a cerrarse, sin dejar ver el PIN. Causa: el encuadre de dos puntos casi iguales mandaba el mapa al zoom máximo. Pasaba lo mismo al acercar cualquier mapa a mano unas once veces. Ahora hay ancho mínimo de encuadre (`frameBounds`) y zoom máximo 18 en todos los mapas (`VyroCamera`; usarla siempre en vez de `Camera`). Con el arreglo: 245 a 280 MB en ambos casos. **Está en todos los APK anteriores al v4.**
@@ -26,6 +27,10 @@ Documento vivo. Se actualiza al cerrar cada iteración o PR.
   - **No verificado:** teléfono físico, TalkBack con voz, que el tour no tape el pedido de permiso de avisos (en emulador ese pedido no sale), push real de SOS, panel real con cuenta admin.
   - **Depende del CTO y del sindicato** (nada de esto lo puede cerrar el código):
     1. Datos de la empresa Vyro para los textos legales ([`legales-pendientes.md`](legales-pendientes.md)): razón social, NIT, domicilio, correo, teléfono y WhatsApp. Y **confirmar los permisos para operar** con la ATT y la Alcaldía (mismo documento): el reglamento municipal pide autorización para apps de taxi y limita la mototaxi a fuera del quinto anillo. Desde el 2027-01-01 Vyro opera como empresa ([decisión](decisiones.md#2027-01-01--vyro-opera-como-empresa-y-alcance-del-piloto)).
+    - **Número de conductor:** lo asigna el servidor desde 1001 (migración `20270101100000_numero_conductor`); el registro ya no lo pide. Aplicar la migración **antes** de repartir el APK nuevo: con la base vieja el registro falla.
+    - **No repartir un APK con #107 hasta completar los datos legales:** el ingreso dice «aceptas los Términos» y hoy enlaza a un borrador.
+    - **Después de mergear #107:** desplegar la función `push` (cambió el texto del aviso SOS) y armar un APK nuevo; el que tiene el CTO (versión 6) todavía dice sindicato y no muestra los términos.
+    - **Landing:** cada despliegue copia `apps/landing/` de `main` desde GitHub al compilar. No se actualiza sola con un push: hay que lanzar otro despliegue en Vercel.
     2. Clave de firma y rotación de secretos: **aplazadas por el CTO** hasta tener ingresos con los conductores. Play no acepta la clave de debug.
     3. Apagar "Allow anonymous sign-ins" en Supabase (comprobado el 2027-01-01: **sigue encendido**) (Authentication, Sign In / Providers); después, `enable_anonymous_sign_ins: false` en `supabase/config.jsonc`.
     4. Prueba en el J7 con dos cuentas y un SOS real.

@@ -67,7 +67,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col border-r border-border bg-surface p-4 md:flex lg:w-64 lg:p-5">
         {wordmark("mb-8 ml-2 mt-2")}
         <NavList />
-        <p className="mt-auto px-2 text-xs text-text-muted">Sindicato 24 de Septiembre · Santa Cruz</p>
+        <p className="mt-auto px-2 text-xs text-text-muted">Vyro · Santa Cruz</p>
       </aside>
 
       <div className="border-b border-border bg-surface md:hidden">

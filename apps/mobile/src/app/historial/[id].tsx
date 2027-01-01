@@ -54,7 +54,7 @@ export default function DetalleViaje() {
             <Field label="Auto" value={[driver.brand, driver.model, driver.color].filter(Boolean).join(' ') || '—'} />
             <View style={styles.pair}>
               <Field label="Placa" value={driver.plate} />
-              <Field label="N.º de socio" value={driver.unionNumber} />
+              <Field label="N.º de conductor" value={driver.unionNumber} />
             </View>
             {stars !== null && (
               <View accessible accessibilityLabel={`Tu calificación: ${stars} de 5 estrellas`} style={styles.stars}>

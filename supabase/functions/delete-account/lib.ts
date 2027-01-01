@@ -1,11 +1,11 @@
-// Eliminación de cuenta: llama a delete_my_account() con el JWT del usuario (o, si el body trae {user_id, reason}, a admin_delete_account: baja pedida al sindicato; la baja propia exige cuerpo vacío) (anonimiza en la base y devuelve las rutas de sus
+// Eliminación de cuenta: llama a delete_my_account() con el JWT del usuario (o, si el body trae {user_id, reason}, a admin_delete_account: baja pedida a Vyro; la baja propia exige cuerpo vacío) (anonimiza en la base y devuelve las rutas de sus
 // archivos) y luego borra esos archivos con service_role. Las rutas del bucket driver-qr llegan con prefijo "qr:"; el resto es driver-docs. Si Storage falla, la cuenta ya está eliminada: no se
 // falla la respuesta y las rutas quedan en private.admin_audit para reintentar a mano.
 
 export type Res = { data: unknown; error: { message: string } | null };
 export type Bucket = "driver-docs" | "driver-qr";
 export type Deps = {
-  // target: baja pedida al sindicato (admin_delete_account); sin target, la propia (delete_my_account).
+  // target: baja pedida a Vyro (admin_delete_account); sin target, la propia (delete_my_account).
   deleteAccount: (authorization: string, target?: { user_id: string; reason: string }) => Promise<Res>;
   removeFiles: (bucket: Bucket, paths: string[]) => Promise<{ error: { message: string } | null }>;
 };

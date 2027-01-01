@@ -5,8 +5,8 @@ export const FAQ = [
   { q: '¿Cómo funciona la puja?', a: 'Tú ofreces cuánto quieres pagar. Los conductores cercanos aceptan tu tarifa o te proponen otra. Tú eliges la oferta que más te convenga.' },
   { q: '¿Cómo pago?', a: 'Directamente al conductor al terminar el viaje, en efectivo o con el QR que él te muestre. Vyro no procesa ni confirma pagos.' },
   { q: '¿Qué pasa si cancelo?', a: 'Puedes cancelar antes de que el conductor llegue, indicando el motivo.' },
-  { q: '¿Cómo funciona el botón SOS?', a: 'Cuando tu conductor llegó y durante el viaje, el botón SOS te pide confirmar y avisa al sindicato con tu ubicación (si el teléfono la tiene disponible). Luego te ofrece llamar al 110 y avisar a tu contacto de confianza por WhatsApp; no llama solo. Úsalo solo en una emergencia.' },
-  { q: '¿Cómo me registro como conductor?', a: 'Cambia a modo Conductor en tu perfil y completa el registro: datos, licencia, vehículo y fotos. El sindicato revisa tu solicitud y te avisa cuando esté aprobada.' },
+  { q: '¿Cómo funciona el botón SOS?', a: 'Cuando tu conductor llegó y durante el viaje, el botón SOS te pide confirmar y avisa a Vyro con tu ubicación (si el teléfono la tiene disponible). Luego te ofrece llamar al 110 y avisar a tu contacto de confianza por WhatsApp; no llama solo. Úsalo solo en una emergencia.' },
+  { q: '¿Cómo me registro como conductor?', a: 'Cambia a modo Conductor en tu perfil y completa el registro: datos, licencia, vehículo y fotos. Vyro revisa tu solicitud y te avisa cuando esté aprobada.' },
   { q: '¿Qué pasa con mis datos y mi teléfono?', a: 'Tu teléfono solo lo ve la otra persona del viaje mientras el viaje está asignado. No lo compartimos con nadie más.' },
 ] as const;
 
@@ -15,9 +15,9 @@ export const DRIVER_FAQ = [
   { q: '¿Cómo funciona el PIN de abordaje?', a: 'Cuando llegas al punto de recogida, el pasajero ve en su pantalla un PIN de 4 dígitos. Pídeselo y escríbelo para iniciar el viaje. Con varios intentos fallidos el PIN se bloquea: llama al pasajero o cancela el viaje.' },
   { q: '¿Qué es el recargo por recoger lejos?', a: 'Si el pasajero está lejos de ti, puedes sumar el recargo por recoger lejos a tu contraoferta con un toque. El pasajero ve el total antes de aceptar.' },
   { q: '¿Cómo cobro?', a: 'Directamente al pasajero al terminar el viaje, en efectivo o con tu QR de cobro. En la pantalla de cobro indicas cómo te pagaron; Vyro no procesa ni confirma pagos.' },
-  { q: '¿Qué pasa si mis documentos vencen?', a: 'Si tu SOAT o tu inspección vehicular vencen, no podrás recibir pedidos. Escribe al sindicato para actualizar tus documentos.' },
-  { q: '¿Cómo funciona el botón SOS?', a: 'Durante el viaje, el botón SOS te pide confirmar y avisa al sindicato con tu ubicación (si el teléfono la tiene disponible). No hace llamadas: úsalo únicamente en emergencias.' },
-  { q: '¿Qué ve quien recibe el enlace de un viaje compartido?', a: 'El pasajero puede compartir su viaje con un enlace. Mientras el viaje dura, quien tenga ese enlace ve tu nombre de pila, tu placa, tu número de socio y tu ubicación. El enlace deja de mostrar el viaje cuando termina o se cancela.' },
+  { q: '¿Qué pasa si mis documentos vencen?', a: 'Si tu SOAT o tu inspección vehicular vencen, no podrás recibir pedidos. Escribe a Vyro para actualizar tus documentos.' },
+  { q: '¿Cómo funciona el botón SOS?', a: 'Durante el viaje, el botón SOS te pide confirmar y avisa a Vyro con tu ubicación (si el teléfono la tiene disponible). No hace llamadas: úsalo únicamente en emergencias.' },
+  { q: '¿Qué ve quien recibe el enlace de un viaje compartido?', a: 'El pasajero puede compartir su viaje con un enlace. Mientras el viaje dura, quien tenga ese enlace ve tu nombre de pila, tu placa, tu número de conductor y tu ubicación. El enlace deja de mostrar el viaje cuando termina o se cancela.' },
   { q: '¿Por qué la pantalla se queda encendida?', a: 'Mientras estás en línea o en un viaje la pantalla no se apaga, para que no pierdas pedidos. Al ponerte fuera de línea vuelve a la normalidad.' },
 ] as const;
 

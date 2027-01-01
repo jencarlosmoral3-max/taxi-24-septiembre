@@ -1,4 +1,4 @@
-// Baja pedida al sindicato: misma lógica que delete-account pero SIEMPRE exige user_id (nunca cae en la baja propia).
+// Baja pedida a Vyro: misma lógica que delete-account pero SIEMPRE exige user_id (nunca cae en la baja propia).
 // Existe aparte para que el panel falle cerrado: si esta función no está desplegada, el gateway da 404 y no se borra nada
 // (la delete-account vieja ignora el cuerpo y borraría al admin que llama).
 import { createClient } from "npm:@supabase/supabase-js@2";

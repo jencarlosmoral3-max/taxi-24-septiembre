@@ -85,7 +85,7 @@ export function BajaView() {
     <>
       <h1 className="text-2xl font-semibold">Bajas de cuenta</h1>
       <p className="mt-1 max-w-prose text-text-muted">
-        Para quien pidió al sindicato que borre su cuenta sin usar la app. Verifica antes que la persona es la titular. La baja <strong>no se puede deshacer</strong>:
+        Para quien pidió a Vyro que borre su cuenta sin usar la app. Verifica antes que la persona es la titular. La baja <strong>no se puede deshacer</strong>:
         quita sus datos personales y bloquea el acceso; los viajes se conservan sin nombre.
       </p>
 

@@ -91,7 +91,7 @@ export function texts(kind: string, p: Record<string, unknown>): { title: string
     case "driver_rejected":
       return { title: "Tu solicitud necesita cambios", body: "Abre Vyro para ver qué corregir." };
     case "sos":
-      return { title: "Alerta SOS", body: "Alguien pidió ayuda. Revisa la alerta en Vyro o en el panel del sindicato." };
+      return { title: "Alerta SOS", body: "Alguien pidió ayuda. Revisa la alerta en Vyro o en el panel de Vyro." };
     case "ride_message": {
       const c = String(p.code); // código desconocido: sin push (no se envía texto raro)
       return Object.hasOwn(RIDE_MESSAGES, c) ? RIDE_MESSAGES[c] : null;

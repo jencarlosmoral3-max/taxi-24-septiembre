@@ -182,7 +182,7 @@ export function ViajeView() {
             <dd>{viaje.driver_name ?? "—"}</dd>
             <dt className="text-text-muted">Vehículo</dt>
             <dd>{auto || "—"}</dd>
-            <dt className="text-text-muted">N.º de socio</dt>
+            <dt className="text-text-muted">N.º de conductor</dt>
             <dd>{viaje.member_number ?? "—"}</dd>
             {!fin && (
               <>
@@ -200,7 +200,7 @@ export function ViajeView() {
     <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col gap-4 px-4 py-6">
       <header className="flex items-center justify-between">
         <Image src={asset("/vyro-wordmark-light.png")} alt="Vyro" width={96} height={35} priority />
-        <span className="text-sm text-text-muted">Sindicato 24 de Septiembre</span>
+        <span className="text-sm text-text-muted">Vyro</span>
       </header>
       {cuerpo}
       <footer className="mt-auto pt-2">

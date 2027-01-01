@@ -47,9 +47,9 @@ export function UpdateGate({ blocked }: { blocked: boolean }) {
       <Text variant="title20" accessibilityRole="header">Actualiza Vyro</Text>
       <Text muted>Esta versión de Vyro ya no funciona bien y tienes que instalar la nueva para seguir usándola. Descárgala, instálala y vuelve a abrir la app.</Text>
       {url ? (
-        <Button label={UPDATE_URL ? 'Descargar la nueva versión' : 'Pedir la nueva versión al sindicato'} accessibilityLabel="Descargar la nueva versión de Vyro" onPress={open} />
+        <Button label={UPDATE_URL ? 'Descargar la nueva versión' : 'Pedir la nueva versión a Vyro'} accessibilityLabel="Descargar la nueva versión de Vyro" onPress={open} />
       ) : (
-        <Text muted>Escribe al sindicato para recibir la nueva versión.</Text>
+        <Text muted>Escribe a Vyro para recibir la nueva versión.</Text>
       )}
     </View>
   );

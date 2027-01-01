@@ -11,7 +11,9 @@ import { maskPhone } from '@/lib/commonExtras';
 import { modeSwitchGate } from '@/lib/rideCore';
 import { useActiveRide } from '@/lib/useRide';
 import { useMyPhone, useSession } from '@/lib/auth';
+import { openUrl } from '@/lib/driverFlow';
 import { signOut } from '@/lib/googleSignIn';
+import { LEGAL_BASE_URL } from '@/lib/tripShare';
 import { useApplicationState, useDriverApplication, useDriverLocal, useDriverPhase } from '@/lib/useDriver';
 import { supabase } from '@/lib/supabase';
 import { useAppMode, type AppMode } from '@/store/appMode';
@@ -113,7 +115,7 @@ export default function Perfil() {
   const confirmDelete = () =>
     Alert.alert(
       'Eliminar cuenta',
-      `Esta acción es permanente y no se puede deshacer. Se borrarán tus datos personales (nombre, teléfono, foto, contacto de confianza) y los comentarios que escribiste.${isDriver ? ' También se borran tus documentos de conductor y tu QR de cobro, y dejarás de ser conductor del sindicato.' : mayBeDriver ? ' Si te registraste como conductor, también se borran tus documentos.' : ''}\n\nSe conservan los viajes (origen, destino y recorrido), las calificaciones y las alertas SOS, sin tu nombre, como registro de seguridad del sindicato.`,
+      `Esta acción es permanente y no se puede deshacer. Se borrarán tus datos personales (nombre, teléfono, foto, contacto de confianza) y los comentarios que escribiste.${isDriver ? ' También se borran tus documentos de conductor y tu QR de cobro, y dejarás de ser conductor de Vyro.' : mayBeDriver ? ' Si te registraste como conductor, también se borran tus documentos.' : ''}\n\nSe conservan los viajes (origen, destino y recorrido), las calificaciones y las alertas SOS, sin tu nombre, como registro de seguridad de Vyro.`,
       [
         { text: 'Cancelar', style: 'cancel' },
         { text: 'Eliminar mi cuenta', style: 'destructive', onPress: deleteAccount },
@@ -156,6 +158,8 @@ export default function Perfil() {
         <ListRow icon="lifebuoy" label="Soporte" onPress={() => router.push('/soporte')} />
         {/* En línea el tour del conductor no se abre: la fila no haría nada. */}
         {!(mode === 'driver' && online) && <ListRow icon="school-outline" label="Ver tutorial" onPress={replayTours} />}
+        <ListRow icon="shield-lock-outline" label="Política de privacidad" onPress={() => openUrl(`${LEGAL_BASE_URL}privacidad/`)} />
+        <ListRow icon="file-document-outline" label="Términos de uso" onPress={() => openUrl(`${LEGAL_BASE_URL}terminos/`)} />
         <ListRow icon="logout" label="Cerrar sesión" onPress={confirmSignOut} />
       </Group>
       {deleteError && (

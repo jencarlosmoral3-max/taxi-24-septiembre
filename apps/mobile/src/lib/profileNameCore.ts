@@ -5,7 +5,7 @@ export const profileDoneFor = (uid: string | undefined, nameUid: string | null |
 
 export const localNameFor = (uid: string | undefined, nameUid: string | null | undefined, name: string): string => (uid && nameUid === uid ? name : '');
 
-// Conductor: el sindicato verifica el nombre (con su CI) y el celular. Espejo de name_locked y phone_locked del servidor.
+// Conductor: Vyro verifica el nombre (con su CI) y el celular. Espejo de name_locked y phone_locked del servidor.
 export const lockedFields = (driver: 'none' | 'pending' | 'approved' | 'rejected' | 'suspended') => ({
   name: driver === 'pending' || driver === 'approved' || driver === 'suspended',
   phone: driver === 'approved' || driver === 'suspended',

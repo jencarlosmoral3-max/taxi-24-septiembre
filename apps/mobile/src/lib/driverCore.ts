@@ -63,7 +63,7 @@ export const reanchorOffer = (prev: OfferAnchor | undefined, expiresAt: number, 
 export const offerExpiresAtLocal = (left: number, nowLocal: number): number | null => (left > 0 ? nowLocal + left : null);
 
 export type ApplicationForm = {
-  name: string; ci: string; member: string; ownership: Ownership | ''; ownerName: string;
+  name: string; ci: string; ownership: Ownership | ''; ownerName: string;
   kind: VehicleKind; plate: string; brand: string; model: string; color: string; year: string; ruat: string;
 };
 
@@ -71,7 +71,7 @@ export type ApplicationForm = {
 export const toYmd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const fromYmd = (s: string | null | undefined) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) : null);
 
-// Fechas de vencimiento propuestas por el conductor (opcionales; el sindicato las confirma al revisar).
+// Fechas de vencimiento propuestas por el conductor (opcionales; Vyro las confirma al revisar).
 export type ProposedDates = { soat?: Date | null; inspection?: Date | null };
 
 // Carga util de submit_driver_application. paths: foto -> ruta ya subida (todas obligatorias).
@@ -85,7 +85,6 @@ export function buildApplication(f: ApplicationForm, paths: Partial<Record<Photo
   return {
     full_name: f.name.trim(),
     ci_number: f.ci.trim().toUpperCase(),
-    union_member_number: f.member.trim(),
     vehicle: {
       kind: f.kind,
       plate: f.plate.replace(/[\s-]/g, '').toUpperCase(),
@@ -149,7 +148,7 @@ export function pendingApplication(f: ApplicationForm, dates: ProposedDates = {}
   return {
     status: 'pending',
     rejectedReason: null,
-    unionNumber: f.member.trim(),
+    unionNumber: '', // lo asigna el servidor: llega con la relectura
     ci: f.ci.trim().toUpperCase(),
     vehicle: { kind: f.kind, plate: f.plate.replace(/[\s-]/g, '').toUpperCase(), brand: f.brand.trim(), model: f.model.trim(), color: f.color.trim(), year: num(f.year), ruat: f.ruat.trim(), ownership: hired ? 'hired' : 'owner', ownerName: hired ? f.ownerName.trim() : null, soatExpiresAt: dates.soat ? toYmd(dates.soat) : null, inspectionExpiresAt: dates.inspection ? toYmd(dates.inspection) : null },
     documents: {}, // solo se consultan los rechazados y una solicitud nueva no tiene
@@ -163,9 +162,9 @@ export function applicationState(a: DriverApplication | null): ApplicationState 
   return a.status;
 }
 
-// "Moto · Socio N.º 118"
-export const socioTag = (unionNumber: string) => `Socio N.º ${unionNumber}`;
-export const driverTag = (a: DriverApplication | null) => (a?.vehicle ? `${KIND_LABEL[a.vehicle.kind]} · ${socioTag(a.unionNumber)}` : '');
+// "Moto · Conductor N.º 118"
+export const socioTag = (unionNumber: string) => `Conductor N.º ${unionNumber}`;
+export const driverTag = (a: DriverApplication | null) => (a?.vehicle ? [KIND_LABEL[a.vehicle.kind], a.unionNumber && socioTag(a.unionNumber)].filter(Boolean).join(' · ') : '');
 
 export type NearbyRequest = {
   rideId: string;
