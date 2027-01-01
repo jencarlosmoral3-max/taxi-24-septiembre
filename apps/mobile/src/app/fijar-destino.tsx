@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, Text, VyroMap } from '@/components';
+import { Button, MapSheet, RoundButton, Text, VyroMap } from '@/components';
 import { geoReverseTimed, inBolivia } from '@/lib/geo';
 import { useTripDraft, type SavedKind, SAVED_LABEL } from '@/store/tripDraft';
 import { theme } from '@/theme/theme';
@@ -77,23 +77,25 @@ export default function FijarDestino() {
       >
         <Camera initialViewState={{ center: start, zoom: origin ? 16 : 14 }} />
       </VyroMap>
-      <View pointerEvents="none" style={[styles.hint, { top: insets.top + theme.spacing.xs }]}>
-        <View style={styles.chip}>
-          <Text variant="body14" numberOfLines={2}>
-            {resolving ? 'Buscando dirección…' : resolved?.key === key && (resolved.name || resolved.address) ? [resolved.name, resolved.address].filter(Boolean).join(', ') : saveKind ? `Mueve el mapa hasta tu ${saveLabel}` : 'Mueve el mapa hasta el punto de destino'}
-          </Text>
-        </View>
+      <View style={[styles.back, { top: insets.top + theme.spacing.xs }]}>
+        <RoundButton icon="arrow-left" label="Volver" onPress={() => router.back()} />
       </View>
       <View accessible accessibilityLabel={saveKind ? `Tu ${saveLabel} en el centro del mapa` : 'Destino en el centro del mapa'} pointerEvents="none" style={styles.pin} />
-      <View style={[styles.bottom, { paddingBottom: insets.bottom + theme.spacing.md }]}>
+      <MapSheet
+        footer={<Button label={saveKind ? `Guardar ${saveLabel}` : 'Confirmar destino'} onPress={confirm} disabled={resolving} />}
+      >
+        <Text variant="body14Medium" muted>
+          {saveKind ? `Tu ${saveLabel}` : 'Destino'}
+        </Text>
+        <Text variant="title18" numberOfLines={3} accessibilityLiveRegion="polite">
+          {resolving ? 'Buscando dirección…' : resolved?.key === key && (resolved.name || resolved.address) ? [resolved.name, resolved.address].filter(Boolean).join(', ') : saveKind ? `Mueve el mapa hasta tu ${saveLabel}` : 'Mueve el mapa hasta el punto de destino'}
+        </Text>
         {outside && (
           <Text color={theme.colors.danger} accessibilityLiveRegion="polite">
             {saveKind ? `Tu ${saveLabel} debe estar en Bolivia.` : 'Ese punto está fuera de Bolivia.'}
           </Text>
         )}
-        <Button label={saveKind ? `Guardar ${saveLabel}` : 'Confirmar destino'} onPress={confirm} disabled={resolving} />
-        <Button label="Volver" variant="secondary" onPress={() => router.back()} />
-      </View>
+      </MapSheet>
     </View>
   );
 }
@@ -119,7 +121,5 @@ const styles = StyleSheet.create({
     shadowRadius: theme.spacing['2xs'],
     elevation: theme.spacing.xs,
   },
-  hint: { position: 'absolute', left: 0, right: 0, alignItems: 'center', paddingHorizontal: theme.size.screenPadding },
-  chip: { paddingHorizontal: theme.spacing.md, paddingVertical: theme.spacing.xs, borderRadius: theme.radii.pill, backgroundColor: theme.colors.surface },
-  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: theme.size.screenPadding, gap: theme.spacing.xs },
+  back: { position: 'absolute', left: theme.spacing.sm },
 });

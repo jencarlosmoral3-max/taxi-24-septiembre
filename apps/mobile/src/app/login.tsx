@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Image, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text } from '@/components';
@@ -31,34 +31,35 @@ export default function Login() {
   };
 
   return (
-    <View style={[styles.container, { paddingBottom: insets.bottom + theme.spacing.xl, paddingTop: insets.top }]}>
-      <View style={styles.hero}>
-        <Image
-          source={require('../../assets/images/vyro-wordmark-light.png')}
-          style={styles.logo}
-          resizeMode="contain"
-          accessibilityLabel="Vyro"
-        />
-        <Text muted>Tu taxi, a tu precio.</Text>
-      </View>
-      <View style={styles.actions}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      <ScrollView contentContainerStyle={styles.hero} bounces={false}>
+        <Image source={require('../../assets/images/vyro-wordmark-light.png')} style={styles.logo} resizeMode="contain" accessibilityLabel="Vyro" />
+        <Text variant="title20" style={styles.center}>
+          Tu taxi, a tu precio.
+        </Text>
+        <Text muted style={styles.center}>
+          Ofreces la tarifa y los conductores del sindicato te responden.
+        </Text>
+      </ScrollView>
+      <View style={[styles.sheet, { paddingBottom: insets.bottom + theme.spacing.md }]}>
         {!!error && (
-          <Text variant="body14" color={theme.colors.danger} accessibilityLiveRegion="polite" style={styles.error}>
+          <Text variant="body14" color={theme.colors.danger} accessibilityLiveRegion="polite" style={styles.center}>
             {error}
           </Text>
         )}
         {cancels >= 2 && (
-          <Text variant="body14" muted style={styles.helpText}>
+          <Text variant="body14" muted style={styles.center}>
             Si no se abrió Google o no volvió a la app, inténtalo de nuevo.
           </Text>
         )}
         <Button label="Continuar con Google" onPress={onPress} loading={loading} />
         {!!helpUrl && (
-          <Pressable accessibilityRole="link" onPress={() => Linking.openURL(helpUrl).catch(() => setError('No pudimos abrir WhatsApp. Inténtalo de nuevo.'))} style={styles.help}>
-            <Text variant="body14Medium" color={theme.colors.primary} style={styles.helpText}>
-              ¿Problemas para entrar? Escribe al sindicato
-            </Text>
-          </Pressable>
+          <Button
+            label="¿Problemas para entrar? Escribe al sindicato"
+            variant="text"
+            labelColor={theme.colors.primary}
+            onPress={() => Linking.openURL(helpUrl).catch(() => setError('No pudimos abrir WhatsApp. Inténtalo de nuevo.'))}
+          />
         )}
       </View>
     </View>
@@ -66,11 +67,16 @@ export default function Login() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: theme.colors.bg, paddingHorizontal: theme.size.screenPadding },
-  hero: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: theme.spacing.sm },
-  logo: { width: 200, height: 73 },
-  actions: { gap: theme.spacing.md },
-  error: { textAlign: 'center' },
-  helpText: { textAlign: 'center' },
-  help: { minHeight: theme.size.touchMin, justifyContent: 'center' },
+  container: { flex: 1, backgroundColor: theme.colors.bg },
+  hero: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: theme.spacing.sm, paddingHorizontal: theme.size.screenPadding },
+  logo: { width: 200, height: 73, marginBottom: theme.spacing.md },
+  center: { textAlign: 'center' },
+  sheet: {
+    gap: theme.spacing.sm,
+    paddingTop: theme.spacing.xl,
+    paddingHorizontal: theme.size.screenPadding,
+    backgroundColor: theme.colors.surface,
+    borderTopLeftRadius: theme.radii.sheet,
+    borderTopRightRadius: theme.radii.sheet,
+  },
 });

@@ -105,8 +105,10 @@ export function MyQrSection() {
       {!!last && !busy && <Button label="Reintentar subida" onPress={() => void save(last)} />}
       {!q.isPending && !q.isError && (
         <>
-          <Button label={qr ? 'Cambiar QR' : 'Subir mi QR'} variant={qr ? 'secondary' : 'primary'} loading={busy === 'save'} disabled={busy === 'remove'} onPress={() => void choose()} />
-          {!!qr && <Button label="Quitar QR" variant="secondary" loading={busy === 'remove'} disabled={busy === 'save'} onPress={remove} />}
+          <View style={styles.pair}>
+            <Button label={qr ? 'Cambiar' : 'Subir mi QR'} accessibilityLabel={qr ? 'Cambiar QR' : 'Subir mi QR'} variant={qr ? 'secondary' : 'primary'} loading={busy === 'save'} disabled={busy === 'remove'} onPress={() => void choose()} style={styles.half} />
+            {!!qr && <Button label="Quitar" accessibilityLabel="Quitar QR" variant="secondary" loading={busy === 'remove'} disabled={busy === 'save'} onPress={remove} style={styles.half} />}
+          </View>
         </>
       )}
       <Text variant="body14" muted>
@@ -117,5 +119,7 @@ export function MyQrSection() {
 }
 
 const styles = StyleSheet.create({
-  box: { gap: theme.spacing.sm, padding: theme.spacing.md, borderRadius: theme.radii.card, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, marginBottom: theme.spacing.xs },
+  pair: { flexDirection: 'row', gap: theme.spacing.sm },
+  half: { flex: 1 },
+  box: { gap: theme.spacing.sm, padding: theme.spacing.md, borderRadius: theme.radii.card, backgroundColor: theme.colors.surface },
 });

@@ -2,8 +2,8 @@ import { Camera, Marker } from '@maplibre/maplibre-react-native';
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
-import { Button, Text, VyroMap } from '@/components';
-import { CommonScreen, rowStyles } from '@/components/CommonScreen';
+import { Button, Text, TripRoute, VyroMap } from '@/components';
+import { CommonScreen, Field, Group } from '@/components/CommonScreen';
 import { useIsAdmin } from '@/lib/auth';
 import { useResolveSos, useSosAlert, useSosContact, useSosRide } from '@/lib/adminSos';
 import { formatDateTime } from '@/lib/commonExtras';
@@ -12,15 +12,6 @@ import { isUuid } from '@/lib/pushCore';
 import { rideErrorMessage } from '@/lib/rideCore';
 import { useTripDriver } from '@/lib/useRide';
 import { theme } from '@/theme/theme';
-
-function Field({ label, value }: { label: string; value: string }) {
-  return (
-    <View accessible accessibilityLabel={`${label}: ${value}`} style={styles.field}>
-      <Text variant="body14" muted>{label}</Text>
-      <Text variant="body16Medium">{value}</Text>
-    </View>
-  );
-}
 
 // Quien no es admin vuelve al inicio sin pedir datos (y el servidor igual los negaría con require_admin).
 export default function SosScreen() {
@@ -69,13 +60,23 @@ function SosDetail({ id }: { id: string }) {
   const vehicle = driver ? [driver.brand, driver.model, driver.color].filter(Boolean).join(' ') || '—' : '—';
   const c = contact.data;
   return (
-    <CommonScreen title="Alerta SOS">
-      <View style={[rowStyles.row, styles.card]}>
-        <Text variant="title18" color={a.handled_at ? theme.colors.success : theme.colors.danger} accessibilityLiveRegion="polite">
+    <CommonScreen
+      title="Alerta SOS"
+      footer={
+        !a.handled_at ? (
+          <>
+            {resolve.isError && <Text accessibilityRole="alert" color={theme.colors.danger}>{rideErrorMessage(resolve.error)}</Text>}
+            <Button label="Marcar atendida" variant="success" loading={resolve.isPending} onPress={() => resolve.mutate()} />
+          </>
+        ) : undefined
+      }
+    >
+      <View style={styles.status}>
+        <Text variant="title20" accessibilityLiveRegion="polite" color={a.handled_at ? theme.colors.success : theme.colors.danger}>
           {a.handled_at ? `Atendida · ${formatDateTime(a.handled_at)}` : 'Sin atender'}
         </Text>
-        <Field label="Quién pidió ayuda" value={a.reporter_name ?? '—'} />
-        <Field label="Hora" value={formatDateTime(a.created_at)} />
+        <Field label="Quién pidió ayuda" value={a.reporter_name ?? '—'} big />
+        <Text variant="body14" muted>{formatDateTime(a.created_at)}</Text>
       </View>
       {pos ? (
         <View style={styles.map} accessible accessibilityLabel="Mapa con la ubicación de quien pidió ayuda">
@@ -87,12 +88,12 @@ function SosDetail({ id }: { id: string }) {
       ) : (
         <Text muted>Esta alerta no trae ubicación.</Text>
       )}
-      <View style={[rowStyles.row, styles.card]}>
-        <Text variant="title18" accessibilityRole="header">Viaje</Text>
+      <Text variant="title18" accessibilityRole="header">Viaje</Text>
+      <Group>
+        <View style={styles.block}>
         {a.ride_id ? (
           <>
-            <Field label="Origen" value={a.origin_text ?? '—'} />
-            <Field label="Destino" value={a.destination_text ?? '—'} />
+            <TripRoute origin={a.origin_text ?? '—'} destination={a.destination_text ?? '—'} lines={3} />
             <Field label="Pasajero" value={a.passenger_name ?? '—'} />
             <Field label="Conductor" value={a.driver_name ?? '—'} />
             {vehicleErr ? (
@@ -113,8 +114,10 @@ function SosDetail({ id }: { id: string }) {
           <Text muted>Sin viaje asociado.</Text>
         )}
       </View>
-      <View style={[rowStyles.row, styles.card]}>
-        <Text variant="title18" accessibilityRole="header">Contacto de confianza</Text>
+      </Group>
+      <Text variant="title18" accessibilityRole="header">Contacto de confianza</Text>
+      <Group>
+        <View style={styles.block}>
         {contact.isPending && <Text muted>Cargando contacto…</Text>}
         {contact.isError && (
           <>
@@ -126,23 +129,18 @@ function SosDetail({ id }: { id: string }) {
         {c && (
           <>
             <Text>{c.name}</Text>
-            <Button label="Llamar" accessibilityLabel={`Llamar a ${c.name}`} onPress={() => call(c.phone)} />
+            <Button label="Llamar" variant="secondary" accessibilityLabel={`Llamar a ${c.name}`} onPress={() => call(c.phone)} />
           </>
         )}
       </View>
-      {!a.handled_at && (
-        <>
-          {resolve.isError && <Text accessibilityRole="alert">{rideErrorMessage(resolve.error)}</Text>}
-          <Button label="Marcar atendida" variant="success" loading={resolve.isPending} onPress={() => resolve.mutate()} />
-        </>
-      )}
+      </Group>
     </CommonScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { flexDirection: 'column', alignItems: 'stretch', gap: theme.spacing.sm },
-  field: { gap: theme.spacing['2xs'] },
+  status: { gap: theme.spacing['2xs'] },
+  block: { gap: theme.spacing.sm, padding: theme.spacing.md },
   map: { height: 240, borderRadius: theme.radii.card, overflow: 'hidden' },
   pin: { width: theme.size.icon, height: theme.size.icon, borderRadius: theme.radii.pill, borderWidth: 3, borderColor: theme.colors.text, backgroundColor: theme.colors.danger },
 });

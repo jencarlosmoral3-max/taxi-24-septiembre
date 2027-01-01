@@ -4,7 +4,8 @@ import { useEffect } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, Text } from '@/components';
+import { Button, Rise, Text } from '@/components';
+import { Group } from '@/components/CommonScreen';
 import { PHOTO_LABELS } from '@/components/driver/PhotoSlot';
 import { driverTag, photoStep, type PhotoKey } from '@/lib/driverCore';
 import { openUrl } from '@/lib/driverFlow';
@@ -61,70 +62,90 @@ export default function Pendiente() {
   const firstStep = rejectedDocs.length ? Math.min(...rejectedDocs.map(([k]) => photoStep(k))) : undefined;
   const suspended = q.state === 'suspended';
   const wa = unionWhatsAppUrl('Hola, consulto por mi solicitud de conductor en Vyro.');
+  const alertState = rejected || suspended;
+  const tone = alertState ? theme.colors.danger : theme.colors.primary;
   return (
-    <ScrollView style={styles.root} contentContainerStyle={[styles.content, pad]}>
-      <View style={styles.icon}>
-        <MaterialCommunityIcons name={rejected || suspended ? 'alert-circle-outline' : 'clock-outline'} size={theme.size.toggleHeight / 2} color={rejected || suspended ? theme.colors.danger : theme.colors.primary} />
-      </View>
-      <Text variant="title24" accessibilityRole="header">
-        {suspended ? 'Cuenta suspendida' : rejected ? 'Solicitud rechazada' : 'Solicitud en revisión'}
-      </Text>
-      {!!app && <Text variant="body16Medium">{driverTag(app)}</Text>}
-      {suspended ? (
-        <Text muted>Tu cuenta de conductor está suspendida. Escribe al sindicato para saber el motivo.</Text>
-      ) : rejected ? (
-        <>
-          <Text muted>El sindicato no pudo aprobar tu solicitud:</Text>
-          <View style={styles.card}>
-            <Text>{app?.rejectedReason || 'Sin motivo indicado. Escribe al sindicato.'}</Text>
+    <View style={styles.root}>
+      <ScrollView style={styles.flex} contentContainerStyle={[styles.content, pad, { paddingBottom: theme.spacing.md }]}>
+        <Rise>
+          <View style={[styles.icon, { borderColor: tone }]}>
+            <MaterialCommunityIcons name={alertState ? 'alert-circle-outline' : 'clock-outline'} size={theme.size.toggleHeight / 2} color={tone} />
           </View>
-          {rejectedDocs.length > 0 && (
-            <View style={styles.card}>
-              <Text variant="title18">Documentos a corregir</Text>
-              {rejectedDocs.map(([k, d]) => (
-                <Text key={k}>
-                  <Text variant="body16Medium">{PHOTO_LABELS[k]}</Text>
-                  {d.reason ? `: ${d.reason}` : ''}
+        </Rise>
+        <Text variant="title24" accessibilityRole="header">
+          {suspended ? 'Cuenta suspendida' : rejected ? 'Solicitud rechazada' : 'Solicitud en revisión'}
+        </Text>
+        {!!app && <Text variant="body16Medium">{driverTag(app)}</Text>}
+        {suspended ? (
+          <Text muted>Tu cuenta de conductor está suspendida. Escribe al sindicato para saber el motivo.</Text>
+        ) : rejected ? (
+          <>
+            <Text muted>El sindicato no pudo aprobar tu solicitud:</Text>
+            <Text variant="body16Medium">{app?.rejectedReason || 'Sin motivo indicado. Escribe al sindicato.'}</Text>
+            {rejectedDocs.length > 0 && (
+              <>
+                <Text variant="title18" accessibilityRole="header">
+                  Documentos a corregir
                 </Text>
-              ))}
-            </View>
-          )}
-          <Button label="Corregir solicitud" onPress={() => router.replace(firstStep ? `/conductor/registro?paso=${firstStep}` : '/conductor/registro')} />
-        </>
-      ) : (
-        <>
-          <Text muted>Recibimos tus datos. El sindicato los está revisando; suele tardar poco.</Text>
-          <View style={styles.card}>
-            <Text variant="title18">Qué pasa ahora</Text>
+                <Group>
+                  {rejectedDocs.map(([k, d]) => (
+                    <View key={k} style={styles.doc}>
+                      <Text variant="body16Medium">{PHOTO_LABELS[k]}</Text>
+                      {!!d.reason && (
+                        <Text variant="body14" color={theme.colors.danger}>
+                          {d.reason}
+                        </Text>
+                      )}
+                    </View>
+                  ))}
+                </Group>
+              </>
+            )}
+          </>
+        ) : (
+          <>
+            <Text muted>Recibimos tus datos. El sindicato los está revisando; suele tardar poco.</Text>
+            <Text variant="title18" accessibilityRole="header">
+              Qué pasa ahora
+            </Text>
             {NEXT.map((t, i) => (
-              <View key={t} style={styles.step}>
-                <Text variant="body16Medium" color={theme.colors.primary}>
-                  {i + 1}
-                </Text>
+              <Rise key={t} index={i + 1} style={styles.step}>
+                <View style={styles.num}>
+                  <Text variant="body14Medium" color={theme.colors.onPrimary}>
+                    {i + 1}
+                  </Text>
+                </View>
                 <Text style={styles.flex}>{t}</Text>
-              </View>
+              </Rise>
             ))}
-          </View>
-        </>
-      )}
-      {!!wa && <Button label="Escribir al sindicato por WhatsApp" variant={rejected ? 'secondary' : 'primary'} onPress={() => openUrl(wa)} />}
-      <Button label="Volver al inicio" variant="secondary" onPress={() => router.back()} />
-    </ScrollView>
+          </>
+        )}
+      </ScrollView>
+      <View style={[styles.footer, { paddingBottom: insets.bottom + theme.spacing.md }]}>
+        {rejected && <Button label="Corregir solicitud" onPress={() => router.replace(firstStep ? `/conductor/registro?paso=${firstStep}` : '/conductor/registro')} />}
+        {!!wa && <Button label="Escribir al sindicato por WhatsApp" variant={rejected ? 'secondary' : 'primary'} onPress={() => openUrl(wa)} />}
+        <Button label="Volver al inicio" variant="text" onPress={() => router.back()} />
+      </View>
+    </View>
   );
 }
 
+const NUM = theme.size.icon + 4;
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.colors.bg },
+  flex: { flex: 1 },
   content: { paddingHorizontal: theme.size.screenPadding, gap: theme.spacing.md },
   icon: {
     width: theme.size.toggleHeight,
     height: theme.size.toggleHeight,
     borderRadius: theme.radii.pill,
     backgroundColor: theme.colors.surface,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  card: { gap: theme.spacing.sm, padding: theme.spacing.md, borderRadius: theme.radii.card, backgroundColor: theme.colors.surface },
-  step: { flexDirection: 'row', gap: theme.spacing.sm },
-  flex: { flex: 1 },
+  doc: { gap: theme.spacing['2xs'], padding: theme.spacing.md },
+  step: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.sm },
+  num: { width: NUM, height: NUM, borderRadius: theme.radii.pill, backgroundColor: theme.colors.primary, alignItems: 'center', justifyContent: 'center' },
+  footer: { gap: theme.spacing.xs, paddingHorizontal: theme.size.screenPadding, paddingTop: theme.spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.border },
 });
