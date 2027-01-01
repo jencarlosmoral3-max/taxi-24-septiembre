@@ -60,10 +60,14 @@ where email = 'persona@gmail.com';
 Acciones del panel (aprobar/rechazar, suspender/reactivar, atender SOS, corregir el celular desde Padrón > «Corregir celular»; la auditoría no guarda el número) quedan en `private.admin_audit` (sin acceso por API: consultar con service role). Los cambios de configuración quedan en `config_audit`.
 
 ### Corregir el nombre de un conductor
-Un conductor pendiente, aprobado o suspendido no puede cambiar su nombre (`name_locked`) y el panel no tiene esa acción. Tras verificarlo contra su CI, en SQL Editor (no queda en `admin_audit`: anotar quién, a quién y cuándo en `docs/decisiones.md`):
+Un conductor pendiente, aprobado o suspendido no puede cambiar su nombre (`name_locked`) y el panel no tiene esa acción. Tras verificarlo contra su CI, en SQL Editor. La misma sentencia deja el registro en `admin_audit`; no anotar nombres en `docs/`, el repositorio es público:
 ```sql
-update public.profiles
-set full_name = 'Nombre Apellido'
-where deleted_at is null and id = (select id from auth.users where email = 'persona@gmail.com');
+with cambio as (
+  update public.profiles set full_name = 'Nombre Apellido'
+  where deleted_at is null and id = (select id from auth.users where email = 'persona@gmail.com')
+  returning id)
+insert into private.admin_audit (admin_id, action, target)
+select (select id from auth.users where email = 'admin@gmail.com'), 'driver_name_changed', id from cambio
+returning target;
 ```
-Debe imprimir `UPDATE 1`.
+Debe devolver una fila; si no devuelve ninguna, no cambió nada.

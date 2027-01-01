@@ -215,8 +215,10 @@ begin
   end if;
   if v ~ '^[67][0-9]{7}$' then v := '591' || v; end if;
   if v !~ '^591[67][0-9]{7}$' then raise exception 'invalid_phone' using errcode = 'P0001'; end if;
-  -- Conductor aprobado o suspendido: el teléfono queda fijo (lo corrige el sindicato con admin_set_contact_phone).
-  if exists (select 1 from public.drivers d where d.profile_id = v_uid and d.status in ('approved', 'suspended')) then
+  -- Conductor aprobado o suspendido: el teléfono queda fijo (lo corrige el sindicato con admin_set_contact_phone). Si no tiene
+  -- ninguno puede ponerlo: sin celular la app no lo deja pasar de esa pantalla.
+  if exists (select 1 from public.drivers d where d.profile_id = v_uid and d.status in ('approved', 'suspended'))
+     and exists (select 1 from private.contact_phones c where c.profile_id = v_uid) then
     raise exception 'phone_locked' using errcode = 'P0001';
   end if;
   if exists (select 1 from public.rides r where v_uid in (r.passenger_id, r.driver_id)

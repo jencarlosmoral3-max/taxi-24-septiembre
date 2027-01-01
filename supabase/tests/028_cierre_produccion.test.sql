@@ -1,5 +1,5 @@
 begin;
-select plan(53);
+select plan(54);
 
 -- Pasajeros a1..a9; conductores e1..e6 e8 e9 (aprobados), e7 (suspendido), b1 (pendiente), b2 (rechazado); ad ae af admins con token;
 -- d1 cuenta eliminada; f1 anónimo.
@@ -102,6 +102,7 @@ select ok((select full_name is null and deleted_at is not null from public.profi
 
 -- ============ set_my_phone ============
 select pg_temp.login(pg_temp.id('e7'));
+select lives_ok($$select public.set_my_phone('72222222')$$, 'suspendido sin celular puede ponerlo');
 select throws_ok($$select public.set_my_phone('73333333')$$, 'P0001', 'phone_locked', 'suspendido no cambia su celular');
 select pg_temp.login(pg_temp.id('b1'));
 select lives_ok($$select public.set_my_phone('73333333')$$, 'pendiente sí cambia su celular');
