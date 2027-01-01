@@ -110,7 +110,7 @@ begin
   -- Viajes abandonados (conductor sin batería, app borrada): bloquean a las dos partes. Se cierran como cancelación del
   -- conductor (los CHECK de rides lo permiten: conserva driver_id/accepted_offer_id) y NO como completed, para no sumar ganancias.
   -- in_progress: a las 12 h de iniciado. assigned/driver_arrived: a las 2 h de aceptado sin latido del conductor en 30 min (salvo con
-  -- un SOS del viaje sin atender), o a las 12 h en cualquier caso.
+  -- un SOS del viaje sin atender o atendido hace menos de 2 h: cerrarlo corta el contacto y el enlace compartido), o a las 12 h en cualquier caso.
   for v_ride in
     with u as (
       update public.rides set status = 'cancelled_driver', cancelled_at = now(), cancel_reason = 'auto_closed' -- código fijo: la app lo traduce
@@ -123,7 +123,7 @@ begin
                     or (r.assigned_at < now() - interval '2 hours'
                         and not exists (select 1 from public.driver_locations dl
                                         where dl.driver_id = r.driver_id and dl.updated_at > now() - interval '30 minutes')
-                        and not exists (select 1 from public.sos_events s where s.ride_id = r.id and s.handled_at is null))))
+                        and not exists (select 1 from public.sos_events s where s.ride_id = r.id and (s.handled_at is null or s.handled_at > now() - interval '2 hours')))))
         for no key update skip locked)
       returning id, passenger_id, driver_id, status, cancel_reason)
     select * from u

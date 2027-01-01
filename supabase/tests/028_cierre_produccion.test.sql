@@ -110,7 +110,7 @@ select lives_ok($$select public.set_my_phone('74444444')$$, 'rechazado sí cambi
 reset role;
 
 -- ============ expire_stale: assigned / driver_arrived ============
-update public.drivers set status = 'approved' where profile_id = pg_temp.id('e6');
+update public.drivers set status = 'approved' where profile_id in (pg_temp.id('e6'), pg_temp.id('e7'));
 update public.profiles set deleted_at = null where id = pg_temp.id('e6');
 select pg_temp.viaje('a1', 'e1', 'assigned', '3 hours');       -- con latido reciente: sigue
 select pg_temp.viaje('a2', 'e2', 'assigned', '119 minutes');   -- sin latido pero < 2 h: sigue
@@ -120,9 +120,10 @@ select pg_temp.viaje('a5', 'e5', 'driver_arrived', '13 hours');-- 12 h: se cierr
 select pg_temp.viaje('a6', 'e6', 'assigned', '3 hours');       -- latido de hace 29 min: sigue
 select pg_temp.viaje('a8', 'e8', 'assigned', '3 hours');       -- sin latido pero con SOS abierto: sigue
 select pg_temp.viaje('a9', 'e9', 'driver_arrived', '13 hours');-- SOS abierto y 12 h: se cierra igual
+select pg_temp.viaje('b2', 'e7', 'assigned', '3 hours');       -- SOS atendido hace 1 h: sigue
 insert into public.sos_events (ride_id, user_id, client_event_id, handled_at)
 select pg_temp.g('r_' || c)::uuid, pg_temp.id(p), gen_random_uuid(), atendido
-from (values ('a8', 'e8', null::timestamptz), ('a9', 'e9', null), ('a4', 'e4', now())) v(p, c, atendido); -- el de e4 ya atendido no frena
+from (values ('a8', 'e8', null::timestamptz), ('a9', 'e9', null), ('a4', 'e4', now() - interval '3 hours'), ('b2', 'e7', now() - interval '1 hour')) v(p, c, atendido); -- el de e4, atendido hace 3 h, no frena
 insert into public.driver_locations (driver_id, location, is_online, updated_at)
 select pg_temp.id(p), 'SRID=4326;POINT(-63.18 -17.78)', true, now() - edad::interval
 from (values ('e1', '10 seconds'), ('e3', '31 minutes'), ('e5', '10 seconds'), ('e6', '29 minutes')) v(p, edad);
@@ -139,7 +140,7 @@ select results_eq($$select array_agg(k order by k) from jsonb_object_keys(pg_tem
 select is((select array_agg(right(driver_id::text, 2) order by driver_id) from public.rides where status = 'cancelled_driver' and cancel_reason = 'auto_closed'),
   array['e3', 'e4', 'e5', 'e9'], 'e3 (latido viejo), e4 (sin fila, SOS atendido), e5 y e9 (12 h, aun con SOS abierto)');
 select is((select array_agg(right(driver_id::text, 2) order by driver_id) from public.rides where status in ('assigned', 'driver_arrived')),
-  array['e1', 'e2', 'e6', 'e8'], 'siguen: con latido, menos de 2 h, latido de 29 min, SOS abierto');
+  array['e1', 'e2', 'e6', 'e7', 'e8'], 'siguen: con latido, menos de 2 h, latido de 29 min, SOS atendido hace 1 h, SOS abierto');
 select ok((select bool_and(cancelled_at is not null and final_fare_cents is null) from public.rides where cancel_reason = 'auto_closed'), 'cancelados, sin ganancia');
 select is((select count(*)::int from public.ride_offers where status = 'accepted' and ride_id = pg_temp.g('r_e3')::uuid), 1, 'la oferta aceptada queda como en cancel_ride');
 select is((select count(*)::int from realtime.messages where event = 'ride_cancelled' and payload->>'ride_id' = pg_temp.g('r_e3')
