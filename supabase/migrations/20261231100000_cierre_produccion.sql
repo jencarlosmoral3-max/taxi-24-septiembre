@@ -2,7 +2,8 @@
 --  * trigger_sos encola el push admin por admin (uno bloqueado o con fallo no deja sin aviso a los demás).
 --  * expire_stale cierra también viajes assigned/driver_arrived abandonados y borra posiciones de conductores offline de más de 30 días.
 --  * admin_set_contact_phone: el sindicato corrige el celular (un conductor aprobado no puede: phone_locked).
---  * El nombre de un conductor revisado queda fijo para la autoedición por la API (name_locked).
+--  * El nombre de un conductor (pendiente, aprobado o suspendido) queda fijo para la autoedición por la API (name_locked).
+--  * set_my_phone: el conductor suspendido tampoco cambia su celular (phone_locked).
 
 create or replace function public.trigger_sos(p_lng double precision, p_lat double precision, p_client_event_id uuid, p_ride_id uuid DEFAULT NULL::uuid)
  RETURNS uuid
@@ -108,7 +109,8 @@ begin
 
   -- Viajes abandonados (conductor sin batería, app borrada): bloquean a las dos partes. Se cierran como cancelación del
   -- conductor (los CHECK de rides lo permiten: conserva driver_id/accepted_offer_id) y NO como completed, para no sumar ganancias.
-  -- in_progress: a las 12 h de iniciado. assigned/driver_arrived: a las 2 h de aceptado sin latido del conductor en 30 min, o a las 12 h.
+  -- in_progress: a las 12 h de iniciado. assigned/driver_arrived: a las 2 h de aceptado sin latido del conductor en 30 min (salvo con
+  -- un SOS del viaje sin atender), o a las 12 h en cualquier caso.
   for v_ride in
     with u as (
       update public.rides set status = 'cancelled_driver', cancelled_at = now(), cancel_reason = 'auto_closed' -- código fijo: la app lo traduce
@@ -120,7 +122,8 @@ begin
                and (r.assigned_at < now() - interval '12 hours'
                     or (r.assigned_at < now() - interval '2 hours'
                         and not exists (select 1 from public.driver_locations dl
-                                        where dl.driver_id = r.driver_id and dl.updated_at > now() - interval '30 minutes'))))
+                                        where dl.driver_id = r.driver_id and dl.updated_at > now() - interval '30 minutes')
+                        and not exists (select 1 from public.sos_events s where s.ride_id = r.id and s.handled_at is null))))
         for no key update skip locked)
       returning id, passenger_id, driver_id, status, cancel_reason)
     select * from u
@@ -162,6 +165,10 @@ declare
   v_deleted timestamptz;
 begin
   perform private.require_admin();
+  -- El número anterior no queda en ningún lado: el rol debe seguir vigente en la base, no solo en el JWT (como admin_delete_account).
+  if not exists (select 1 from auth.users where id = auth.uid() and raw_app_meta_data ->> 'role' = 'admin') then
+    raise exception 'not_allowed' using errcode = '42501';
+  end if;
   -- for share: la baja de cuenta toma for update; sin esto podría quedar un teléfono en una cuenta recién eliminada.
   select p.deleted_at into v_deleted from public.profiles p where p.id = p_user_id for share;
   if not found then raise exception 'target_not_found' using errcode = 'P0001'; end if;
@@ -178,17 +185,44 @@ revoke all on function public.admin_set_contact_phone(uuid, text) from public, a
 grant execute on function public.admin_set_contact_phone(uuid, text) to authenticated;
 
 -- El nombre que ve el pasajero es el que el sindicato verificó con el CI. Solo frena la autoedición por la API (current_user =
--- authenticated): submit_driver_application, la baja de cuenta y las RPC admin son security definer y corren como su dueño.
--- Incluye suspended: si no, se cambia estando suspendido y se reactiva con otro nombre.
-create function private.lock_approved_name() returns trigger
+-- authenticated): submit_driver_application y la baja de cuenta son security definer y corren como su dueño. Ninguna RPC admin
+-- escribe full_name: un nombre ya aprobado se corrige por SQL (docs/runbook-admin.md).
+-- Incluye pending (si no, cambia entre que el admin lo lee y lo aprueba; stale_review no mira profiles) y suspended (si no, se
+-- cambia estando suspendido y se reactiva con otro nombre). Un nombre vacío sí se puede completar (ProfileNameSync de la app).
+create function private.lock_driver_name() returns trigger
 language plpgsql set search_path = '' as $$
 begin
-  if current_user = 'authenticated'
-     and exists (select 1 from public.drivers d where d.profile_id = old.id and d.status in ('approved', 'suspended')) then
+  if current_user = 'authenticated' and btrim(coalesce(old.full_name, '')) <> ''
+     and exists (select 1 from public.drivers d where d.profile_id = old.id and d.status in ('pending', 'approved', 'suspended')) then
     raise exception 'name_locked' using errcode = 'P0001';
   end if;
   return new;
 end $$;
-revoke all on function private.lock_approved_name() from public, anon, authenticated;
+revoke all on function private.lock_driver_name() from public, anon, authenticated;
 create trigger profiles_name_lock before update of full_name on public.profiles
-  for each row when (new.full_name is distinct from old.full_name) execute function private.lock_approved_name();
+  for each row when (new.full_name is distinct from old.full_name) execute function private.lock_driver_name();
+
+create or replace function public.set_my_phone(p_phone text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid uuid := auth.uid();
+  v text := regexp_replace(btrim(coalesce(p_phone, '')), '[\s-]|^\+', '', 'g');
+begin
+  if private.is_anon() then raise exception 'not_allowed' using errcode = '42501'; end if;
+  if v_uid is null then raise exception 'not allowed' using errcode = '42501'; end if;
+  if exists (select 1 from public.profiles p where p.id = v_uid and p.deleted_at is not null) then
+    raise exception 'account_deleted' using errcode = 'P0001';
+  end if;
+  if v ~ '^[67][0-9]{7}$' then v := '591' || v; end if;
+  if v !~ '^591[67][0-9]{7}$' then raise exception 'invalid_phone' using errcode = 'P0001'; end if;
+  -- Conductor aprobado o suspendido: el teléfono queda fijo (lo corrige el sindicato con admin_set_contact_phone).
+  if exists (select 1 from public.drivers d where d.profile_id = v_uid and d.status in ('approved', 'suspended')) then
+    raise exception 'phone_locked' using errcode = 'P0001';
+  end if;
+  if exists (select 1 from public.rides r where v_uid in (r.passenger_id, r.driver_id)
+             and r.status in ('assigned', 'driver_arrived', 'in_progress')) then
+    raise exception 'phone_locked_active_ride' using errcode = 'P0001';
+  end if;
+  insert into private.contact_phones (profile_id, phone) values (v_uid, v)
+    on conflict (profile_id) do update set phone = excluded.phone, updated_at = now();
+end $$;

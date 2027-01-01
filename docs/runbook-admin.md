@@ -58,3 +58,12 @@ where email = 'persona@gmail.com';
 6. Re-ejecutar el workflow *Admin Pages* (push a `main` o *Run workflow*) tras crear las variables: el export estático las incrusta en el build.
 
 Acciones del panel (aprobar/rechazar, suspender/reactivar, atender SOS, corregir el celular desde Padrón > «Corregir celular»; la auditoría no guarda el número) quedan en `private.admin_audit` (sin acceso por API: consultar con service role). Los cambios de configuración quedan en `config_audit`.
+
+### Corregir el nombre de un conductor
+Un conductor pendiente, aprobado o suspendido no puede cambiar su nombre (`name_locked`) y el panel no tiene esa acción. Tras verificarlo contra su CI, en SQL Editor (no queda en `admin_audit`: anotar quién, a quién y cuándo en `docs/decisiones.md`):
+```sql
+update public.profiles
+set full_name = 'Nombre Apellido'
+where deleted_at is null and id = (select id from auth.users where email = 'persona@gmail.com');
+```
+Debe imprimir `UPDATE 1`.

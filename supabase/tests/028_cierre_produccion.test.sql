@@ -1,13 +1,13 @@
 begin;
-select plan(46);
+select plan(53);
 
--- Pasajeros a1..a7; conductores e1..e6 (aprobados), e7 (suspendido), b1 (pendiente), b2 (rechazado); ad ae af admins con token;
+-- Pasajeros a1..a9; conductores e1..e6 e8 e9 (aprobados), e7 (suspendido), b1 (pendiente), b2 (rechazado); ad ae af admins con token;
 -- d1 cuenta eliminada; f1 anónimo.
 create function pg_temp.id(p text) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-0000000000' || p)::uuid $$;
 insert into auth.users (id, instance_id, aud, role, is_anonymous, raw_app_meta_data)
 select pg_temp.id(p), '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', p = 'f1',
        case when p in ('ad', 'ae', 'af') then '{"role":"admin"}'::jsonb else '{}'::jsonb end
-from unnest(array['a1','a2','a3','a4','a5','a6','a7','e1','e2','e3','e4','e5','e6','e7','b1','b2','ad','ae','af','d1','f1']) p;
+from unnest(array['a1','a2','a3','a4','a5','a6','a7','a8','a9','e1','e2','e3','e4','e5','e6','e7','e8','e9','b1','b2','ad','ae','af','d1','f1']) p;
 insert into public.profiles (id, full_name) select id, 'U ' || right(id::text, 2) from auth.users
 on conflict (id) do update set full_name = excluded.full_name;
 update public.profiles set deleted_at = now(), full_name = null where id = pg_temp.id('d1');
@@ -15,7 +15,7 @@ insert into private.contact_phones (profile_id, phone)
 select pg_temp.id(p), '591700000' || lpad(n::text, 2, '0') from unnest(array['a1','a2','a3','a4','a5','a6','e1','e2','e3','e4','e5','e6']) with ordinality as t(p, n);
 insert into public.drivers (profile_id, status)
 select pg_temp.id(p), (case p when 'e7' then 'suspended' when 'b1' then 'pending' when 'b2' then 'rejected' else 'approved' end)::public.driver_status
-from unnest(array['e1','e2','e3','e4','e5','e6','e7','b1','b2']) p;
+from unnest(array['e1','e2','e3','e4','e5','e6','e7','e8','e9','b1','b2']) p;
 insert into private.push_tokens (token, user_id, platform)
 select repeat(p, 20), pg_temp.id(p), 'android' from unnest(array['ad','ae','af']) p;
 
@@ -53,6 +53,8 @@ select pg_temp.login(pg_temp.id('e1'));
 select throws_ok($$select public.admin_set_contact_phone(pg_temp.id('e1'), '71111111')$$, '42501', 'not_allowed', 'conductor: not_allowed');
 select pg_temp.login(pg_temp.id('f1'), 'admin', true);
 select throws_ok($$select public.admin_set_contact_phone(pg_temp.id('e1'), '71111111')$$, '42501', 'not_allowed', 'anónimo con rol admin: not_allowed');
+select pg_temp.login(pg_temp.id('a1'), 'admin');
+select throws_ok($$select public.admin_set_contact_phone(pg_temp.id('e1'), '71111111')$$, '42501', 'not_allowed', 'JWT admin sin rol vigente en la base: not_allowed');
 select pg_temp.login(pg_temp.id('ad'), 'admin');
 select throws_ok($$select public.admin_set_contact_phone(gen_random_uuid(), '71111111')$$, 'P0001', 'target_not_found', 'cuenta inexistente');
 select throws_ok($$select public.admin_set_contact_phone(null, '71111111')$$, 'P0001', 'target_not_found', 'sin cuenta');
@@ -78,7 +80,15 @@ select lives_ok($$update public.profiles set full_name = 'U e1', avatar_path = '
 select pg_temp.login(pg_temp.id('e7'));
 select throws_ok($$update public.profiles set full_name = 'Otro Nombre' where id = pg_temp.id('e7')$$, 'P0001', 'name_locked', 'suspendido tampoco');
 select pg_temp.login(pg_temp.id('b1'));
-select lives_ok($$update public.profiles set full_name = 'Nombre B1' where id = pg_temp.id('b1')$$, 'pendiente sí');
+select throws_ok($$update public.profiles set full_name = 'Nombre B1' where id = pg_temp.id('b1')$$, 'P0001', 'name_locked', 'pendiente tampoco');
+reset role;
+update public.profiles set full_name = null where id = pg_temp.id('b1');
+update public.profiles set full_name = '   ' where id = pg_temp.id('e2');
+select pg_temp.login(pg_temp.id('b1'));
+select lives_ok($$update public.profiles set full_name = 'Nombre B1' where id = pg_temp.id('b1')$$, 'nombre nulo: se completa');
+select throws_ok($$update public.profiles set full_name = 'Otra vez' where id = pg_temp.id('b1')$$, 'P0001', 'name_locked', 'ya completado: fijo');
+select pg_temp.login(pg_temp.id('e2'));
+select lives_ok($$update public.profiles set full_name = 'Nombre E2' where id = pg_temp.id('e2')$$, 'nombre en blanco: se completa');
 select pg_temp.login(pg_temp.id('b2'));
 select lives_ok($$update public.profiles set full_name = 'Nombre B2' where id = pg_temp.id('b2')$$, 'rechazado sí');
 select pg_temp.login(pg_temp.id('a1'));
@@ -90,6 +100,15 @@ select lives_ok($$select public.delete_my_account()$$, 'la baja de un conductor 
 reset role;
 select ok((select full_name is null and deleted_at is not null from public.profiles where id = pg_temp.id('e6')), 'e6 sin nombre');
 
+-- ============ set_my_phone ============
+select pg_temp.login(pg_temp.id('e7'));
+select throws_ok($$select public.set_my_phone('73333333')$$, 'P0001', 'phone_locked', 'suspendido no cambia su celular');
+select pg_temp.login(pg_temp.id('b1'));
+select lives_ok($$select public.set_my_phone('73333333')$$, 'pendiente sí cambia su celular');
+select pg_temp.login(pg_temp.id('b2'));
+select lives_ok($$select public.set_my_phone('74444444')$$, 'rechazado sí cambia su celular');
+reset role;
+
 -- ============ expire_stale: assigned / driver_arrived ============
 update public.drivers set status = 'approved' where profile_id = pg_temp.id('e6');
 update public.profiles set deleted_at = null where id = pg_temp.id('e6');
@@ -99,6 +118,11 @@ select pg_temp.viaje('a3', 'e3', 'assigned', '3 hours');       -- latido de hace
 select pg_temp.viaje('a4', 'e4', 'driver_arrived', '3 hours'); -- sin fila de ubicación: se cierra
 select pg_temp.viaje('a5', 'e5', 'driver_arrived', '13 hours');-- 12 h: se cierra aunque haya latido
 select pg_temp.viaje('a6', 'e6', 'assigned', '3 hours');       -- latido de hace 29 min: sigue
+select pg_temp.viaje('a8', 'e8', 'assigned', '3 hours');       -- sin latido pero con SOS abierto: sigue
+select pg_temp.viaje('a9', 'e9', 'driver_arrived', '13 hours');-- SOS abierto y 12 h: se cierra igual
+insert into public.sos_events (ride_id, user_id, client_event_id, handled_at)
+select pg_temp.g('r_' || c)::uuid, pg_temp.id(p), gen_random_uuid(), atendido
+from (values ('a8', 'e8', null::timestamptz), ('a9', 'e9', null), ('a4', 'e4', now())) v(p, c, atendido); -- el de e4 ya atendido no frena
 insert into public.driver_locations (driver_id, location, is_online, updated_at)
 select pg_temp.id(p), 'SRID=4326;POINT(-63.18 -17.78)', true, now() - edad::interval
 from (values ('e1', '10 seconds'), ('e3', '31 minutes'), ('e5', '10 seconds'), ('e6', '29 minutes')) v(p, edad);
@@ -109,13 +133,13 @@ delete from private.push_outbox;
 insert into private.push_tokens (token, user_id, platform) values (repeat('3', 40), pg_temp.id('a3'), 'android');
 
 select pg_temp.put('cron', public.expire_stale()::text);
-select is(pg_temp.g('cron')::jsonb ->> 'rides_closed', '3', 'cierra los tres abandonados');
+select is(pg_temp.g('cron')::jsonb ->> 'rides_closed', '4', 'cierra los cuatro abandonados');
 select results_eq($$select array_agg(k order by k) from jsonb_object_keys(pg_temp.g('cron')::jsonb) k$$,
   $$values (array['drivers_offline', 'locations_purged', 'offers_expired', 'rides_closed', 'rides_expired', 'track_points_purged'])$$, 'claves del retorno');
 select is((select array_agg(right(driver_id::text, 2) order by driver_id) from public.rides where status = 'cancelled_driver' and cancel_reason = 'auto_closed'),
-  array['e3', 'e4', 'e5'], 'e3 (latido viejo), e4 (sin fila) y e5 (12 h)');
+  array['e3', 'e4', 'e5', 'e9'], 'e3 (latido viejo), e4 (sin fila, SOS atendido), e5 y e9 (12 h, aun con SOS abierto)');
 select is((select array_agg(right(driver_id::text, 2) order by driver_id) from public.rides where status in ('assigned', 'driver_arrived')),
-  array['e1', 'e2', 'e6'], 'siguen: con latido, menos de 2 h, latido de 29 min');
+  array['e1', 'e2', 'e6', 'e8'], 'siguen: con latido, menos de 2 h, latido de 29 min, SOS abierto');
 select ok((select bool_and(cancelled_at is not null and final_fare_cents is null) from public.rides where cancel_reason = 'auto_closed'), 'cancelados, sin ganancia');
 select is((select count(*)::int from public.ride_offers where status = 'accepted' and ride_id = pg_temp.g('r_e3')::uuid), 1, 'la oferta aceptada queda como en cancel_ride');
 select is((select count(*)::int from realtime.messages where event = 'ride_cancelled' and payload->>'ride_id' = pg_temp.g('r_e3')
