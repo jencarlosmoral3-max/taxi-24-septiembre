@@ -247,9 +247,7 @@ type MapProps = { origin: Place; destination?: Place; driver?: { lat: number; ln
 export function RideMap({ origin, destination, driver, route, routeColor = theme.colors.primary, panel = 0.5, kind = 'taxi', pulse, hasBack }: MapProps) {
   const { height } = useWindowDimensions();
   const topInset = useSafeAreaInsets().top;
-  const roadQ = useRoute(route === true ? origin : null, route === true ? destination : null);
-  const road = roadQ.data?.geometry; // recta mientras carga o si falla; un array ya trae su geometria
-  const straightFailed = route === true && !road && (roadQ.isError || (roadQ.isSuccess && !roadQ.data?.geometry));
+  const road = useRoute(route === true ? origin : null, route === true ? destination : null).data?.geometry; // recta mientras carga o si falla; un array ya trae su geometria
   // La camara solo reencuadra al aparecer el conductor o si se aleja >300 m de donde se encuadro: no en cada latido.
   const [framed, setFramed] = useState(driver);
   if (driver && (!framed || distanceM(driver, framed) > 300)) setFramed(driver);
@@ -275,13 +273,7 @@ export function RideMap({ origin, destination, driver, route, routeColor = theme
           id="ruta"
           data={{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: Array.isArray(route) ? route : (road ?? [lngLat(origin), lngLat(destination)]) } }}
         >
-          {/* Sin line-dasharray la linea es continua ([1, 0] no pinta en nativo). Nativo no restablece props quitadas: key/id distintos al cambiar. */}
-          <Layer
-            key={straightFailed ? 'recta' : 'continua'}
-            id={straightFailed ? 'ruta-recta' : 'ruta-linea'}
-            type="line"
-            paint={straightFailed ? { 'line-color': routeColor, 'line-width': theme.spacing['2xs'], 'line-dasharray': [2, 2] } : { 'line-color': routeColor, 'line-width': theme.spacing['2xs'] }}
-          />
+          <Layer id="ruta-linea" type="line" paint={{ 'line-color': routeColor, 'line-width': theme.spacing['2xs'] }} />
         </GeoJSONSource>
       )}
       <Marker lngLat={lngLat(origin)}>
