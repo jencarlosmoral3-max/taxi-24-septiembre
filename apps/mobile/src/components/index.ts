@@ -18,4 +18,5 @@ export { VyroMap } from './VyroMap';
 export { tabBarOptions } from './tabBarOptions';
 export { Text } from './Text';
 export { TextField } from './TextField';
+export { Tour, type TourStep, type ViewRef } from './Tour';
 export { TripRoute } from './TripRoute';

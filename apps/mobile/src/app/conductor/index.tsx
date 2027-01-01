@@ -1,10 +1,10 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Camera, type CameraRef, Marker } from '@maplibre/maplibre-react-native';
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { Button, Dots, OnlineToggle, PulseDot, RoundButton, Text } from '@/components';
+import { Button, Dots, OnlineToggle, PulseDot, RoundButton, Text, Tour, type ViewRef, TripRoute } from '@/components';
 import { CancelNotice } from '@/components/driver/CancelNotice';
 import { LocationBannerInline } from '@/components/driver/LocationBanner';
 import { MapScreen } from '@/components/driver/MapScreen';
@@ -25,7 +25,16 @@ const FOLLOW_M = 150; // la cámara solo se mueve cuando el conductor se aleja e
 
 export default function ConductorHome() {
   const router = useRouter();
-  const profileButton = <RoundButton icon="account-outline" label="Perfil" onPress={() => router.push('/perfil')} />;
+  const focused = useIsFocused();
+  // Elementos que señala el tour.
+  const profileRef = useRef<ViewRef>(null);
+  const toggleRef = useRef<ViewRef>(null);
+  const earningsRef = useRef<ViewRef>(null);
+  const profileButton = (
+    <View ref={profileRef} collapsable={false}>
+      <RoundButton icon="account-outline" label="Perfil" onPress={() => router.push('/perfil')} />
+    </View>
+  );
   const { ok: idle, loading, rideFailed, rideError, refetchRide, rideFetching, connectionLost } = useDriverPhaseGuardInfo(['idle']);
   const q = useApplicationState();
   const application = q.state;
@@ -143,26 +152,30 @@ export default function ConductorHome() {
     body = (
       <>
         {!!profile && <Text variant="body14" muted>{driverTag(profile)}</Text>}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Ganancias de hoy: ${formatMoney(today.cents)}, ${trips}. Ver ganancias`}
-          onPress={() => router.push('/conductor/ganancias')}
-          style={({ pressed }) => [styles.earnings, pressed && styles.pressed]}
-        >
-          <View style={styles.flex}>
-            <Text variant="body14" muted>Hoy</Text>
-            <Text variant="amount40">{formatMoney(today.cents)}</Text>
-          </View>
-          <Text variant="body16" muted>{trips}</Text>
-          <MaterialCommunityIcons name="chevron-right" size={theme.size.icon} color={theme.colors.textMuted} />
-        </Pressable>
+        <View ref={earningsRef} collapsable={false}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Ganancias de hoy: ${formatMoney(today.cents)}, ${trips}. Ver ganancias`}
+            onPress={() => router.push('/conductor/ganancias')}
+            style={({ pressed }) => [styles.earnings, pressed && styles.pressed]}
+          >
+            <View style={styles.flex}>
+              <Text variant="body14" muted>Hoy</Text>
+              <Text variant="amount40">{formatMoney(today.cents)}</Text>
+            </View>
+            <Text variant="body16" muted>{trips}</Text>
+            <MaterialCommunityIcons name="chevron-right" size={theme.size.icon} color={theme.colors.textMuted} />
+          </Pressable>
+        </View>
         {/* Un aviso a la vez: la cancelación dura 10 s y pasa primero; luego el del GPS, que no se va hasta resolverse. */}
         {cancelNotice ? <CancelNotice /> : <LocationBannerInline />}
       </>
     );
     footer = (
       <>
-        <OnlineToggle online={online} onToggle={toggle} disabled={going} />
+        <View ref={toggleRef} collapsable={false}>
+          <OnlineToggle online={online} onToggle={toggle} disabled={going} />
+        </View>
         <View style={styles.hint} accessibilityLiveRegion="polite">
           <Text muted>
             {online ? (connectionLost ? 'Sin conexión: no recibirás pedidos hasta que vuelva la señal.' : 'Buscando pedidos') : 'Ponte en línea para recibir pedidos.'}
@@ -174,30 +187,54 @@ export default function ConductorHome() {
   }
 
   return (
-    <MapScreen
-      center={SANTA_CRUZ}
-      zoom={14}
-      camera={<Camera ref={cam} initialViewState={{ center: pos ? [pos.lng, pos.lat] : SANTA_CRUZ, zoom: pos ? 15 : 14, padding: { bottom: height * 0.4 } }} />}
-      onUserMove={() => (userMoved.current = true)}
-      top={profileButton}
-      footer={footer}
-      sheetKey={`${application}`}
-      mapChildren={
-        application === 'approved' && online && pos ? (
-          <Marker lngLat={[pos.lng, pos.lat]}>
-            <PulseDot color={theme.colors.success} />
-          </Marker>
-        ) : null
-      }
-    >
-      {body}
-    </MapScreen>
+    <>
+      <MapScreen
+        center={SANTA_CRUZ}
+        zoom={14}
+        camera={<Camera ref={cam} initialViewState={{ center: pos ? [pos.lng, pos.lat] : SANTA_CRUZ, zoom: pos ? 15 : 14, padding: { bottom: height * 0.4 } }} />}
+        onUserMove={() => (userMoved.current = true)}
+        top={profileButton}
+        footer={footer}
+        sheetKey={`${application}`}
+        mapChildren={
+          application === 'approved' && online && pos ? (
+            <Marker lngLat={[pos.lng, pos.lat]}>
+              <PulseDot color={theme.colors.success} />
+            </Marker>
+          ) : null
+        }
+      >
+        {body}
+      </MapScreen>
+      {/* Con "idle" no hay pedido ni viaje: si entra uno o se pone en línea, se cierra. */}
+      <Tour
+        id="driver-home"
+        active={focused && application === 'approved' && !online}
+        steps={[
+          { target: toggleRef, title: 'Ponte en línea', text: 'Actívalo cuando quieras recibir pedidos.' },
+          { target: earningsRef, title: 'Tus ganancias de hoy', text: 'Tócalas para ver el detalle de tus viajes.' },
+          {
+            title: 'Así llega un pedido',
+            text: 'Ves el recorrido y el monto. Aceptas o pides un poco más antes de que se acabe el tiempo.',
+            example: (
+              <View style={styles.example}>
+                <Text variant="body14Medium" muted>Ejemplo</Text>
+                <Text variant="amount32">{formatMoney(1500)}</Text>
+                <TripRoute origin="Plaza 24 de Septiembre" destination="Ventura Mall" />
+              </View>
+            ),
+          },
+          { target: profileRef, title: 'Tu perfil', text: 'Tu QR de cobro y tu historial de viajes.' },
+        ]}
+      />
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   earnings: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs, minHeight: theme.size.touchMin },
   flex: { flex: 1 },
+  example: { gap: theme.spacing.xs, padding: theme.spacing.sm, borderRadius: theme.radii.input, backgroundColor: theme.colors.surface2 },
   pressed: { opacity: 0.8 },
   hint: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.spacing.xs },
 });

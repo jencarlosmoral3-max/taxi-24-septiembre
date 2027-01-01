@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, StyleSheet, View } from 'react-native';
 
-import { Button, CountdownBar, Dots, MapSheet, OfferCard, Rise, Text } from '@/components';
+import { Button, CountdownBar, Dots, MapSheet, OfferCard, Rise, Text, Tour, type ViewRef } from '@/components';
 import { useSession } from '@/lib/auth';
 import { offerRemainingMs, reanchorOffer, type OfferAnchor } from '@/lib/driverCore';
 import { hapticSoft } from '@/lib/haptics';
@@ -27,6 +28,10 @@ export default function Esperando() {
   const [selected, setSelected] = useState<string | null>(null); // oferta abierta: se fija al mostrar la primera
   const [lockUntil, setLockUntil] = useState(0); // "Aceptar" bloqueado un instante si la abierta cambia sola
   const [lastRaiseAt, setLastRaiseAt] = useState(0);
+  const focused = useIsFocused();
+  const offersRef = useRef<ViewRef>(null);
+  const raiseRef = useRef<ViewRef>(null);
+  const cancelRef = useRef<ViewRef>(null);
   const goToCancel = useGoToCancel();
   useHardwareBack(goToCancel);
   // Vigencia inmune al reloj del telefono: duracion segun el servidor (expires_at - created_at) menos lo transcurrido localmente.
@@ -123,38 +128,44 @@ export default function Esperando() {
             </>
           ) : (
             <View style={styles.actions}>
-              <Button label="Cancelar" variant="secondary" disabled={accept.isPending || raise.isPending} onPress={goToCancel} style={styles.flex} />
-              <Button label="Subir +1 Bs" accessibilityLabel="Subir tarifa un boliviano" loading={raise.isPending} disabled={busy} onPress={() => raise.mutate(ride.fareCents + 100)} style={styles.flex} />
+              <View ref={cancelRef} collapsable={false} style={styles.flex}>
+                <Button label="Cancelar" variant="secondary" disabled={accept.isPending || raise.isPending} onPress={goToCancel} />
+              </View>
+              <View ref={raiseRef} collapsable={false} style={styles.flex}>
+                <Button label="Subir +1 Bs" accessibilityLabel="Subir tarifa un boliviano" loading={raise.isPending} disabled={busy} onPress={() => raise.mutate(ride.fareCents + 100)} />
+              </View>
             </View>
           )
         }
       >
-        <View style={styles.head}>
-          <Text variant="title20" accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.flex}>
-            {status}
-          </Text>
-          <Text variant="body14" muted>
-            Tu tarifa: {formatMoney(ride.fareCents)}
-          </Text>
-        </View>
-        {offersDown ? (
-          <>
-            <Text variant="body14" muted>
-              {rideErrorMessage(offersQ.error)}
+        <View ref={offersRef} collapsable={false} style={styles.top}>
+          <View style={styles.head}>
+            <Text variant="title20" accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.flex}>
+              {status}
             </Text>
-            <Button label="Reintentar" variant="secondary" onPress={() => offersQ.refetch()} />
-          </>
-        ) : null}
-        {!offers.length && (
-          <View style={styles.search}>
-            {!empty && <Dots />}
-            {left !== null && (
-              <Text variant="body14" muted accessibilityLabel={left > 0 ? `La búsqueda termina en ${Math.floor(left / 60)} minutos ${left % 60} segundos` : 'La búsqueda terminó'}>
-                {left > 0 ? `La búsqueda termina en ${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}` : 'La búsqueda terminó'}
-              </Text>
-            )}
+            <Text variant="body14" muted>
+              Tu tarifa: {formatMoney(ride.fareCents)}
+            </Text>
           </View>
-        )}
+          {offersDown ? (
+            <>
+              <Text variant="body14" muted>
+                {rideErrorMessage(offersQ.error)}
+              </Text>
+              <Button label="Reintentar" variant="secondary" onPress={() => offersQ.refetch()} />
+            </>
+          ) : null}
+          {!offers.length && (
+            <View style={styles.search}>
+              {!empty && <Dots />}
+              {left !== null && (
+                <Text variant="body14" muted accessibilityLabel={left > 0 ? `La búsqueda termina en ${Math.floor(left / 60)} minutos ${left % 60} segundos` : 'La búsqueda terminó'}>
+                  {left > 0 ? `La búsqueda termina en ${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}` : 'La búsqueda terminó'}
+                </Text>
+              )}
+            </View>
+          )}
+        </View>
         {offers.map((o, i) => (
           <Rise key={o.id} index={i}>
             <OfferCard
@@ -179,6 +190,17 @@ export default function Esperando() {
           </Rise>
         ))}
       </MapSheet>
+
+      {/* Solo sin ofertas (ya leídas): al llegar una se cierra y nunca tapa "Aceptar". */}
+      <Tour
+        id="waiting-offers"
+        active={focused && offersQ.data?.length === 0}
+        steps={[
+          { target: offersRef, title: 'Aquí llegan las ofertas', text: 'Compara precio, calificación y vehículo antes de aceptar.' },
+          { target: raiseRef, title: 'Subir +1 Bs', text: 'Si nadie responde, sube tu tarifa para animar a más conductores.' },
+          { target: cancelRef, title: 'Cancelar', text: 'Si cambias de planes, cancela el pedido aquí.' },
+        ]}
+      />
     </View>
   );
 }
@@ -186,6 +208,7 @@ export default function Esperando() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.colors.bg },
   flex: { flex: 1 },
+  top: { gap: theme.spacing.sm },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: theme.spacing.sm },
   search: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
   actions: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },

@@ -173,6 +173,7 @@ function Gate() {
         <Stack.Screen name="destino" />
         <Stack.Screen name="fijar-destino" />
         <Stack.Screen name="perfil" />
+        <Stack.Screen name="editar-datos" />
         <Stack.Screen name="soporte" />
         <Stack.Screen name="historial/index" />
         <Stack.Screen name="historial/[id]" />

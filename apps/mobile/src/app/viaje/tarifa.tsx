@@ -108,7 +108,7 @@ export default function Tarifa() {
 
   return (
     <View style={styles.root}>
-      <RideMap origin={points.origin} destination={destination} route routeColor={theme.colors.text} panel={0.75} kind={kind} />
+      <RideMap origin={points.origin} destination={destination} route routeColor={theme.colors.text} panel={0.75} kind={kind} hasBack />
       <View pointerEvents="box-none" style={[styles.back, { top: insets.top + theme.spacing.sm }]}>
         <RoundButton icon="arrow-left" label="Volver" onPress={() => router.back()} />
       </View>

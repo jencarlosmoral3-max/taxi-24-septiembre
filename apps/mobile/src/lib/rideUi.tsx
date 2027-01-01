@@ -241,10 +241,10 @@ const MARKER_R = Math.max(theme.size.touchMin * 0.75, theme.size.starInput, them
 
 const lngLat = (p: { lat: number; lng: number }): LngLat => [p.lng, p.lat];
 
-type MapProps = { origin: Place; destination?: Place; driver?: { lat: number; lng: number }; route?: boolean | LngLat[]; routeColor?: string; panel?: number; kind?: VehicleKind; pulse?: boolean };
+type MapProps = { origin: Place; destination?: Place; driver?: { lat: number; lng: number }; route?: boolean | LngLat[]; routeColor?: string; panel?: number; kind?: VehicleKind; pulse?: boolean; hasBack?: boolean };
 
 // Mapa de fondo de las pantallas del viaje: marcadores propio / conductor / destino y ruta opcional. `pulse`: onda en el punto de recogida.
-export function RideMap({ origin, destination, driver, route, routeColor = theme.colors.primary, panel = 0.5, kind = 'taxi', pulse }: MapProps) {
+export function RideMap({ origin, destination, driver, route, routeColor = theme.colors.primary, panel = 0.5, kind = 'taxi', pulse, hasBack }: MapProps) {
   const { height } = useWindowDimensions();
   const topInset = useSafeAreaInsets().top;
   const roadQ = useRoute(route === true ? origin : null, route === true ? destination : null);
@@ -263,7 +263,7 @@ export function RideMap({ origin, destination, driver, route, routeColor = theme
   // Con la franja visible chica, top + bottom deja siempre al menos `touchMin` de alto libre.
   const bottom = Math.max(0, Math.min(height * panel + MARKER_R, height - top - theme.size.touchMin));
   return (
-    <VyroMap style={StyleSheet.absoluteFill}>
+    <VyroMap hasBack={hasBack} style={StyleSheet.absoluteFill}>
       <Camera
         key={`${framed ? framed.lat : ''}${framed ? framed.lng : ''}${panel}`}
         initialViewState={

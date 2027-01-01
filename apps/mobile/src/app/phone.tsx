@@ -6,19 +6,8 @@ import { Button, isValidBoMobile, PhoneField } from '@/components';
 import { StepScreen } from '@/components/CommonScreen';
 import { useSession } from '@/lib/auth';
 import { signOut } from '@/lib/googleSignIn';
+import { rideErrorMessage } from '@/lib/rideCore';
 import { supabase } from '@/lib/supabase';
-
-const INVALID = 'Ingresa un celular válido: 8 dígitos que empiecen con 6 o 7.';
-
-function messageFor(e: { code?: string; message?: string }) {
-  if (e.code === '42501') return 'Tu sesión expiró. Vuelve a iniciar sesión.';
-  if (e.code === 'P0001') {
-    if (e.message === 'invalid_phone') return INVALID;
-    if (e.message === 'account_deleted') return 'Esta cuenta fue eliminada.';
-    if (e.message?.startsWith('phone_locked')) return 'Ahora no puedes cambiar tu número. Contacta al sindicato.';
-  }
-  return 'No pudimos guardar tu número. Revisa tu conexión e inténtalo de nuevo.';
-}
 
 export default function Phone() {
   const userId = useSession()?.user.id;
@@ -33,7 +22,7 @@ export default function Phone() {
     },
     // El gate redirige solo cuando get_my_phone devuelve el numero.
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['my-phone', userId] }),
-    onError: (e: { code?: string; message?: string }) => setServerError(messageFor(e)),
+    onError: (e: { code?: string; message?: string }) => setServerError(rideErrorMessage(e)),
   });
 
   const confirmSignOut = () =>
@@ -43,7 +32,7 @@ export default function Phone() {
     ]);
 
   const valid = isValidBoMobile(digits);
-  const error = serverError ?? (digits.length === 8 && !valid ? INVALID : undefined);
+  const error = serverError ?? (digits.length === 8 && !valid ? rideErrorMessage({ code: 'P0001', message: 'invalid_phone' }) : undefined);
 
   return (
     <StepScreen

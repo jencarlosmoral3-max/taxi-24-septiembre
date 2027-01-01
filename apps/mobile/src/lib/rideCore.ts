@@ -71,6 +71,7 @@ const MESSAGES: Record<string, string> = {
   account_deleted: 'Esta cuenta fue eliminada.',
   active_ride: 'Tienes un viaje en curso. Termínalo o cancélalo antes de continuar.',
   phone_locked: 'Tu celular ya no se puede cambiar. Escribe al sindicato si necesitas actualizarlo.',
+  name_locked: 'El sindicato verifica tu nombre con tu carnet. Para cambiarlo, escríbeles.',
   phone_locked_active_ride: 'No puedes cambiar tu celular mientras tienes un viaje en curso.',
   driver_not_found: 'No encontramos a este conductor.',
   vehicle_not_found: 'No encontramos este vehículo.',
