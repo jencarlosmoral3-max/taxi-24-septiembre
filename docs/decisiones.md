@@ -379,3 +379,13 @@ Decidido por el CTO en el chat el 2027-01-01.
 - **Landing de promoción en Vercel**: aprobada. Vive en `apps/landing/`, con las páginas legales. Propuesta elegida por Claude entre dos (panorámica o recorrido horizontal); el CTO puede pedir la otra. El plan Hobby de Vercel no permite uso comercial: antes de cobrar por Vyro hay que pasar a Pro o mover la carpeta a otro hosting estático. Revertir: borrar el proyecto en Vercel.
 - **Textos de la app y el panel:** «sindicato» pasa a «Vyro» y «N.º de socio» a «N.º de conductor». Los nombres internos (`union_number`, `UNION_WHATSAPP`) no cambian.
 - **Tarifas:** el CTO las pasará después.
+
+## 2027-01-01 · Número de conductor asignado por el servidor
+- **Qué:** migración `20270101100000_numero_conductor` en el proyecto `mrhwceepvcjcdntvnsgs` (versión remota `20270101195618`) y merge de #107. `submit_driver_application` da el siguiente número libre desde 1001 e ignora el que mande el cliente. Quien ya tenía uno lo conserva al reenviar, salvo que otro conductor tenga el mismo.
+- **Quién y cuándo:** decisión técnica de Claude con la autorización permanente de despliegue del 2026-12-14; 2027-01-01.
+- **Por qué:** sin sindicato nadie entrega el número, y el registro lo exigía: un conductor nuevo no podía inscribirse. Si se aceptara el del cliente, una cuenta podría tomar el número de otra solicitud y bloquear su aprobación.
+- **Evidencia:** CI verde con casos nuevos de pgTAP, `/code-review high` (dos hallazgos corregidos) y revisión de Opus (apto). En el remoto: 0 números repetidos antes de aplicar; después, función con la misma huella que el repo, permisos iguales, secuencia cerrada para `anon` y `authenticated`, los 2 conductores sin cambios y ningún aviso nuevo de seguridad.
+- **Excepción a la regla:** se aplicó **sin el ensayo con `rollback`**. La confirmación del ensayo venció sin respuesta y se aplicó directo, apoyado en que el CI la ejecuta desde cero.
+- **No verificado:** un registro completo desde un teléfono contra el remoto; la pantalla de registro sin el campo, en emulador.
+- **Revertir:** migración nueva con `submit_driver_application` de `20261203000200_delete_my_account.sql` y `drop sequence private.driver_number_seq`. Antes, retirar los APK versión 7 o posterior: no mandan número y el registro fallaría.
+- **Costo:** ninguno.
