@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/driverCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { accountEntry, draftIsForeign, pendingApplication, applicationState, heartbeatFailure, locationIntervalMs, buildApplication, DOC_TYPE, fromYmd, toYmd, docPath, driverTag, MAX_PHOTO_BYTES, offerRemainingMs, offerExpiresAtLocal, reanchorOffer, parseApplication, parseRequest, parseStartResult, photoMeta, PHOTO_KEYS, remainingM, routeAhead, summarizeEarnings, uploadErrorCode } from '../driverCore.ts';
+import { accountEntry, draftIsForeign, pendingApplication, applicationState, heartbeatFailure, locationIntervalMs, buildApplication, DOC_TYPE, fromYmd, toYmd, docPath, driverTag, MAX_PHOTO_BYTES, offerRemainingMs, offerExpiresAtLocal, reanchorOffer, parseApplication, parseRequest, parseStartResult, photoMeta, PHOTO_KEYS, needsReroute, remainingM, routeAhead, startProgress, summarizeEarnings, uploadErrorCode } from '../driverCore.ts';
 import { rideErrorCode, rideErrorMessage, staleMinutes, GENERIC_ERROR } from '../rideCore.ts';
 
 const UID = '11111111-2222-3333-4444-555555555555';
@@ -110,20 +110,49 @@ assert.equal(s30.days.length, 30);
 
 // Distancia restante por la ruta.
 const g = [[-63.18, -17.78], [-63.18, -17.779], [-63.18, -17.778]];
-assert.ok(Math.abs(remainingM(g, { lng: -63.18, lat: -17.78 }) - 222) < 3);
-assert.ok(Math.abs(remainingM(g, { lng: -63.18, lat: -17.778 })) < 1);
+const left = (geo, p, done) => remainingM(routeAhead(geo, p, done).line, p);
+const near = (a, b, tol) => assert.ok(Math.abs(a - b) < tol, `${a} ~ ${b}`);
+near(left(g, { lng: -63.18, lat: -17.78 }), 222, 3);
+near(left(g, { lng: -63.18, lat: -17.778 }), 0, 1);
 assert.equal(remainingM([], { lng: 0, lat: 0 }), 0);
+assert.deepEqual(routeAhead([], { lng: 0, lat: 0 }), { line: [], done: 0 });
 // La linea de navegacion sale de donde va el conductor: no vuelve al inicio ni al vertice que ya paso.
-assert.deepEqual(routeAhead(g, { lng: g[0][0], lat: g[0][1] }), g);
+assert.deepEqual(routeAhead(g, { lng: g[0][0], lat: g[0][1] }).line, g);
 const tramo = [[-63.18, -17.78], [-63.18, -17.776], [-63.17, -17.776]]; // 445 m al norte y luego al este
 const sigue = routeAhead(tramo, { lng: -63.18, lat: -17.779 }); // 111 m adelante del primer vertice, que es el mas cercano
-assert.ok(Math.abs(sigue[0][1] - -17.779) < 1e-9);
-assert.deepEqual(sigue.slice(1), tramo.slice(1));
-assert.ok(Math.abs(remainingM([tramo[0], tramo[1]], { lng: -63.18, lat: -17.779 }) - 334) < 3);
-// Ida y vuelta por la misma avenida (15 m entre manos): el conductor que va de ida conserva el retorno.
-const avenida = [[-63.18, -17.78], [-63.18, -17.77], [-63.17986, -17.77], [-63.17986, -17.775], [-63.17986, -17.78]];
-assert.deepEqual(routeAhead(avenida, { lng: -63.18, lat: -17.775 }).slice(1), avenida.slice(1));
-assert.deepEqual(routeAhead([], { lng: 0, lat: 0 }), []);
+near(sigue.line[0][1], -17.779, 1e-9);
+near(sigue.done, 111, 1);
+assert.deepEqual(sigue.line.slice(1), tramo.slice(1));
+// Recorre una ruta recordando el avance; devuelve lo que falta en cada punto.
+const recorre = (geo, puntos, done = 0) => puntos.map((p) => { const r = routeAhead(geo, p, done); done = r.done; return remainingM(r.line, p); });
+// Ida y vuelta por el mismo trazo exacto: lo que falta siempre baja.
+const mismo = [[-63.18, -17.78], [-63.18, -17.775], [-63.18, -17.77], [-63.18, -17.775], [-63.18, -17.779]];
+const faltan = recorre(mismo, [-17.78, -17.778, -17.776, -17.774, -17.772, -17.77, -17.772, -17.774, -17.776, -17.778, -17.779].map((lat) => ({ lng: -63.18, lat })));
+faltan.forEach((m, i) => i && assert.ok(m < faltan[i - 1], `${i}: ${faltan}`));
+near(faltan.at(-1), 0, 1);
+// 500 m de ida, retorno a 15 m y destino 120 m despues. Un GPS corrido 14 m hacia la otra mano se corrige con la lectura siguiente.
+const M = 1 / 111320;
+const X = 1 / (111320 * Math.cos((17.78 * Math.PI) / 180));
+const avenida = [[-63.18, -17.78], [-63.18, -17.78 + 500 * M], [-63.18 + 15 * X, -17.78 + 500 * M], [-63.18 + 15 * X, -17.78 + 380 * M]];
+const punto = (x, y) => ({ lng: -63.18 + x * X, lat: -17.78 + y * M });
+near(recorre(avenida, [punto(0, 370), punto(14, 385), punto(0, 400)])[2], 235, 5);
+// App reabierta a mitad de la vuelta: sin avance conocido gana la mano mas cercana. Al empezar el viaje el avance es 0.
+near(left(avenida, punto(15, 440), startProgress(avenida, punto(15, 440))), 60, 5);
+assert.equal(startProgress(avenida, punto(5, 20)), 0);
+assert.equal(startProgress([], punto(0, 0)), null);
+// 4 km sin GPS: reaparece sobre la vuelta, a 100 m de la ida.
+const larga = [[-63.18, -17.78], [-63.18, -17.78 + 5000 * M], [-63.18 + 100 * X, -17.78 + 5000 * M], [-63.18 + 100 * X, -17.78]];
+near(left(larga, punto(100, 3000), 2900), 3000, 30);
+// Nueva ruta: solo lejos del trazado y cada vez mas lejos de donde se pidio la anterior.
+const lado = { lng: -63.178, lat: -17.779 }; // 212 m al este del trazado
+const atras = (m) => ({ lng: lado.lng, lat: lado.lat - m * M });
+const pide = (car, askedFrom, asked) => needsReroute(car, routeAhead(g, car).line, askedFrom, asked);
+assert.equal(pide(lado, atras(310), 0), true);
+assert.equal(pide(lado, atras(290), 0), false);
+assert.equal(pide(lado, atras(310), 1), false);
+assert.equal(pide(lado, atras(610), 1), true);
+assert.equal(pide({ lng: -63.18, lat: -17.779 }, atras(5000), 0), false); // sobre el trazado
+assert.equal(needsReroute(lado, [], atras(5000), 0), false);
 
 // Fotos: extension y contentType coherentes con la politica (jpg|jpeg|png), tope de 5 MB.
 assert.match(docPath(UID, 'car', 'x1', 'png'), re);

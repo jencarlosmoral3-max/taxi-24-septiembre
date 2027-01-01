@@ -9,10 +9,9 @@ import { NoMapPanel } from '@/components/driver/NoMapPanel';
 import { QuickMessages } from '@/components/QuickMessages';
 import { useSos } from '@/components/driver/useSos';
 import { driverArrived, startRide } from '@/lib/driver';
-import { routeAhead } from '@/lib/driverCore';
 import { confirmAction, openNavigation, openUrl, useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
-import { useRoute } from '@/lib/geo';
-import { distanceM, frameBounds, RideError, rideErrorMessage } from '@/lib/rideCore';
+import { useLiveRoute } from '@/lib/geo';
+import { frameBounds, needsReframe, RideError, rideErrorMessage } from '@/lib/rideCore';
 import { cancelRide, getRideContact } from '@/lib/rides';
 import { useDriverAction, useDriverApplication, useDriverLocal, useDriverPhase, useMyPosition, usePassenger, type DriverRide } from '@/lib/useDriver';
 import { theme } from '@/theme/theme';
@@ -28,14 +27,13 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
   const { run, busy } = useDriverAction();
   const passenger = usePassenger(ride.passengerId).data;
   const me = useMyPosition();
-  const road = useRoute(me, at).data?.geometry;
-  const car = useDriverLocal((s) => s.pos) ?? me; // en vivo; la ruta usa `me` para no pedirla en cada posicion
-  // Encuadra conductor y recogida. Se rehace si el conductor se aleja del punto encuadrado (menos margen cerca de la recogida, donde el mapa
-  // muestra poco), salvo que ya haya movido el mapa con el dedo.
+  const car = useDriverLocal((s) => s.pos) ?? me;
+  const { ahead } = useLiveRoute(car, at, car);
+  // Encuadra conductor y recogida; se rehace al avanzar salvo que el conductor haya movido el mapa con el dedo.
   const [framed, setFramed] = useState(car);
   const [moved, setMoved] = useState(false);
-  const far = framed && at ? Math.min(300, Math.max(100, distanceM(framed, at) / 2)) : 0;
-  if (car && (!framed || (!moved && distanceM(car, framed) > far))) setFramed(car);
+  const [centered, setCentered] = useState(0); // en la key de la camara: centrar sin haber avanzado tambien la rehace
+  if (car && at && (!framed || (!moved && needsReframe(car, framed, at)))) setFramed(car);
   const kind = useDriverApplication().data?.vehicle?.kind ?? 'taxi';
   const { height } = useWindowDimensions();
   const top = useSafeAreaInsets().top;
@@ -135,7 +133,12 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
     </>
   );
   // Acción principal fija abajo: con letra grande la hoja se desplaza, pero SOS y la acción principal siempre se ven.
-  const tools = <MapTools onSos={askSos} onNavigate={at ? () => openNavigation(at.lat, at.lng) : undefined} onCall={call} callDisabled={busy} />;
+  const center = () => {
+    setMoved(false);
+    setFramed(car);
+    setCentered((n) => n + 1);
+  };
+  const tools = <MapTools onCenter={moved && car ? center : undefined} onSos={askSos} onNavigate={at ? () => openNavigation(at.lat, at.lng) : undefined} onCall={call} callDisabled={busy} />;
   const footer = (
     <>
       {here ? <Button label="Iniciar viaje" onPress={() => setSheet(true)} /> : <Button label="Llegué" loading={busy} onPress={() => run(() => driverArrived(ride.id), { to: 'driver_arrived', rideId: ride.id })} />}
@@ -147,12 +150,12 @@ function RecogerView({ ride, pickup: at }: { ride: DriverRide; pickup: { lat: nu
     <MapScreen
       center={[at.lng, at.lat]}
       zoom={15}
-      route={road && car ? [[car.lng, car.lat], ...routeAhead(road, car)] : undefined}
+      route={ahead && car ? [[car.lng, car.lat], ...ahead] : undefined}
       pins={[{ lngLat: [at.lng, at.lat], kind: 'pickup', label: `Recogida: ${pickup.name}` }]}
       camera={
         framed && (
           <VyroCamera
-            key={`${framed.lat},${framed.lng}`}
+            key={`${framed.lat},${framed.lng},${centered}`}
             initialViewState={{ bounds: frameBounds([at, framed]), padding: { top: top + theme.size.screenPadding * 2, left: theme.size.screenPadding * 2, right: theme.size.screenPadding * 2, bottom: height * 0.66 } }}
           />
         )

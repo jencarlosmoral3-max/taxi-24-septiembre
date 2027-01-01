@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { Button, MapSheet, RatingStars, Text, TextField } from '@/components';
@@ -44,10 +44,12 @@ export default function Fin() {
       setSharing(false);
     }
   };
+  // Al salir se suelta el destino, tambien si el viaje se cerro porque ya figuraba calificado en el servidor.
+  const endedId = ok ? ride?.id : undefined;
+  useEffect(() => (endedId ? () => setDestination(null) : undefined), [endedId, setDestination]);
   // Cerrar = marcar el viaje como visto; la guarda de ruta lleva a inicio al quedar sin viaje.
   const done = () => {
     if (!ride) return;
-    setDestination(null);
     useRideSession.getState().dismiss(ride.id);
   };
   const rate = useMutation({

@@ -36,6 +36,7 @@ export type ActiveRide = {
   createdAt: number;
   expiresAt: number;
   completedAt: number | null;
+  rated: boolean; // ya lo califico (desde este u otro telefono)
   cancelReason: string | null; // texto libre del usuario o código fijo de un cierre (admin_closed, auto_closed)
 };
 
@@ -64,9 +65,9 @@ export const useRideSession = create<Session>()(
 
 // Un `requested` vencido lo cierra el servidor (status expired); no se oculta por el reloj del telefono.
 const isCurrent = (r: ActiveRide, dismissed: string[], now = Date.now()) =>
-  OPEN.includes(r.status) || (r.status === 'completed' && !dismissed.includes(r.id) && now - (r.completedAt ?? 0) < RATE_WINDOW_MS);
+  OPEN.includes(r.status) || (r.status === 'completed' && !r.rated && !dismissed.includes(r.id) && now - (r.completedAt ?? 0) < RATE_WINDOW_MS);
 
-const COLS = 'id,status,service_kind,offered_fare_cents,final_fare_cents,origin_text,destination_text,origin,destination,passenger_count,comment,driver_id,vehicle_id,created_at,expires_at,completed_at,cancel_reason';
+const COLS = 'id,status,service_kind,offered_fare_cents,final_fare_cents,origin_text,destination_text,origin,destination,passenger_count,comment,driver_id,vehicle_id,created_at,expires_at,completed_at,cancel_reason,ratings(rater_id)';
 
 export const rideKey = (uid: string | undefined) => ['ride', uid] as const;
 
@@ -97,6 +98,7 @@ export async function fetchActiveRide(uid: string): Promise<ActiveRide | null> {
     createdAt: Date.parse(data.created_at),
     expiresAt: Date.parse(data.expires_at),
     completedAt: data.completed_at ? Date.parse(data.completed_at) : null,
+    rated: data.ratings.some((x) => x.rater_id === uid),
     cancelReason: data.cancel_reason,
   };
 }
