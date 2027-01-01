@@ -85,15 +85,15 @@ assert.equal(conflictOutcome({ id: 'a', status: 'in_progress' }, 'a', 'driver_ar
 assert.equal(conflictOutcome({ id: 'a', status: 'in_progress' }, 'a', 'in_progress'), 'silent');
 assert.equal(conflictOutcome({ id: 'a', status: 'expired' }, 'a', undefined, true), 'warn');
 assert.equal(conflictOutcome(null, 'a'), 'warn');
-assert.equal(conflictOutcome({ id: 'a', status: 'cancelled_driver', cancelReason: 'admin_closed' }, 'a', 'driver_arrived'), 'cancelled'); // el sindicato cerró el viaje mientras el conductor actuaba
+assert.equal(conflictOutcome({ id: 'a', status: 'cancelled_driver', cancelReason: 'admin_closed' }, 'a', 'driver_arrived'), 'cancelled'); // Vyro cerró el viaje mientras el conductor actuaba
 assert.equal(conflictOutcome({ id: 'a', status: 'cancelled_driver', cancelReason: 'Cancelado por el conductor' }, 'a', 'cancelled_driver'), 'silent'); // su propia cancelación no avisa
-// Cierres del sindicato y automáticos: textos fijos por código, nunca "El conductor canceló"
-assert.equal(closeText('cancelled_driver', 'admin_closed'), 'El sindicato cerró este viaje.');
+// Cierres de Vyro y automáticos: textos fijos por código, nunca "El conductor canceló"
+assert.equal(closeText('cancelled_driver', 'admin_closed'), 'Vyro cerró este viaje.');
 assert.equal(closeText('cancelled_driver', 'auto_closed'), 'El viaje se cerró porque nunca se finalizó.');
 assert.equal(closeText('cancelled_driver', 'Cancelado por el conductor'), null);
 assert.equal(closeText('cancelled_driver', 'toString'), null);
 assert.equal(closeText('cancelled_driver', null), null);
-assert.equal(closeLabel('cancelled_driver', 'admin_closed'), 'Cerrado por el sindicato');
+assert.equal(closeLabel('cancelled_driver', 'admin_closed'), 'Cerrado por Vyro');
 assert.equal(closeLabel('cancelled_driver', 'auto_closed'), 'Cerrado sin finalizar');
 assert.equal(closeLabel('cancelled_driver', undefined), null);
 // Un cancel_reason reservado en otro estado no es un cierre
@@ -105,12 +105,12 @@ assert.equal(passengerEndText('expired', 'admin_closed'), 'Nadie aceptó tu viaj
 assert.equal(driverEndText('cancelled_passenger', 'admin_closed'), 'El pasajero canceló el viaje.');
 assert.equal(passengerEndText('cancelled_driver', 'Cancelado por el conductor'), 'El conductor canceló el viaje.');
 assert.equal(passengerEndText('cancelled_driver', null), 'El conductor canceló el viaje.');
-assert.equal(passengerEndText('cancelled_driver', 'admin_closed'), 'El sindicato cerró este viaje.');
+assert.equal(passengerEndText('cancelled_driver', 'admin_closed'), 'Vyro cerró este viaje.');
 assert.equal(passengerEndText('cancelled_driver', 'auto_closed'), 'El viaje se cerró porque nunca se finalizó.');
 assert.equal(passengerEndText('expired', null), 'Nadie aceptó tu viaje a tiempo.');
 assert.equal(passengerEndText('completed', null), null);
 assert.equal(driverEndText('cancelled_passenger', null), 'El pasajero canceló el viaje.');
-assert.equal(driverEndText('cancelled_driver', 'admin_closed'), 'El sindicato cerró este viaje.');
+assert.equal(driverEndText('cancelled_driver', 'admin_closed'), 'Vyro cerró este viaje.');
 assert.equal(driverEndText('cancelled_driver', 'auto_closed'), 'El viaje se cerró porque nunca se finalizó.');
 assert.equal(driverEndText('cancelled_driver', 'Cancelado por el conductor'), null);
 assert.equal(driverEndText('completed', null), null);

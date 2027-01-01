@@ -3,7 +3,7 @@
 
 // Mensajes de las excepciones de las RPC (supabase/migrations/*). Clave = texto del `raise exception`.
 const MESSAGES: Record<string, string> = {
-  fare_below_minimum: 'La tarifa es menor al mínimo del sindicato. Súbela e inténtalo de nuevo.',
+  fare_below_minimum: 'La tarifa es menor al mínimo. Súbela e inténtalo de nuevo.',
   invalid_fare: 'La nueva tarifa debe ser mayor a la actual y no pasar del doble.',
   fare_raise_limit: 'Llegaste al máximo de subidas. Cancela y pide de nuevo.',
   fare_too_high: 'La tarifa es demasiado alta.',
@@ -43,7 +43,7 @@ const MESSAGES: Record<string, string> = {
   implausible_location: 'Tu ubicación cambió demasiado rápido. Se actualizará en un momento.',
   invalid_name: 'Escribe tu nombre completo (3 a 120 letras).',
   invalid_ci: 'El carnet no es válido. Usa solo números, con complemento opcional, p. ej. 1234567 o 1234567-1B.',
-  invalid_union_number: 'El número de socio no es válido: solo letras, números y guion, hasta 20 caracteres.',
+  invalid_union_number: 'El número de conductor no es válido: solo letras, números y guion, hasta 20 caracteres.',
   invalid_license: 'El número de licencia no es válido.',
   invalid_kind: 'Elige si tu vehículo es taxi o moto.',
   invalid_plate: 'La placa no es válida: de 5 a 8 letras o números.',
@@ -57,21 +57,21 @@ const MESSAGES: Record<string, string> = {
   invalid_document_path: 'Una foto no se guardó bien. Vuelve a elegirla e inténtalo de nuevo.',
   document_not_found: 'Una foto no llegó al servidor. Inténtalo de nuevo.',
   invalid_state: 'Tu solicitud ya no se puede modificar en este estado.',
-  union_number_taken: 'Ese número de socio ya lo usa otro conductor.',
-  plate_taken: 'Esa placa ya está registrada por otro conductor. Revísala o escribe al sindicato.',
+  union_number_taken: 'Ese número de conductor ya lo usa otro conductor.',
+  plate_taken: 'Esa placa ya está registrada por otro conductor. Revísala o escribe a Vyro.',
   location_denied: 'Necesitamos tu ubicación para recibir pedidos. Actívala en los ajustes del teléfono.',
   location_unavailable: 'No pudimos obtener tu ubicación. Revisa que el GPS esté activo e inténtalo de nuevo.',
   duplicate_document: 'Esa foto ya se usó en otro documento. Elige una foto distinta para cada uno.',
   contact_phone_missing: 'No hay un teléfono disponible para llamar.',
   photo_too_large: 'La foto pesa demasiado (máx. 5 MB).',
   photo_forbidden: 'No tienes permiso para subir esta foto.',
-  photo_quota: 'Llegaste al máximo de fotos guardadas. Vuelve a enviar: las anteriores se limpian solas. Si sigue igual, escribe al sindicato.',
+  photo_quota: 'Llegaste al máximo de fotos guardadas. Vuelve a enviar: las anteriores se limpian solas. Si sigue igual, escribe a Vyro.',
   photo_format: 'Usa una foto JPG o PNG.',
   upload_failed: 'No pudimos subir las fotos. Revisa tu conexión e inténtalo de nuevo.',
   account_deleted: 'Esta cuenta fue eliminada.',
   active_ride: 'Tienes un viaje en curso. Termínalo o cancélalo antes de continuar.',
-  phone_locked: 'Tu celular ya no se puede cambiar. Escribe al sindicato si necesitas actualizarlo.',
-  name_locked: 'El sindicato verifica tu nombre con tu carnet. Para cambiarlo, escríbeles.',
+  phone_locked: 'Tu celular ya no se puede cambiar. Escribe a Vyro si necesitas actualizarlo.',
+  name_locked: 'Vyro verifica tu nombre con tu carnet. Para cambiarlo, escríbenos.',
   phone_locked_active_ride: 'No puedes cambiar tu celular mientras tienes un viaje en curso.',
   driver_not_found: 'No encontramos a este conductor.',
   vehicle_not_found: 'No encontramos este vehículo.',
@@ -107,17 +107,17 @@ export function rideErrorCode(e: unknown): string | null {
   return Object.keys(MESSAGES).filter((k) => msg.includes(k)).sort((a, b) => b.length - a.length)[0] ?? null;
 }
 
-// Cierres del sindicato o automáticos: llegan como cancelled_driver con un código fijo en cancel_reason (el motivo libre del admin queda solo en la auditoría).
+// Cierres de Vyro o automáticos: llegan como cancelled_driver con un código fijo en cancel_reason (el motivo libre del admin queda solo en la auditoría).
 // Solo valen con cancelled_driver: en otro estado un cancel_reason con esos valores no es un cierre.
 export function closeText(status: string | null | undefined, reason: string | null | undefined): string | null {
   if (status !== 'cancelled_driver') return null;
-  if (reason === 'admin_closed') return 'El sindicato cerró este viaje.';
+  if (reason === 'admin_closed') return 'Vyro cerró este viaje.';
   if (reason === 'auto_closed') return 'El viaje se cerró porque nunca se finalizó.';
   return null;
 }
 // Etiqueta corta para el historial; null = cancelación normal.
 export const closeLabel = (status: string | null | undefined, reason: string | null | undefined): string | null =>
-  status !== 'cancelled_driver' ? null : reason === 'admin_closed' ? 'Cerrado por el sindicato' : reason === 'auto_closed' ? 'Cerrado sin finalizar' : null;
+  status !== 'cancelled_driver' ? null : reason === 'admin_closed' ? 'Cerrado por Vyro' : reason === 'auto_closed' ? 'Cerrado sin finalizar' : null;
 // Aviso al pasajero cuando su viaje abierto termina sin él; null = no hay aviso.
 export const passengerEndText = (status: string | null | undefined, reason: string | null | undefined): string | null =>
   status === 'cancelled_driver' ? (closeText(status, reason) ?? 'El conductor canceló el viaje.') : status === 'expired' ? 'Nadie aceptó tu viaje a tiempo.' : null;

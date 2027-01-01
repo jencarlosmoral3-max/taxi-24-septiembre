@@ -90,7 +90,7 @@ export default function Tarifa() {
   const minCents = q?.minFareCents ?? 0;
   const suggested = q?.fareCents ?? 0;
   const cents = fare === undefined ? (q ? suggested : null) : fare;
-  const error = !q ? undefined : cents === null ? 'Ingresa tu tarifa.' : cents < minCents ? `El mínimo del sindicato es ${formatMoney(minCents)}.` : undefined;
+  const error = !q ? undefined : cents === null ? 'Ingresa tu tarifa.' : cents < minCents ? `El mínimo es ${formatMoney(minCents)}.` : undefined;
   const pickKind = (k: VehicleKind) => {
     if (k === kind) return;
     setKind(k);

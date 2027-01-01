@@ -28,7 +28,7 @@ type Form = {
   name: string; ci: string; member: string; ownership: Ownership | ''; ownerName: string;
   kind: VehicleKind; plate: string; brand: string; model: string; color: string; year: string; ruat: string;
 };
-// Fechas de SOAT e inspección: propuestas del conductor; el sindicato las confirma o corrige al revisar.
+// Fechas de SOAT e inspección: propuestas del conductor; Vyro las confirma o corrige al revisar.
 type Dates = { soat: Date | null; inspection: Date | null };
 const NO_DATES: Dates = { soat: null, inspection: null };
 const EMPTY: Form = { name: '', ci: '', member: '', ownership: '', ownerName: '', kind: 'taxi', plate: '', brand: '', model: '', color: '', year: '', ruat: '' };
@@ -440,7 +440,7 @@ function RegistroForm({ base, ignoreDraft }: { base: { form: Form; photos: Photo
             </View>
             {field('name', 'Nombre completo', { autoCapitalize: 'words', textContentType: 'name', maxLength: 120 })}
             {field('ci', 'Carnet de identidad (CI)', { autoCapitalize: 'characters', autoCorrect: false, maxLength: 13, placeholder: '1234567 o 1234567-1B' })}
-            {field('member', 'Número de socio del sindicato', { maxLength: 20, autoCapitalize: 'characters', autoCorrect: false })}
+            {field('member', 'Número de conductor', { maxLength: 20, placeholder: 'Te lo da Vyro', autoCapitalize: 'characters', autoCorrect: false })}
             <View accessibilityRole="radiogroup" accessibilityLabel="¿Eres propietario del vehículo o conductor contratado?" style={styles.group} {...at('ownership')}>
               <Text variant="body14Medium" muted>¿Eres propietario del vehículo o conductor contratado?</Text>
               <Text variant="body14" muted>Propietario: el vehículo es tuyo. Conductor contratado: manejas el vehículo de otra persona.</Text>
@@ -473,7 +473,7 @@ function RegistroForm({ base, ignoreDraft }: { base: { form: Form; photos: Photo
             {field('ruat', 'Número de RUAT', { autoCapitalize: 'characters', autoCorrect: false, maxLength: 30 })}
             <View {...at('soat')}><DateField label="Vencimiento del SOAT (opcional)" value={dates.soat} onChange={(d) => setDates((p) => ({ ...p, soat: d }))} minimumDate={startOfToday()} maximumDate={maxExpiry()} error={errors.soat} /></View>
             <View {...at('inspection')}><DateField label="Vencimiento de la inspección vehicular (opcional)" value={dates.inspection} onChange={(d) => setDates((p) => ({ ...p, inspection: d }))} minimumDate={startOfToday()} maximumDate={maxExpiry()} error={errors.inspection} /></View>
-            <Text variant="body14" muted>Si la dejas vacía, el sindicato la completa al revisar. Con la fecha vencida no podrás ponerte en línea.</Text>
+            <Text variant="body14" muted>Si la dejas vacía, Vyro la completa al revisar. Con la fecha vencida no podrás ponerte en línea.</Text>
           </>
         )}
         {step === 3 && (

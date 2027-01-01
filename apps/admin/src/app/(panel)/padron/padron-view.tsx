@@ -10,7 +10,7 @@ import { mensajeError, supabase, topeDeRed } from "@/lib/supabase";
 type Conductor = Database["public"]["Functions"]["admin_list_drivers"]["Returns"][number];
 type Qr = Database["public"]["Functions"]["admin_driver_qrs"]["Returns"][number];
 
-// Un conductor aprobado no puede cambiar su celular desde la app (phone_locked): lo corrige el sindicato aquí.
+// Un conductor aprobado no puede cambiar su celular desde la app (phone_locked): lo corrige Vyro aquí.
 function CorregirCelular({ conductor, onGuardado, onCancelar }: { conductor: Conductor; onGuardado: () => void; onCancelar: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [numero, setNumero] = useState("");
@@ -170,7 +170,7 @@ export function PadronView() {
 
       <div ref={listaRef} tabIndex={-1} role="region" aria-label="Resultados" className="card mt-6 overflow-x-auto p-0">
         <table className="w-full min-w-[1250px] border-collapse">
-          <caption className="sr-only">Conductores y vehículos del sindicato</caption>
+          <caption className="sr-only">Conductores y vehículos de Vyro</caption>
           <thead>
             <tr>
               <th scope="col" className="th">Conductor</th>

@@ -66,7 +66,7 @@ function CerrarViaje({ viaje, onCerrado, onCambio, onCancelar }: { viaje: Viaje;
         <h2 id={`${id}-t`} className="text-lg font-semibold">Cerrar viaje</h2>
         <p className="mt-1 text-sm text-text-muted">{viaje.passenger_name ?? "Pasajero"} · {viaje.origin_text ?? "Origen"} → {viaje.destination_text ?? "Destino"}</p>
         <p id={`${id}-d`} className="mt-4 text-sm">
-          El pasajero y el conductor recibirán un aviso de que el sindicato cerró este viaje. No cuenta como ganancia y <strong>no se puede deshacer</strong>.
+          El pasajero y el conductor recibirán un aviso de que Vyro cerró este viaje. No cuenta como ganancia y <strong>no se puede deshacer</strong>.
           El motivo queda en la auditoría y ellos no lo ven.
         </p>
         <label htmlFor={`${id}-m`} className="label mt-4">Motivo del cierre</label>

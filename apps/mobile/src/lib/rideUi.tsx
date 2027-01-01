@@ -9,7 +9,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Alert, BackHandler, Linking, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Button, PulseDot, Text, VehicleMarker, VyroCamera, VyroMap } from '@/components';
-import { socioTag } from '@/lib/driverCore';
 import { useRoute } from '@/lib/geo';
 import { KIND_LABEL, type VehicleKind } from '@/lib/labels';
 import { distanceM, frameBounds, rideErrorMessage, uuidv4 } from '@/lib/rideCore';
@@ -62,7 +61,7 @@ const carText = (d: TripDriver) => `${KIND_LABEL[d.kind]} ${[d.brand, d.model, d
 
 // Comparte los datos del viaje (conductor, vehiculo, placa, nº interno, destino) y, si se pudo crear, el link en vivo; sin red va solo el texto.
 export async function shareTrip(driver: TripDriver, destination: string, rideId?: string, puedeAbrir: () => boolean = () => true) {
-  const text = `Voy en ${carText(driver)}, placa ${driver.plate}, ${socioTag(driver.unionNumber)}. Conductor: ${driver.name}. Destino: ${destination}.\nViaje por Vyro, Sindicato 24 de Septiembre.`;
+  const text = `Voy en ${carText(driver)}, placa ${driver.plate}. Conductor: ${driver.name}, N.º ${driver.unionNumber}. Destino: ${destination}.\nViaje por Vyro.`;
   const link = rideId ? await tripLink(rideId) : null;
   if (!puedeAbrir()) return; // mientras se creaba el link se abrió el SOS o se salió de la pantalla
   if (link === TOO_MANY_SHARES && rideId) {
@@ -124,7 +123,7 @@ export async function sosPosition(): Promise<{ lat: number; lng: number } | null
 export async function sosWhatsApp(phone: string, driver: TripDriver) {
   const pos = await Promise.race([sosPosition(), new Promise<null>((r) => setTimeout(() => r(null), 3000))]);
   const where = pos ? `https://maps.google.com/?q=${pos.lat.toFixed(5)},${pos.lng.toFixed(5)}` : 'Ubicación no disponible';
-  const text = `SOS: necesito ayuda. Voy en ${carText(driver)}, placa ${driver.plate}, ${socioTag(driver.unionNumber)}, conductor ${driver.name}. Mi ubicación: ${where}`;
+  const text = `SOS: necesito ayuda. Voy en ${carText(driver)}, placa ${driver.plate}, conductor ${driver.name}, N.º ${driver.unionNumber}. Mi ubicación: ${where}`;
   Linking.openURL(`https://wa.me/591${phone}?text=${encodeURIComponent(text)}`).catch(() => Alert.alert('No se pudo abrir WhatsApp', 'Llama directamente a tu contacto.'));
 }
 
@@ -178,11 +177,11 @@ export function SosSent({ send, contact, driver, onClose }: { send: SosView; con
       {send.isError ? (
         <Text accessibilityRole="alert">{rideErrorMessage(send.error)} Llama al 110.</Text>
       ) : send.isPending ? (
-        <Text muted>Avisando al sindicato…</Text>
+        <Text muted>Avisando a Vyro…</Text>
       ) : noPosition ? (
-        <Text accessibilityRole="alert">Avisamos al sindicato, pero no pudimos obtener tu ubicación. Llama al 110 si es urgente.</Text>
+        <Text accessibilityRole="alert">Avisamos a Vyro, pero no pudimos obtener tu ubicación. Llama al 110 si es urgente.</Text>
       ) : (
-        <Text muted>Avisamos al sindicato con tu ubicación. Si es una emergencia, llama al 110.</Text>
+        <Text muted>Avisamos a Vyro con tu ubicación. Si es una emergencia, llama al 110.</Text>
       )}
       {noPosition && callButton}
       {send.isError && <Button label="Reintentar" onPress={() => send.mutate()} />}
@@ -199,7 +198,7 @@ export function SosConfirm({ onSend, onCancel }: { onSend: () => void; onCancel:
       <Text variant="title20" accessibilityRole="header">
         ¿Pedir ayuda?
       </Text>
-      <Text muted>Avisará al sindicato con tu ubicación.</Text>
+      <Text muted>Avisará a Vyro con tu ubicación.</Text>
       <Button label="Enviar alerta" variant="danger" onPress={onSend} />
       <Button label="Cancelar" variant="secondary" onPress={onCancel} />
     </>

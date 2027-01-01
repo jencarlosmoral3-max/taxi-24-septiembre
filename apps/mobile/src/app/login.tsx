@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text } from '@/components';
 import { signInWithGoogle } from '@/lib/googleSignIn';
+import { LEGAL_BASE_URL } from '@/lib/tripShare';
 import { unionWhatsAppUrl } from '@/lib/unionContact';
 import { theme } from '@/theme/theme';
 
@@ -38,7 +39,7 @@ export default function Login() {
           Tu taxi, a tu precio.
         </Text>
         <Text muted style={styles.center}>
-          Ofreces la tarifa y los conductores del sindicato te responden.
+          Ofreces la tarifa y los conductores cercanos te responden.
         </Text>
       </ScrollView>
       <View style={[styles.sheet, { paddingBottom: insets.bottom + theme.spacing.md }]}>
@@ -52,10 +53,21 @@ export default function Login() {
             Si no se abrió Google o no volvió a la app, inténtalo de nuevo.
           </Text>
         )}
+        <Text variant="body14" muted style={styles.center}>
+          Al continuar aceptas los{' '}
+          <Text variant="body14Medium" color={theme.colors.primary} accessibilityRole="link" onPress={() => Linking.openURL(`${LEGAL_BASE_URL}terminos/`).catch(() => {})}>
+            Términos
+          </Text>{' '}
+          y la{' '}
+          <Text variant="body14Medium" color={theme.colors.primary} accessibilityRole="link" onPress={() => Linking.openURL(`${LEGAL_BASE_URL}privacidad/`).catch(() => {})}>
+            Política de privacidad
+          </Text>
+          .
+        </Text>
         <Button label="Continuar con Google" onPress={onPress} loading={loading} />
         {!!helpUrl && (
           <Button
-            label="¿Problemas para entrar? Escribe al sindicato"
+            label="¿Problemas para entrar? Escribe a Vyro"
             variant="text"
             labelColor={theme.colors.primary}
             onPress={() => Linking.openURL(helpUrl).catch(() => setError('No pudimos abrir WhatsApp. Inténtalo de nuevo.'))}

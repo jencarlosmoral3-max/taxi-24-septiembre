@@ -71,7 +71,7 @@ export type ApplicationForm = {
 export const toYmd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const fromYmd = (s: string | null | undefined) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) : null);
 
-// Fechas de vencimiento propuestas por el conductor (opcionales; el sindicato las confirma al revisar).
+// Fechas de vencimiento propuestas por el conductor (opcionales; Vyro las confirma al revisar).
 export type ProposedDates = { soat?: Date | null; inspection?: Date | null };
 
 // Carga util de submit_driver_application. paths: foto -> ruta ya subida (todas obligatorias).
@@ -163,8 +163,8 @@ export function applicationState(a: DriverApplication | null): ApplicationState 
   return a.status;
 }
 
-// "Moto · Socio N.º 118"
-export const socioTag = (unionNumber: string) => `Socio N.º ${unionNumber}`;
+// "Moto · Conductor N.º 118"
+export const socioTag = (unionNumber: string) => `Conductor N.º ${unionNumber}`;
 export const driverTag = (a: DriverApplication | null) => (a?.vehicle ? `${KIND_LABEL[a.vehicle.kind]} · ${socioTag(a.unionNumber)}` : '');
 
 export type NearbyRequest = {

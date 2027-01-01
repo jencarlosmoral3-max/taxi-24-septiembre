@@ -70,7 +70,7 @@ function SolicitudCard({ request, receivedAt }: { request: NearbyRequest; receiv
       setSent(true);
     } catch (e) {
       const code = rideErrorCode(e);
-      const msg = code === 'documents_expired' ? 'Tu SOAT o tu inspección vehicular venció. Escribe al sindicato para actualizarlos.' : rideErrorMessage(e);
+      const msg = code === 'documents_expired' ? 'Tu SOAT o tu inspección vehicular venció. Escribe a Vyro para actualizarlos.' : rideErrorMessage(e);
       if (fromSheet) setCustomError(msg); // el sheet sigue abierto con el error
       else setError(msg);
       if (code === 'ride_not_open' || code === 'vehicle_kind_mismatch') ignore(); // ya no se puede ofertar a este pedido

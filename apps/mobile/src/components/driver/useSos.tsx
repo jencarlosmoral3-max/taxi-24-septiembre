@@ -19,7 +19,7 @@ export function useSos(rideId: string) {
     },
   });
   const ask = () =>
-    Alert.alert('¿Enviar alerta de emergencia?', 'Avisaremos al sindicato.', [
+    Alert.alert('¿Enviar alerta de emergencia?', 'Avisaremos a Vyro.', [
       { text: 'Volver', style: 'cancel' },
       { text: 'Enviar alerta', style: 'destructive', onPress: () => { eventId.current = null; sos.reset(); sos.mutate(); } },
     ]);
@@ -28,7 +28,7 @@ export function useSos(rideId: string) {
       <View style={styles.box} accessibilityLiveRegion="polite">
         <Text variant="body16Medium">{sos.isPending ? 'Enviando alerta…' : sos.isSuccess ? 'Alerta enviada' : 'No se pudo enviar la alerta'}</Text>
         <Text variant="body14" muted>
-          {sos.isSuccess ? 'El sindicato fue avisado.' : sos.isError ? sos.error.message : 'Un momento.'}
+          {sos.isSuccess ? 'Vyro fue avisado.' : sos.isError ? sos.error.message : 'Un momento.'}
         </Text>
         {sos.isError && <Button label="Reintentar alerta" variant="danger" onPress={() => sos.mutate()} />}
       </View>

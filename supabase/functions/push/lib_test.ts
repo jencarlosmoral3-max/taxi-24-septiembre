@@ -36,7 +36,7 @@ Deno.test("buildMessage: textos en español, data y prioridad alta", () => {
   eq(buildMessage("t", "offer_received", { price_cents: 1250 })!.message.notification.body, "Un conductor te ofrece Bs 12.50");
   eq(buildMessage("t", "otro", {}), null);
   const s = buildMessage("t", "sos", { event_id: "e1", ride_id: null })!.message;
-  eq(s.notification, { title: "Alerta SOS", body: "Alguien pidió ayuda. Revisa la alerta en Vyro o en el panel del sindicato." });
+  eq(s.notification, { title: "Alerta SOS", body: "Alguien pidió ayuda. Revisa la alerta en Vyro o en el panel de Vyro." });
   eq(s.data, { kind: "sos", ride_id: "", event_id: "e1" });
   eq([s.android.priority, s.android.ttl, s.android.notification.tag], ["HIGH", "1800s", "e1"]);
   const a = buildMessage("t", "driver_approved", {})!.message;

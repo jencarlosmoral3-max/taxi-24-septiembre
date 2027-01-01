@@ -7,7 +7,7 @@ import { theme } from '@/theme/theme';
 
 const AUTO_CLOSE_MS = 10_000;
 
-// Aviso en el home cuando un viaje en curso termina sin el conductor (lo canceló el pasajero o lo cerró el sindicato). Se cierra con "Entendido" o a los 10 s de la cancelación (aunque el home no estuviera montado).
+// Aviso en el home cuando un viaje en curso termina sin el conductor (lo canceló el pasajero o lo cerró Vyro). Se cierra con "Entendido" o a los 10 s de la cancelación (aunque el home no estuviera montado).
 export function CancelNotice() {
   const at = useDriverLocal((s) => s.cancelNoticeAt);
   const text = useDriverLocal((s) => s.cancelNoticeText);

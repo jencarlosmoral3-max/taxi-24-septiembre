@@ -37,7 +37,7 @@ export const useDriverLocal = create<Local>((set) => ({
   setGpsFailing: (gpsFailing) => set({ gpsFailing }),
   gpsLost: null, // sin posiciones del GPS por mas de 60 s
   setGpsLost: (gpsLost) => set({ gpsLost }),
-  cancelNoticeAt: null, // el viaje termino sin el conductor (cancelo el pasajero o lo cerro el sindicato): hora del aviso en el home (se oculta a los 10 s)
+  cancelNoticeAt: null, // el viaje termino sin el conductor (cancelo el pasajero o lo cerro Vyro): hora del aviso en el home (se oculta a los 10 s)
   cancelNoticeText: '',
   setCancelNotice: (text) => set({ cancelNoticeAt: text ? Date.now() : null, cancelNoticeText: text ?? '' }),
   pos: null, // ultima posicion del telefono (la usa el mapa del viaje)
@@ -404,7 +404,7 @@ async function startNow(inRide: boolean): Promise<boolean> {
       timeInterval: locationIntervalMs(inRide),
       distanceInterval: 0,
       pausesUpdatesAutomatically: false,
-      foregroundService: { notificationTitle: 'Vyro en línea', notificationBody: 'Compartiendo tu ubicación con el sindicato y el pasajero', killServiceOnDestroy: true },
+      foregroundService: { notificationTitle: 'Vyro en línea', notificationBody: 'Compartiendo tu ubicación con Vyro y el pasajero', killServiceOnDestroy: true },
     });
     if (stopped) { // se pidio parar mientras arrancaba
       await Location.stopLocationUpdatesAsync(TASK).catch(() => {});

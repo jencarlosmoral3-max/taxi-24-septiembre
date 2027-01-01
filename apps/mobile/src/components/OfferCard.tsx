@@ -17,7 +17,7 @@ type Props = {
   carModel: string;
   carColor: string;
   plate: string;
-  unionNumber: string; // numero de socio del sindicato
+  unionNumber: string; // número de conductor
   etaMin?: number; // el backend aun no calcula ETA por oferta
   priceCents: number;
   kind?: 'taxi' | 'moto';
