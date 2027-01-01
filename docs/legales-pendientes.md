@@ -48,7 +48,7 @@ Cada uno es algo que convendría prometer y el código no cumple, o un riesgo. L
 ### Estado de los hallazgos (2026-12-31)
 - **F1 resuelto** (#80): baja pedida al sindicato desde el panel, `admin_delete_account`.
 - **F2 en parte** (#92): el recorrido GPS se borra a los 30 días. Viajes, SOS y calificaciones siguen sin plazo: depende de `plazoConservacion`.
-- **F4 y F5:** los textos ya dicen que nombre y teléfono se corrigen en Perfil, y que la última posición se borra a los 30 días. Son ciertos solo cuando estén mergeadas y desplegadas las ramas `feat/tours` (pantalla de edición) y `feat/backend-cierre` (migración). **No publicar antes.**
+- **F4 y F5:** los textos ya dicen que nombre y teléfono se corrigen en Perfil, y que la última posición se borra a los 30 días. El borrado a los 30 días ya está en producción (#98). La edición en Perfil está mergeada (#100) y llega con el próximo APK: **publicar las páginas junto con ese APK o después.**
 - **F10 resuelto** en los documentos (#74); los correos siguen en el historial de git.
 - **F13:** Sentry está integrado en la app pero apagado sin DSN. Antes de activarlo, actualizar "Lo que no hacemos" y el formulario de Play.
 - **Corregido:** la página decía que cerrar sesión en otro dispositivo protegía un teléfono perdido. No es así: el cierre solo afecta al teléfono donde se hace.
