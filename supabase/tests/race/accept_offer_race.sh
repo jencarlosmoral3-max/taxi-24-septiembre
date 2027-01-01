@@ -95,14 +95,16 @@ for i in $(seq 1 "${ITER:-10}"); do
 done
 echo "escenario 4: $(( ${ITER:-10} )) rondas con exactamente una oferta activa por conductor"
 
-echo "== Escenario 5: SOS con el perfil del admin bloqueado: el SOS se guarda (lock_timeout 1 s al encolar el push) =="
-AD=$(new); PS=$(new); EV=$(new)
-q -c "insert into auth.users (id, instance_id, aud, role, raw_app_meta_data) values ('$AD', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', '{\"role\":\"admin\"}');
-  insert into public.profiles (id, full_name) values ('$AD', 'race admin') on conflict (id) do nothing;
-  insert into private.push_tokens (token, user_id, platform) values ('race' || repeat('t', 40) || '$AD', '$AD', 'android');"
+echo "== Escenario 5: SOS con cuatro admins bloqueados: se guarda, el admin libre recibe el push y la espera está acotada =="
+PS=$(new); EV=$(new)
+seed_admin() { q -c "insert into auth.users (id, instance_id, aud, role, raw_app_meta_data) values ('$1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', '{\"role\":\"admin\"}');
+  insert into public.profiles (id, full_name) values ('$1', 'race admin') on conflict (id) do nothing;
+  insert into private.push_tokens (token, user_id, platform) values ('race' || repeat('t', 40) || '$1', '$1', 'android');"; }
+B1=$(new); B2=$(new); B3=$(new); B4=$(new); AL=$(new)
+for a in "$B1" "$B2" "$B3" "$B4" "$AL"; do seed_admin "$a"; done
 seed_user "$PS"
 psql "$URL" -X -q -v ON_ERROR_STOP=1 > /dev/null <<SQL &
-begin; select 1 from public.profiles where id = '$AD' for update; select pg_sleep(6); commit;
+begin; select 1 from public.profiles where id in ('$B1', '$B2', '$B3', '$B4') for update; select pg_sleep(8); commit;
 SQL
 LOCKER=$!
 sleep 1
@@ -118,8 +120,10 @@ secs=$(awk -v a="$start" -v b="$(date +%s.%N)" 'BEGIN { printf "%.2f", b - a }')
 wait "$LOCKER"
 has "$TMP/5" "SOS "
 saved=$(count "select count(*) from public.sos_events where user_id = '$PS' and client_event_id = '$EV'")
-echo "SOS guardado=$saved en ${secs}s con el perfil del admin bloqueado 5 s"
-[ "$saved" = 1 ] && awk -v s="$secs" 'BEGIN { exit !(s < 4) }' || fail "escenario 5"
+free=$(count "select count(*) from private.push_outbox o join public.sos_events s on o.payload->>'event_id' = s.id::text where s.user_id = '$PS' and o.user_id = '$AL'")
+blocked=$(count "select count(*) from private.push_outbox o join public.sos_events s on o.payload->>'event_id' = s.id::text where s.user_id = '$PS' and o.user_id in ('$B1', '$B2', '$B3', '$B4')")
+echo "SOS guardado=$saved push al admin libre=$free a los bloqueados=$blocked en ${secs}s"
+[ "$saved" = 1 ] && [ "$free" = 1 ] && [ "$blocked" = 0 ] && awk -v s="$secs" 'BEGIN { exit !(s < 3.5) }' || fail "escenario 5"
 echo "== Escenario 6: dos send_ride_message simultáneos del mismo remitente: solo uno entra (${ITER:-10} rondas) =="
 as_msg() { # $1 uid, $2 ride id, $3 archivo, $4 pausa con el lock del viaje tomado
   psql "$URL" -X -At -v ON_ERROR_STOP=0 > "$3" 2>&1 <<SQL

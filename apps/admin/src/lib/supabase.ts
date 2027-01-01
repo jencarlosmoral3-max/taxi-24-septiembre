@@ -64,6 +64,8 @@ const ERRORES: Record<string, string> = {
   active_ride: "La cuenta tiene un viaje en curso. Espera a que termine o ciérralo desde Viajes.",
   not_allowed: "Tu cuenta no tiene permiso para esta acción.",
   invalid_user: "La cuenta elegida no es válida. Búscala de nuevo.",
+  invalid_phone: "Celular inválido. Escribe 8 dígitos que empiecen en 6 o 7.",
+  account_deleted: "La cuenta está eliminada: no se puede cambiar su celular.",
   function_missing: "La función de baja no está desplegada en el servidor. No se borró nada: avisa al responsable técnico.",
 };
 

@@ -1,7 +1,7 @@
 "use client";
 
 import type { Database } from "@vyro/db-types";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Vigencia } from "@/components/vigencia";
 import { fechaCompleta, fechaIso, miles, telefono, vencido } from "@/lib/format";
 import { PROPIEDAD_LABEL, TIPO_LABEL, type Enums } from "@/lib/labels";
@@ -9,6 +9,71 @@ import { mensajeError, supabase } from "@/lib/supabase";
 
 type Conductor = Database["public"]["Functions"]["admin_list_drivers"]["Returns"][number];
 type Qr = Database["public"]["Functions"]["admin_driver_qrs"]["Returns"][number];
+
+// Un conductor aprobado no puede cambiar su celular desde la app (phone_locked): lo corrige el sindicato aquí.
+function CorregirCelular({ conductor, onGuardado, onCancelar }: { conductor: Conductor; onGuardado: () => void; onCancelar: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [numero, setNumero] = useState("");
+  const [invalido, setInvalido] = useState(false);
+  const [error, setError] = useState<string>();
+  const [ocupado, setOcupado] = useState(false);
+  const id = useId();
+
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+
+  async function guardar(e: React.FormEvent) {
+    e.preventDefault();
+    if (ocupado) return;
+    if (!/^(591)?[67]\d{7}$/.test(numero.trim().replace(/[\s-]|^\+/g, ""))) return setInvalido(true); // misma regla que el servidor
+    setOcupado(true);
+    setError(undefined);
+    const { error } = await supabase().rpc("admin_set_contact_phone", { p_user_id: conductor.driver_id, p_phone: numero });
+    setOcupado(false);
+    if (error) return setError(mensajeError(error));
+    onGuardado();
+  }
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={`${id}-t`}
+      aria-describedby={`${id}-d`}
+      onCancel={(e) => { e.preventDefault(); if (!ocupado) onCancelar(); }}
+      // Un segundo Esc cierra el <dialog> sin pasar por cancel: con la petición en curso se reabre (no perder el error).
+      onClose={() => (ocupado ? ref.current?.showModal() : onCancelar())}
+      className="m-auto w-[min(92vw,32rem)] rounded-card border border-border bg-surface p-6 text-text backdrop:bg-black/60"
+    >
+      <form onSubmit={guardar} noValidate>
+        <h2 id={`${id}-t`} className="text-lg font-semibold">Corregir celular</h2>
+        <p className="mt-1 text-sm text-text-muted">{conductor.full_name ?? "Sin nombre"} · actual: {telefono(conductor.phone)}</p>
+        <p id={`${id}-d`} className="mt-4 text-sm">Es el número que verá el pasajero. Confírmalo con el conductor antes de guardar.</p>
+        <label htmlFor={`${id}-n`} className="label mt-4">Celular nuevo</label>
+        <input
+          id={`${id}-n`}
+          type="tel"
+          autoComplete="off"
+          value={numero}
+          onChange={(e) => { setNumero(e.target.value); setInvalido(false); }}
+          aria-invalid={invalido}
+          aria-describedby={`${id}-h`}
+          autoFocus
+          className="field"
+          placeholder="70000000"
+        />
+        <p id={`${id}-h`} role={invalido ? "alert" : undefined} className={`mt-2 text-sm ${invalido ? "msg-error" : "text-text-muted"}`}>
+          {invalido ? mensajeError({ message: "invalid_phone" }) : "8 dígitos, empieza en 6 o 7."}
+        </p>
+        {error && <p role="alert" className="msg-error mt-3 text-sm">{error}</p>}
+        <div className="mt-5 flex flex-wrap justify-end gap-3">
+          <button type="button" className="btn-secondary" disabled={ocupado} onClick={onCancelar}>Volver</button>
+          <button type="submit" className="btn-primary" disabled={ocupado || !numero.trim()}>{ocupado ? "Guardando…" : "Guardar celular"}</button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
 
 export function PadronView() {
   const listaRef = useRef<HTMLDivElement>(null);
@@ -45,6 +110,16 @@ export function PadronView() {
     if (estado !== "todos") listaRef.current?.focus();
   }
 
+  const [editando, setEditando] = useState<Conductor>();
+  const [guardado, setGuardado] = useState<string>();
+  const botonRef = useRef<HTMLElement | null>(null);
+  // El foco vuelve cuando el <dialog> ya se desmontó (antes la página sigue inerte).
+  useEffect(() => {
+    if (editando) return;
+    botonRef.current?.focus();
+    botonRef.current = null;
+  }, [editando]);
+
   const [msgQr, setMsgQr] = useState<string>();
   async function verQr(path: string) {
     setMsgQr(undefined);
@@ -68,6 +143,7 @@ export function PadronView() {
       <p className="mt-1 text-text-muted">{lista.length} conductores registrados</p>
       {error && <p role="alert" className="msg-error mt-2 text-sm">{error}</p>}
       {msgQr && <p role="alert" className="msg-error mt-2 text-sm">{msgQr}</p>}
+      <p role="status" className="mt-2 text-sm">{guardado}</p>
 
       <form role="search" onSubmit={(e) => e.preventDefault()} className="mt-6 flex flex-wrap gap-4">
         <div className="min-w-64 flex-1">
@@ -160,9 +236,14 @@ export function PadronView() {
                   )}
                 </td>
                 <td className="td text-right">
+                  <span className="flex flex-col items-end gap-2">
+                  <button type="button" onClick={(e) => { botonRef.current = e.currentTarget; setGuardado(undefined); setEditando(c); }} className="btn-secondary whitespace-nowrap" aria-label={`Corregir celular de ${c.full_name ?? "conductor"}`}>
+                    Corregir celular
+                  </button>
                   <button type="button" onClick={() => alternar(c)} disabled={ocupado} className="btn-secondary" aria-label={`${c.status === "approved" ? "Suspender" : "Reactivar"} a ${c.full_name ?? "conductor"}`}>
                     {c.status === "approved" ? "Suspender" : "Reactivar"}
                   </button>
+                  </span>
                 </td>
               </tr>
             );})}
@@ -172,6 +253,18 @@ export function PadronView() {
           </tbody>
         </table>
       </div>
+      {editando && (
+        <CorregirCelular
+          key={editando.driver_id}
+          conductor={editando}
+          onCancelar={() => setEditando(undefined)}
+          onGuardado={() => {
+            setEditando(undefined);
+            setGuardado(`Celular de ${editando.full_name ?? "conductor"} actualizado.`);
+            void cargar();
+          }}
+        />
+      )}
     </>
   );
 }

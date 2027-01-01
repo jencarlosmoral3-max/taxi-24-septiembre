@@ -437,6 +437,9 @@ isOneToOne: false
 "admin_review_driver":
 { Args: { "p_approve": boolean,"p_document_ids"?: (string)[],"p_driver_id": string,"p_reason"?: string,"p_seen_updated_at"?: string }; Returns: undefined
                            },
+"admin_set_contact_phone":
+{ Args: { "p_phone": string,"p_user_id": string }; Returns: undefined
+                           },
 "admin_set_driver_status":
 { Args: { "p_driver_id": string,"p_status": Database["public"]['Enums']["driver_status"] }; Returns: undefined
                            },

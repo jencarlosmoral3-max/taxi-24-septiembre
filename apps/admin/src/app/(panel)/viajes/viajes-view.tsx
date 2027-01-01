@@ -58,7 +58,8 @@ function CerrarViaje({ viaje, onCerrado, onCambio, onCancelar }: { viaje: Viaje;
       aria-labelledby={`${id}-t`}
       aria-describedby={`${id}-d`}
       onCancel={(e) => { e.preventDefault(); if (!ocupado) onCancelar(); }}
-      onClose={onCancelar} // un segundo Esc cierra el <dialog> sin pasar por cancel: el estado no puede quedar abierto
+      // Un segundo Esc cierra el <dialog> sin pasar por cancel: con la petición en curso se reabre (no perder el error).
+      onClose={() => (ocupado ? ref.current?.showModal() : onCancelar())}
       className="m-auto w-[min(92vw,32rem)] rounded-card border border-border bg-surface p-6 text-text backdrop:bg-black/60"
     >
       <form onSubmit={confirmar} noValidate>

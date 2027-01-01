@@ -162,6 +162,14 @@ function rpc(nombre: string, a: Args = {}) {
       c.status = a.p_status as Enums["driver_status"];
       return ok(null);
     }
+    case "admin_set_contact_phone": {
+      const c = e.conductores.find((x) => x.driver_id === a.p_user_id);
+      if (!c) return fallo("target_not_found");
+      const n = String(a.p_phone ?? "").trim().replace(/[\s-]|^\+/g, "");
+      if (!/^(591)?[67]\d{7}$/.test(n)) return fallo("invalid_phone");
+      c.phone = n.length === 8 ? `591${n}` : n;
+      return ok(null);
+    }
     case "admin_list_driver_applications":
       return ok(e.solicitudes);
     case "admin_set_vehicle_docs": {
