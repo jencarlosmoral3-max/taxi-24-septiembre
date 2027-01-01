@@ -15,6 +15,7 @@ import { signOut } from '@/lib/googleSignIn';
 import { useApplicationState, useDriverApplication, useDriverLocal, useDriverPhase } from '@/lib/useDriver';
 import { supabase } from '@/lib/supabase';
 import { useAppMode, type AppMode } from '@/store/appMode';
+import { useOnboarding } from '@/store/onboarding';
 import { useMyName } from '@/lib/profileName';
 import { localNameFor } from '@/lib/profileNameCore';
 import { useProfileSetup } from '@/store/profileSetup';
@@ -72,6 +73,12 @@ export default function Perfil() {
     ]);
   };
 
+  const replayTours = () => {
+    useOnboarding.getState().resetTours();
+    if (router.canDismiss()) router.dismissAll();
+    router.replace('/');
+  };
+
   const confirmSignOut = () =>
     Alert.alert('Cerrar sesión', '¿Quieres salir de tu cuenta?', [
       { text: 'Cancelar', style: 'cancel' },
@@ -125,6 +132,7 @@ export default function Perfil() {
           <Text variant="title18" numberOfLines={2}>{name}</Text>
           <Text variant="body14" muted accessibilityLabel={phone ? `Teléfono terminado en ${phone.replace(/\D/g, '').slice(-3)}` : undefined}>{phone ? maskPhone(phone) : 'Sin teléfono de contacto'}</Text>
         </View>
+        <Button label="Editar" accessibilityLabel="Editar nombre y celular" variant="pill" onPress={() => router.push('/editar-datos')} style={styles.edit} />
       </View>
 
       <View style={styles.segment} accessibilityRole="radiogroup" accessibilityLabel="Modo de la app">
@@ -145,6 +153,7 @@ export default function Perfil() {
       <Group>
         <ListRow icon="history" label="Historial" onPress={() => router.push('/historial')} />
         <ListRow icon="lifebuoy" label="Soporte" onPress={() => router.push('/soporte')} />
+        <ListRow icon="school-outline" label="Ver tutorial" onPress={replayTours} />
         <ListRow icon="logout" label="Cerrar sesión" onPress={confirmSignOut} />
       </Group>
       {deleteError && (
@@ -166,6 +175,7 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md },
   avatar: { width: AVATAR, height: AVATAR, borderRadius: theme.radii.pill, backgroundColor: theme.colors.primary, alignItems: 'center', justifyContent: 'center' },
   who: { flex: 1 },
+  edit: { alignSelf: 'center' },
   segment: { flexDirection: 'row', backgroundColor: theme.colors.surface, borderRadius: theme.radii.pill, padding: theme.spacing['2xs'] },
   seg: { flex: 1, minHeight: theme.size.touchMin, alignItems: 'center', justifyContent: 'center', borderRadius: theme.radii.pill },
   segOn: { backgroundColor: theme.colors.primary },

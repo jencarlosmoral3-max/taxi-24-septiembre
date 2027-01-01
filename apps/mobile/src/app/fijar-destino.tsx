@@ -70,6 +70,7 @@ export default function FijarDestino() {
   return (
     <View style={styles.container}>
       <VyroMap
+        hasBack
         style={styles.map}
         onRegionDidChange={(e) => {
           setPoint(e.nativeEvent.center as LngLat);

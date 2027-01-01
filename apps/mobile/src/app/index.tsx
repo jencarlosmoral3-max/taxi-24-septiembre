@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, AppState, Image, Linking, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, MapSheet, PulseDot, RoundButton, Text, VyroMap } from '@/components';
+import { Button, MapSheet, PulseDot, RoundButton, Text, Tour, type ViewRef, VyroMap } from '@/components';
 import { usePressScale } from '@/components/usePressScale';
 import { geoReverseTimed } from '@/lib/geo';
 import { hapticSoft } from '@/lib/haptics';
@@ -35,7 +35,13 @@ function PassengerHome() {
   // useRouter (contexto), no el `router` global: tras recrearse la actividad (p. ej. cambio de letra del sistema) el global queda sin enlazar y lanza "imperative router is unavailable".
   const router = useRouter();
   // Reanudar: al abrir la app (o volver al inicio) con un viaje abierto, ir a la pantalla de su estado.
-  const { status } = useActiveRide();
+  const { status, unknown: rideUnknown } = useActiveRide();
+  // Elementos que señala el tour.
+  const searchRef = useRef<ViewRef>(null);
+  const pickupRowRef = useRef<ViewRef>(null);
+  const shortcutsRef = useRef<ViewRef>(null);
+  const profileRef = useRef<ViewRef>(null);
+  const [mapLoaded, setMapLoaded] = useState(false);
   useFocusEffect(
     useCallback(() => {
       const to = routeFor(status);
@@ -44,6 +50,7 @@ function PassengerHome() {
   );
   const focused = useIsFocused(); // el home sigue montado bajo tarifa/viaje: sin GPS ni geocodificacion fuera de foco
   const camera = useRef<CameraRef>(null);
+  const mapReady = useRef(false); // la cámara nativa ya acepta órdenes
   const centered = useRef(false);
   const moved = useRef(false); // el usuario ya movio el mapa: los fixes siguientes no mueven camara ni punto
   const [perm, setPerm] = useState<Perm>('loading');
@@ -116,7 +123,7 @@ function PassengerHome() {
       if (moved.current || centered.current) return;
       centered.current = true;
       setPickup(c);
-      camera.current?.jumpTo({ center: c, zoom: 16, padding: PADDING });
+      if (mapReady.current) camera.current?.jumpTo({ center: c, zoom: 16, padding: PADDING }); // si no, centra al terminar de cargar
     };
     // Centro instantaneo con la ultima posicion conocida (<2 min, <100 m); el watch afina el dato del punto azul.
     Location.getLastKnownPositionAsync({ maxAge: 120_000, requiredAccuracy: 100 }).then((l) => !gone && l && onFix(l.coords), () => {});
@@ -277,7 +284,13 @@ function PassengerHome() {
         key={mapKey}
         style={styles.map}
         attributionPosition={{ top: insets.top + theme.spacing.xs, left: theme.size.wordmarkWidth + theme.spacing.md * 2 }} // junto a la marca, no encima
-        onDidFinishLoadingMap={() => setMapError(false)}
+        onDidFinishLoadingMap={() => {
+          setMapError(false);
+          setMapLoaded(true);
+          // Un fix que llegó antes que la cámara nativa se perdía: el mapa quedaba en el centro de la ciudad con la recogida en otro punto.
+          mapReady.current = true;
+          if (fix && centered.current && !moved.current) camera.current?.jumpTo({ center: fix, zoom: 16, padding: PADDING });
+        }}
         onDidFailLoadingMap={() => setMapError(true)}
         onRegionWillChange={(e) => {
           if (!e.nativeEvent.userInteraction) return;
@@ -319,7 +332,7 @@ function PassengerHome() {
         </View>
       )}
 
-      <Header insets={insets} />
+      <Header insets={insets} profileRef={profileRef} />
 
       <MapSheet
         maxHeight={height - (height - theme.size.sheetRest) / 2 - theme.size.pulse / 2 - theme.spacing.sm} // con letra grande el pin no queda tapado por la hoja
@@ -341,7 +354,7 @@ function PassengerHome() {
         >
         {notice}
         {!mapError && (pickup || needsConfirm) && (
-          <View style={styles.pickup} accessible accessibilityLabel={origin ? `Recogida: ${origin.name}` : needsConfirm ? 'Recogida sin confirmar' : 'Buscando dirección de recogida'}>
+          <View ref={pickupRowRef} collapsable={false} style={styles.pickup} accessible accessibilityLabel={origin ? `Recogida: ${origin.name}` : needsConfirm ? 'Recogida sin confirmar' : 'Buscando dirección de recogida'}>
             <MaterialCommunityIcons name="map-marker-outline" size={theme.size.icon} color={theme.colors.textMuted} />
             {resolving ? (
               <ActivityIndicator color={theme.colors.primary} />
@@ -353,29 +366,31 @@ function PassengerHome() {
           </View>
         )}
         {!mapError && (
-          <Tap
-            accessibilityLabel={destination ? `Destino: ${destination.name}. Cambiar` : '¿A dónde vas?'}
-            accessibilityHint="Abre la búsqueda de destino"
-            onPress={() => router.push('/destino')}
-            style={styles.search}
-          >
-            <View style={styles.flex}>
-              <Text variant={destination ? 'body16Medium' : 'title20'} numberOfLines={1}>
-                {destination ? destination.name : '¿A dónde vas?'}
-              </Text>
-              {!!destination?.address && (
-                <Text variant="body14" muted numberOfLines={1}>
-                  {destination.address}
+          <View ref={searchRef} collapsable={false}>
+            <Tap
+              accessibilityLabel={destination ? `Destino: ${destination.name}. Cambiar` : '¿A dónde vas?'}
+              accessibilityHint="Abre la búsqueda de destino"
+              onPress={() => router.push('/destino')}
+              style={styles.search}
+            >
+              <View style={styles.flex}>
+                <Text variant={destination ? 'body16Medium' : 'title20'} numberOfLines={1}>
+                  {destination ? destination.name : '¿A dónde vas?'}
                 </Text>
-              )}
-            </View>
-            <View style={styles.searchChip} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-              <MaterialCommunityIcons name="magnify" size={theme.size.icon + 2} color={theme.colors.onPrimary} />
-            </View>
-          </Tap>
+                {!!destination?.address && (
+                  <Text variant="body14" muted numberOfLines={1}>
+                    {destination.address}
+                  </Text>
+                )}
+              </View>
+              <View style={styles.searchChip} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                <MaterialCommunityIcons name="magnify" size={theme.size.icon + 2} color={theme.colors.onPrimary} />
+              </View>
+            </Tap>
+          </View>
         )}
         {!mapError && !compact && (
-          <View style={styles.shortcuts}>
+          <View ref={shortcutsRef} collapsable={false} style={styles.shortcuts}>
             {SAVED_KINDS.map((k) => (
               <Shortcut
                 key={k}
@@ -406,6 +421,17 @@ function PassengerHome() {
           </Tap>
         )}
       </MapSheet>
+
+      <Tour
+        id="passenger-home"
+        active={focused && mapLoaded && !!origin && !notice && !rideUnknown && !routeFor(status)}
+        steps={[
+          { target: searchRef, title: 'Dinos a dónde vas', text: 'Escribe tu destino y tú pones cuánto pagas.' },
+          { target: pickupRowRef, title: 'Tu punto de recogida', text: 'Ahí te buscan. Si está mal, mueve el mapa.' },
+          { target: shortcutsRef, title: 'Casa y Trabajo', text: 'Guárdalos una vez y pídelos con un toque.' },
+          { target: profileRef, title: 'Tu perfil', text: 'Historial, soporte y tu contacto de confianza.' },
+        ]}
+      />
     </View>
   );
 }
@@ -447,7 +473,7 @@ function Shortcut({ kind, place, onPick }: { kind: SavedKind; place: Place | und
 }
 
 // Marca y perfil sobre el mapa.
-function Header({ insets }: { insets: { top: number } }) {
+function Header({ insets, profileRef }: { insets: { top: number }; profileRef?: React.Ref<ViewRef> }) {
   const router = useRouter();
   return (
     <>
@@ -458,7 +484,9 @@ function Header({ insets }: { insets: { top: number } }) {
         resizeMode="contain"
         style={[styles.wordmark, { top: insets.top + theme.spacing.xs + (theme.size.touchMin - theme.size.wordmarkHeight) / 2 }]}
       />
-      <RoundButton icon="account-outline" label="Perfil" onPress={() => router.push('/perfil')} style={[styles.profile, { top: insets.top + theme.spacing.xs }]} />
+      <View ref={profileRef} collapsable={false} style={[styles.profile, { top: insets.top + theme.spacing.xs }]}>
+        <RoundButton icon="account-outline" label="Perfil" onPress={() => router.push('/perfil')} />
+      </View>
     </>
   );
 }

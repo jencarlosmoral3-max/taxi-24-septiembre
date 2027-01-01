@@ -24,6 +24,13 @@ export async function fillMyName(uid: string, name: string): Promise<void> {
   if (error) throw new RideError(error);
 }
 
+// Corrección desde Perfil: sí pisa el nombre existente. Lanza RideError.
+export async function updateMyName(uid: string, name: string): Promise<void> {
+  // select + single: un UPDATE que no toca ninguna fila no da error por sí solo.
+  const { error } = await supabase.from('profiles').update({ full_name: name.trim().slice(0, NAME_MAX) }).eq('id', uid).select('id').single();
+  if (error) throw new RideError(error);
+}
+
 // Una vez por sesión de la app y cuenta: completa el nombre vacío del servidor con el del dispositivo. No bloquea nada; si falla se reintenta al abrir la app.
 export function ProfileNameSync(): null {
   const uid = useSession()?.user.id;
