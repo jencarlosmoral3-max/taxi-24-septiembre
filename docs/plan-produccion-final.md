@@ -125,3 +125,4 @@ Después, un PR de base (componentes y movimiento) y uno por flujo: pasajero, co
 
 ## Estado
 - 2026-12-11: aprobado por el CTO en sesión. Etapa 0 en curso. Worktrees viejos quitados (PR #19, #20, #21, #25 y APK demo, todos mergeados).
+- 2026-12-31: etapas 0 a 6 hechas y en producción (la app llega con el próximo APK). Etapa 7: código, flujo de build y guías listos; faltan la clave de firma, los datos legales (#75), la cuenta de Play y el DSN de Sentry, que dependen del CTO. Etapa 8: auditoría cerrada salvo lo que depende del CTO; falta la prueba en teléfono real. Detalle y lista de pendientes en el [`handoff.md`](handoff.md).

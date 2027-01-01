@@ -34,6 +34,8 @@ Con "reducir movimiento" todo aparece en su estado final, sin bucles. Los bucles
 
 El tour (A7) es la etapa 6. Los mensajes rápidos de A4 son la etapa 4: hasta entonces esa fila no se muestra.
 
+**Estado (2026-12-31):** los cuatro pasos y el tour están hechos (#91, #95, #96 y #100; la base se mergeó antes).
+
 ## Trampas
 - Las guardas y la lógica de datos no se tocan: cambian presentación y composición.
 - La app debe servir con letra del sistema grande: si no entra, la hoja se desplaza y la acción principal queda fija abajo.

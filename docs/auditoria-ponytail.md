@@ -70,3 +70,8 @@ Revisado y sin hallazgo: RLS y grants (columnas explícitas), RPC admin (todas c
 - 3 (tope de Geoapify): medir la primera semana del piloto.
 - 5 (push de SOS con varios admins): ya registrado en el handoff.
 - 6 (dominio github.io personal): decisión del CTO (dominio propio) antes de repartir el APK de producción.
+
+## Seguimiento (2026-12-31)
+- 1 y 4: cerrados en #92. 5 y 8: cerrados en #98, en el remoto.
+- 7 (`signOut` con `scope: 'local'`): falso positivo. En Supabase, `local` revoca en el servidor la sesión de ese teléfono; `global` cerraría también los otros dispositivos de la persona.
+- 2: el código ya no usa cuentas anónimas; falta que el CTO lo apague en el panel de Supabase. 3 y 6: sin cambios.

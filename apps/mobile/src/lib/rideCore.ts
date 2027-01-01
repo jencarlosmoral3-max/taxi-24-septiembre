@@ -71,6 +71,7 @@ const MESSAGES: Record<string, string> = {
   account_deleted: 'Esta cuenta fue eliminada.',
   active_ride: 'Tienes un viaje en curso. Termínalo o cancélalo antes de continuar.',
   phone_locked: 'Tu celular ya no se puede cambiar. Escribe al sindicato si necesitas actualizarlo.',
+  name_locked: 'El sindicato verifica tu nombre con tu carnet. Para cambiarlo, escríbeles.',
   phone_locked_active_ride: 'No puedes cambiar tu celular mientras tienes un viaje en curso.',
   driver_not_found: 'No encontramos a este conductor.',
   vehicle_not_found: 'No encontramos este vehículo.',
@@ -148,6 +149,10 @@ export function rideErrorMessage(e: unknown): string {
   const msg = messageOf(e);
   return NETWORK.test(msg) ? NETWORK_ERROR : TIMEOUT.test(msg) ? TIMEOUT_ERROR : GENERIC_ERROR;
 }
+
+// Guardar celular o nombre: aquí un 42501 es la sesión caída, no un permiso del viaje.
+export const profileSaveMessage = (e: unknown): string =>
+  (e as { code?: unknown } | null)?.code === '42501' ? 'Tu sesión expiró. Vuelve a iniciar sesión.' : rideErrorMessage(e);
 
 // Error de una RPC ya traducido: `message` va listo para mostrar y `code` sirve para decidir (p. ej. refrescar ofertas).
 export class RideError extends Error {

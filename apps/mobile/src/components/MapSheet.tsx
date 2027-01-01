@@ -41,12 +41,9 @@ export function MapSheet({ children, footer, above, maxHeight, animateKey, avoid
   const [t] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
-    if (reduce) {
-      t.setValue(1);
-      return;
-    }
     t.setValue(0);
-    const anim = Animated.timing(t, { toValue: 1, duration: sheet.ms, easing: ease, useNativeDriver: true });
+    // Con movimiento reducido dura 0, no setValue(1): cortar la animación nativa deja corrido el layout que mide el tour.
+    const anim = Animated.timing(t, { toValue: 1, duration: reduce ? 0 : sheet.ms, easing: ease, useNativeDriver: true });
     anim.start();
     return () => anim.stop();
   }, [animateKey, reduce, t]);

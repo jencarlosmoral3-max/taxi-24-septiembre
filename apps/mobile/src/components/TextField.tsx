@@ -67,6 +67,6 @@ export const fieldStyles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.colors.border,
   },
-  input: { ...theme.typography.body16, flex: 1, color: theme.colors.text, paddingVertical: theme.spacing.sm },
+  input: { ...theme.typography.body16, lineHeight: undefined, flex: 1, /* con lineHeight, Android recorta y descentra el placeholder */ color: theme.colors.text, paddingVertical: theme.spacing.sm },
   disabled: { opacity: 0.5 },
 });

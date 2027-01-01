@@ -5,6 +5,7 @@ import { AndroidImportance } from 'expo-notifications';
 import { usePathname, useRouter, type Href } from 'expo-router';
 import { useEffect } from 'react';
 import { Alert, AppState, Platform } from 'react-native';
+import { create } from 'zustand';
 
 import { useAppMode } from '@/store/appMode';
 import { useIsAdmin, useSession } from './auth';
@@ -59,6 +60,8 @@ function registerWithRetry(attempt = 0) {
 }
 
 let asked = false;
+// Mientras se pide el permiso no se abre un tour encima del diálogo.
+export const usePermissionPrompt = create(() => ({ asking: false }));
 
 // Pide el permiso de avisos (Android 13+: POST_NOTIFICATIONS) tras una linea que explica el motivo, una sola vez por sesion de la app.
 // El pasajero lo pide al hacer su primer viaje (choca con el aviso previo de ubicacion si se pide al abrir); el conductor lo necesita desde el inicio. Si ya esta concedido solo registra el token.
@@ -69,8 +72,13 @@ export async function askPushPermission(why: string) {
     if (p.status !== 'granted') {
       if (asked || !p.canAskAgain) return;
       asked = true;
-      await new Promise<void>((resolve) => Alert.alert('Avisos', why, [{ text: 'Continuar', onPress: () => resolve() }], { onDismiss: () => resolve() }));
-      if ((await Notifications.requestPermissionsAsync()).status !== 'granted') return;
+      usePermissionPrompt.setState({ asking: true });
+      try {
+        await new Promise<void>((resolve) => Alert.alert('Avisos', why, [{ text: 'Continuar', onPress: () => resolve() }], { onDismiss: () => resolve() }));
+        if ((await Notifications.requestPermissionsAsync()).status !== 'granted') return;
+      } finally {
+        usePermissionPrompt.setState({ asking: false });
+      }
     }
     await register();
   } catch (e) {

@@ -368,9 +368,9 @@ CA: reporte de piloto en `docs/piloto.md` con decisión go/no-go a lanzamiento.
 labels: app, Feature | Low | Q-06
 ### V-02 · Programar viajes
 labels: app, Feature | Low | Q-06
-### V-03 · Compartir viaje por link público
+### V-03 · Compartir viaje por link público (hecho, #71)
 labels: app, web, seguridad | Low | Q-06
-### V-04 · Pago por QR bancario
+### V-04 · Pago por QR bancario (cobro con el QR del conductor, hecho; sin confirmación del banco)
 labels: app, Feature | Low | Q-06
 ### V-05 · Cobro de cuota/comisión a conductores del sindicato
 labels: backend, Feature | Low | Q-06
@@ -380,3 +380,9 @@ labels: app | Low | Q-06
 labels: diseño, app | Low | Q-06
 ### V-08 · Ubicaciones de flota en Redis (si se superan ~2.000 conductores en línea)
 labels: backend | Low | B-17
+
+---
+
+## Pendientes menores (2026-12-31)
+- **Panel sin tope de espera de red** (`apps/admin/src/lib/supabase.ts`): con la red colgada, un diálogo que está guardando no se puede cerrar hasta que la petición falle. Poner un tope de tiempo al cliente, como en la app.
+- **Otros avisos del sistema bajo un tour:** el tour espera al pedido de permiso de avisos, no a los demás `Alert`. Solo importa si aparece uno en los primeros segundos de la primera apertura.

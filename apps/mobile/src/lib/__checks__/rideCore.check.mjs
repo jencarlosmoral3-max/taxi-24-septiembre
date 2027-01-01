@@ -1,7 +1,7 @@
 // Ejecutar (desde apps/mobile): node --experimental-strip-types src/lib/__checks__/rideCore.check.mjs
 import assert from 'node:assert/strict';
 
-import { closeLabel, closeText, conflictIsBenign, conflictOutcome, modeSwitchGate, driverEndText, passengerEndText, distanceM, GENERIC_ERROR, originAfterGesture, pickupAfterRefocus, closesGesture, nextAnchor, NETWORK_ERROR, TIMEOUT_ERROR, parsePoint, rideErrorCode, rideErrorMessage, RideError, stoppedLongEnough, uuidv4 } from '../rideCore.ts';
+import { closeLabel, closeText, conflictIsBenign, conflictOutcome, modeSwitchGate, driverEndText, passengerEndText, distanceM, GENERIC_ERROR, originAfterGesture, pickupAfterRefocus, closesGesture, nextAnchor, NETWORK_ERROR, TIMEOUT_ERROR, parsePoint, rideErrorCode, rideErrorMessage, RideError, stoppedLongEnough, uuidv4, profileSaveMessage } from '../rideCore.ts';
 
 // Errores de PostgREST: el texto del `raise exception` llega en message.
 for (const code of ['fare_below_minimum', 'rate_limited', 'fare_raise_limit', 'phone_required', 'not_allowed', 'invalid_route', 'config_missing', 'driver_busy', 'documents_expired', 'offer_expired', 'already_rated', 'passenger_has_open_ride', 'invalid_passenger_count', 'vehicle_kind_mismatch', 'rating_window_closed', 'too_many_shares']) {
@@ -121,4 +121,6 @@ assert.equal(modeSwitchGate('in_progress', true), 'open'); // dato viejo con err
 assert.equal(modeSwitchGate('completed', false), 'free'); // pendiente de calificar no bloquea
 assert.equal(modeSwitchGate(null, false), 'free');
 assert.equal(modeSwitchGate(null, true), 'unknown'); // cargando o sin red: no se sabe
+assert.match(profileSaveMessage({ message: 'not allowed', code: '42501' }), /sesión expiró/);
+assert.match(profileSaveMessage({ message: 'invalid_phone', code: 'P0001' }), /celular válido/);
 console.log('rideCore.check OK');
