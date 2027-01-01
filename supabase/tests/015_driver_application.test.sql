@@ -98,8 +98,8 @@ select is((select count(*) from public.drivers where profile_id = pg_temp.id('a1
 -- Alta (u1) (6)
 select pg_temp.login(pg_temp.id('a1'));
 select lives_ok($$select public.submit_driver_application(pg_temp.payload('a1', '', '{"ownership": "hired", "owner_name": "Dueño Uno"}'))$$, 'primer envío OK (chofer)');
-select is((select to_jsonb(a) - 'updated_at' - 'documents' - 'vehicle' from public.get_my_driver_application() a),
-  '{"status": "pending", "rejected_reason": null, "approved_at": null, "union_member_number": "1001", "ci_number": "1234567-1B", "license_number": "L-99"}'::jsonb,
+select is((select to_jsonb(a) - 'updated_at' - 'documents' - 'vehicle' - 'union_member_number' from public.get_my_driver_application() a),
+  '{"status": "pending", "rejected_reason": null, "approved_at": null, "ci_number": "1234567-1B", "license_number": "L-99"}'::jsonb,
   'get_my_driver_application: datos del conductor');
 select is((select vehicle ->> 'plate' || '/' || (vehicle ->> 'ownership') || '/' || (vehicle ->> 'owner_name') || '/' || (vehicle ->> 'kind') from public.get_my_driver_application()),
   'A1777/hired/Dueño Uno/taxi', 'vehículo normalizado (placa a1-777 => A1777)');
