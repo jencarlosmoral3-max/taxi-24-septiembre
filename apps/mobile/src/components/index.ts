@@ -14,6 +14,7 @@ export { RequestCard } from './RequestCard';
 export { RoundButton } from './RoundButton';
 export { Rise } from './Rise';
 export { FareStepper, StepButton } from './Stepper';
+export { VehicleMarker } from './VehicleMarker';
 export { VyroCamera, VyroMap } from './VyroMap';
 export { tabBarOptions } from './tabBarOptions';
 export { Text } from './Text';

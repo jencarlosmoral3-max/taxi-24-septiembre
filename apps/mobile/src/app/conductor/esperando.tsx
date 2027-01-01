@@ -84,7 +84,7 @@ function EsperandoView({ offerId, rideId, offered, expiresAt }: { offerId: strin
   const [total0] = useState(() => Math.max(0, expiresAt - Date.now())); // vigencia con la que se vio la oferta: la barra parte llena
   return (
     <View style={styles.root}>
-      {request?.origin && request.destination && <RideMap origin={placeOf(request.origin, request.originText)!} destination={placeOf(request.destination, request.destinationText)!} route pulse panel={0.52} kind={request.kind} />}
+      {request?.origin && request.destination && <RideMap origin={placeOf(request.origin, request.originText)!} destination={placeOf(request.destination, request.destinationText)!} route pulse panel={0.62} kind={request.kind} />}
       <MapSheet
         animateKey={offerId}
         footer={

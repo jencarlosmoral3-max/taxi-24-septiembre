@@ -8,10 +8,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Alert, BackHandler, Linking, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { Button, PulseDot, Text, VyroCamera, VyroMap } from '@/components';
+import { Button, PulseDot, Text, VehicleMarker, VyroCamera, VyroMap } from '@/components';
 import { socioTag } from '@/lib/driverCore';
 import { useRoute } from '@/lib/geo';
-import { KIND_LABEL, VEHICLE_NOUN, type VehicleKind } from '@/lib/labels';
+import { KIND_LABEL, type VehicleKind } from '@/lib/labels';
 import { distanceM, frameBounds, rideErrorMessage, uuidv4 } from '@/lib/rideCore';
 import { triggerSos } from '@/lib/rides';
 import { stopSharing, TOO_MANY_SHARES, tripLink } from '@/lib/tripShare';
@@ -292,13 +292,7 @@ export function RideMap({ origin, destination, driver, route, routeColor = theme
           </View>
         </Marker>
       )}
-      {driver && (
-        <Marker lngLat={lngLat(driver)}>
-          <View style={styles.car} accessible accessibilityLabel={`${VEHICLE_NOUN[kind].tu[0].toUpperCase()}${VEHICLE_NOUN[kind].tu.slice(1)}`}>
-            <MaterialCommunityIcons name={kind === 'moto' ? 'motorbike' : 'taxi'} size={theme.size.icon} color={theme.colors.onPrimary} />
-          </View>
-        </Marker>
-      )}
+      {driver && <VehicleMarker lngLat={lngLat(driver)} kind={kind} />}
     </VyroMap>
   );
 }
@@ -311,15 +305,5 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.primary,
     borderWidth: 3,
     borderColor: theme.colors.text,
-  },
-  car: {
-    width: theme.size.touchMin * 0.75,
-    height: theme.size.touchMin * 0.75,
-    borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.primary,
-    borderWidth: 3,
-    borderColor: theme.colors.text,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });

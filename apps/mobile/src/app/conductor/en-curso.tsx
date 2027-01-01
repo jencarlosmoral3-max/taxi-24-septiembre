@@ -1,19 +1,18 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Marker, type CameraRef } from '@maplibre/maplibre-react-native';
+import { type CameraRef } from '@maplibre/maplibre-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { Button, Text, VyroCamera } from '@/components';
+import { Button, Text, VehicleMarker, VyroCamera } from '@/components';
 import { MapScreen } from '@/components/driver/MapScreen';
 import { MapTools } from '@/components/driver/MapTools';
 import { NoMapPanel } from '@/components/driver/NoMapPanel';
 import { useSos } from '@/components/driver/useSos';
 import { completeRide } from '@/lib/driver';
-import { remainingM } from '@/lib/driverCore';
+import { remainingM, routeAhead } from '@/lib/driverCore';
 import { confirmAction, openNavigation, useBackConfirm, useDriverPhaseGuard } from '@/lib/driverFlow';
 import { useRoute } from '@/lib/geo';
 import { formatKm } from '@/lib/money';
-import { VEHICLE_NOUN } from '@/lib/labels';
 import { useReduceMotion } from '@/lib/rideUi';
 import { useDriverAction, useDriverApplication, useDriverLocal, useDriverPhase } from '@/lib/useDriver';
 import { theme } from '@/theme/theme';
@@ -114,7 +113,7 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
         </>
       }
       pins={[{ lngLat: [dropoff.lng, dropoff.lat], kind: 'dropoff', label: `Destino: ${dropoff.name}` }]}
-      route={geometry ? [pos, ...geometry] : [pos, [dropoff.lng, dropoff.lat]]}
+      route={geometry ? [pos, ...routeAhead(geometry, here)] : [pos, [dropoff.lng, dropoff.lat]]}
       camera={
         <VyroCamera
           ref={cam}
@@ -122,11 +121,7 @@ function EnCursoView({ rideId, origin, dropoff }: { rideId: string; origin: Pt; 
         />
       }
       mapChildren={
-        <Marker lngLat={pos}>
-          <View style={styles.car} accessible accessibilityLabel={`${VEHICLE_NOUN[kind].tu[0].toUpperCase()}${VEHICLE_NOUN[kind].tu.slice(1)}`}>
-            <MaterialCommunityIcons name={kind === 'moto' ? 'motorbike' : 'taxi'} size={theme.size.icon} color={theme.colors.onPrimary} />
-          </View>
-        </Marker>
+        <VehicleMarker lngLat={pos} kind={kind} />
       }
       top={
         gpsAlert ? undefined : (
@@ -182,14 +177,4 @@ const styles = StyleSheet.create({
   },
   stats: { flexDirection: 'row', justifyContent: 'space-between' },
   stat: { alignItems: 'center', flex: 1 },
-  car: {
-    width: theme.size.touchMin * 0.75,
-    height: theme.size.touchMin * 0.75,
-    borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.primary,
-    borderWidth: 3,
-    borderColor: theme.colors.text,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 });

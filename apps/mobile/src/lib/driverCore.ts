@@ -249,18 +249,33 @@ export function summarizeEarnings(rides: EarnedRide[], now: number, nDays = 7) {
   return { today: { cents: days[0].cents, trips: days[0].trips }, week, days, todayRides, todaySplit: splitByMethod(inRange(1)), weekSplit: splitByMethod(inRange(nDays)) };
 }
 
-// Metros que faltan por la ruta ([lng, lat][]) desde el punto de la ruta mas cercano a pos, mas la distancia hasta ese punto.
-export function remainingM(geometry: [number, number][], pos: LatLng): number {
-  if (geometry.length === 0) return 0;
-  const pt = (i: number): LatLng => ({ lng: geometry[i][0], lat: geometry[i][1] });
-  let best = 0;
+// Tramo de la ruta ([lng, lat][]) que falta: desde el punto del trazado mas cercano a pos (sobre el segmento, no el vertice) hasta el final.
+// shortcut: sin memoria del avance; si la ruta va y vuelve por la misma calle, la linea, los metros y el aviso de llegada pueden tomar la otra pasada. Guardar el ultimo segmento si pasa en la calle.
+export function routeAhead(geometry: [number, number][], pos: LatLng): [number, number][] {
+  if (geometry.length < 2) return geometry;
+  const kx = Math.cos((pos.lat * Math.PI) / 180); // un grado de longitud mide menos que uno de latitud
+  let best: [number, number][] = geometry;
   let bestD = Infinity;
-  for (let i = 0; i < geometry.length; i++) {
-    const d = distanceM(pos, pt(i));
-    if (d < bestD) [best, bestD] = [i, d];
+  for (let i = 0; i < geometry.length - 1; i++) {
+    const [a, b] = [geometry[i], geometry[i + 1]];
+    const [dx, dy] = [(b[0] - a[0]) * kx, b[1] - a[1]];
+    const len2 = dx * dx + dy * dy;
+    const t = len2 ? Math.min(1, Math.max(0, ((pos.lng - a[0]) * kx * dx + (pos.lat - a[1]) * dy) / len2)) : 0;
+    const at: [number, number] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const d = distanceM(pos, { lng: at[0], lat: at[1] });
+    if (d < bestD) [best, bestD] = [[at, ...geometry.slice(i + 1)], d];
   }
-  let sum = bestD;
-  for (let i = best; i < geometry.length - 1; i++) sum += distanceM(pt(i), pt(i + 1));
+  return best;
+}
+
+// Metros que faltan por la ruta desde pos: hasta su punto mas cercano y de ahi al final.
+export function remainingM(geometry: [number, number][], pos: LatLng): number {
+  let sum = 0;
+  let from = pos;
+  for (const [lng, lat] of routeAhead(geometry, pos)) {
+    sum += distanceM(from, { lng, lat });
+    from = { lng, lat };
+  }
   return sum;
 }
 
