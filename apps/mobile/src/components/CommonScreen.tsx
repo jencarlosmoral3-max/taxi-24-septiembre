@@ -2,7 +2,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { Children, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { RoundButton } from '@/components/RoundButton';
@@ -49,10 +49,10 @@ export function StepScreen({ title, subtitle, children, footer }: { title: strin
 }
 
 // Lista agrupada: una sola superficie, filas separadas por una linea fina (sin tarjetas dentro de tarjetas).
-export function Group({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+export function Group({ children }: { children: ReactNode }) {
   const items = Children.toArray(children);
   return (
-    <View style={[styles.group, style]}>
+    <View style={styles.group}>
       {items.map((c, i) => (
         <View key={i} style={i > 0 && styles.sep}>
           {c}
@@ -65,24 +65,17 @@ export function Group({ children, style }: { children: ReactNode; style?: StyleP
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 // Fila tocable de 48 dp o mas, con icono a la izquierda y flecha a la derecha.
-export function ListRow({ icon, label, detail, onPress, expanded }: { icon?: IconName; label: string; detail?: string; onPress: () => void; expanded?: boolean }) {
+export function ListRow({ icon, label, onPress, expanded }: { icon?: IconName; label: string; onPress: () => void; expanded?: boolean }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={detail ? `${label}. ${detail}` : label}
+      accessibilityLabel={label}
       accessibilityState={expanded === undefined ? undefined : { expanded }}
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
       {!!icon && <MaterialCommunityIcons name={icon} size={theme.size.icon + 2} color={theme.colors.textMuted} />}
-      <View style={styles.grow}>
-        <Text variant="body16Medium">{label}</Text>
-        {!!detail && (
-          <Text variant="body14" muted>
-            {detail}
-          </Text>
-        )}
-      </View>
+      <Text variant="body16Medium" style={styles.grow}>{label}</Text>
       <MaterialCommunityIcons name={expanded === undefined ? 'chevron-right' : expanded ? 'chevron-up' : 'chevron-down'} size={theme.size.icon + 2} color={theme.colors.textMuted} />
     </Pressable>
   );

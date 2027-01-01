@@ -9,10 +9,11 @@ import { CommonScreen } from '@/components/CommonScreen';
 import { useMyPhone, useSession } from '@/lib/auth';
 import { myNameKey, NAME_MAX, updateMyName, useMyName } from '@/lib/profileName';
 import { lockedFields, profileChanges } from '@/lib/profileNameCore';
-import { rideErrorMessage } from '@/lib/rideCore';
+import { profileSaveMessage, rideErrorMessage } from '@/lib/rideCore';
 import { supabase } from '@/lib/supabase';
 import { unionWhatsAppUrl } from '@/lib/unionContact';
 import { useApplicationState } from '@/lib/useDriver';
+import { useDriverDraft } from '@/store/driverDraft';
 import { useProfileSetup } from '@/store/profileSetup';
 import { theme } from '@/theme/theme';
 
@@ -52,8 +53,11 @@ type FormProps = { uid: string; savedName: string; savedPhone: string; locked: {
 function Form({ uid, savedName, savedPhone, locked }: FormProps) {
   const router = useRouter();
   const qc = useQueryClient();
-  const [name, setName] = useState(savedName);
-  const [digits, setDigits] = useState(savedPhone);
+  // null = sin tocar: se muestra lo del servidor, así un dato viejo en caché no termina pisando al nuevo.
+  const [nameDraft, setName] = useState<string | null>(null);
+  const [digitsDraft, setDigits] = useState<string | null>(null);
+  const name = nameDraft ?? savedName;
+  const digits = digitsDraft ?? savedPhone;
   const [error, setError] = useState<{ field: 'name' | 'phone'; text: string } | null>(null);
   const changes = profileChanges({ name: savedName, phone: savedPhone }, { name, phone: digits }, locked);
   const nameOk = changes.name === undefined || changes.name.length >= 2;
@@ -65,27 +69,29 @@ function Form({ uid, savedName, savedPhone, locked }: FormProps) {
       // El celular primero: es el que el servidor puede rechazar, y así no queda un guardado a medias.
       if (changes.phone !== undefined) {
         const { error: e } = await supabase.rpc('set_my_phone', { p_phone: `591${changes.phone}` });
-        if (e) throw { field: 'phone', text: rideErrorMessage(e) };
+        if (e) throw { field: 'phone', text: profileSaveMessage(e) };
         await qc.invalidateQueries({ queryKey: ['my-phone', uid] });
       }
       if (changes.name !== undefined) {
         try {
           await updateMyName(uid, changes.name);
         } catch (e) {
-          throw { field: 'name', text: `No pudimos guardar tu nombre. ${rideErrorMessage(e)}` };
+          throw { field: 'name', text: `No pudimos guardar tu nombre. ${profileSaveMessage(e)}` };
         }
         qc.setQueryData(myNameKey(uid), changes.name);
         useProfileSetup.getState().finish(changes.name, uid);
+        // El borrador del registro de conductor guarda su propia copia y la enviaría al servidor. Sin `save`: no alarga su caducidad.
+        const draft = useDriverDraft.getState();
+        if (draft.uid === uid && draft.form) useDriverDraft.setState({ form: { ...draft.form, name: changes.name } });
       }
     },
-    onSuccess: () => router.back(),
     onError: (e: { field: 'name' | 'phone'; text: string }) => setError(e),
   });
 
   const submit = () => {
     if (!valid || save.isPending) return;
     setError(null);
-    save.mutate();
+    save.mutate(undefined, { onSuccess: () => router.back() }); // aquí y no en las opciones: no corre si ya salió de la pantalla
   };
 
   const url = unionWhatsAppUrl(`Hola, necesito corregir ${locked.phone ? 'mi nombre o mi celular' : 'mi nombre'} en Vyro.`);

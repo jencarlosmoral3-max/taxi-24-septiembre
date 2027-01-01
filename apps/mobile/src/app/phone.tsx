@@ -6,7 +6,7 @@ import { Button, isValidBoMobile, PhoneField } from '@/components';
 import { StepScreen } from '@/components/CommonScreen';
 import { useSession } from '@/lib/auth';
 import { signOut } from '@/lib/googleSignIn';
-import { rideErrorMessage } from '@/lib/rideCore';
+import { profileSaveMessage, rideErrorMessage } from '@/lib/rideCore';
 import { supabase } from '@/lib/supabase';
 
 export default function Phone() {
@@ -22,7 +22,7 @@ export default function Phone() {
     },
     // El gate redirige solo cuando get_my_phone devuelve el numero.
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['my-phone', userId] }),
-    onError: (e: { code?: string; message?: string }) => setServerError(rideErrorMessage(e)),
+    onError: (e: { code?: string; message?: string }) => setServerError(profileSaveMessage(e)),
   });
 
   const confirmSignOut = () =>

@@ -150,6 +150,10 @@ export function rideErrorMessage(e: unknown): string {
   return NETWORK.test(msg) ? NETWORK_ERROR : TIMEOUT.test(msg) ? TIMEOUT_ERROR : GENERIC_ERROR;
 }
 
+// Guardar celular o nombre: aquí un 42501 es la sesión caída, no un permiso del viaje.
+export const profileSaveMessage = (e: unknown): string =>
+  (e as { code?: unknown } | null)?.code === '42501' ? 'Tu sesión expiró. Vuelve a iniciar sesión.' : rideErrorMessage(e);
+
 // Error de una RPC ya traducido: `message` va listo para mostrar y `code` sirve para decidir (p. ej. refrescar ofertas).
 export class RideError extends Error {
   readonly code: string | null;

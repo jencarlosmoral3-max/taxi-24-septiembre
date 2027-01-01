@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type Re
 import { AccessibilityInfo, Animated, Easing, Modal, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { usePermissionPrompt } from '@/lib/push';
 import { holeFrom, nextStep, placeCard, type Rect, type TourId } from '@/lib/tourCore';
 import { useReduceMotion } from '@/lib/useReduceMotion';
 import { useOnboarding } from '@/store/onboarding';
@@ -33,7 +34,8 @@ export function Tour({ id, steps, active }: Props) {
   const hydrated = useOnboarding((s) => s.hydrated);
   const markTour = useOnboarding((s) => s.markTour);
   const blocked = useUpdateBlocked(true);
-  const wanted = active && hydrated && !seen && !blocked;
+  const asking = usePermissionPrompt((s) => s.asking);
+  const wanted = active && hydrated && !seen && !blocked && !asking;
   const [settled, setSettled] = useState(false);
   const shown = useRef(false);
 

@@ -1,7 +1,7 @@
 import { Camera, type LngLat } from '@maplibre/maplibre-react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, MapSheet, RoundButton, Text, VyroMap } from '@/components';
@@ -14,6 +14,7 @@ const SANTA_CRUZ: LngLat = [-63.1821, -17.7833];
 export default function FijarDestino() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const origin = useTripDraft((s) => s.origin);
   const setDestination = useTripDraft((s) => s.setDestination);
   const savePlace = useTripDraft((s) => s.savePlace);
@@ -83,6 +84,7 @@ export default function FijarDestino() {
       </View>
       <View accessible accessibilityLabel={saveKind ? `Tu ${saveLabel} en el centro del mapa` : 'Destino en el centro del mapa'} pointerEvents="none" style={styles.pin} />
       <MapSheet
+        maxHeight={height / 2 - PIN / 2 - theme.spacing.sm} // el pin va al centro de la pantalla: con letra grande la hoja no lo tapa
         footer={<Button label={saveKind ? `Guardar ${saveLabel}` : 'Confirmar destino'} onPress={confirm} disabled={resolving} />}
       >
         <Text variant="body14Medium" muted>

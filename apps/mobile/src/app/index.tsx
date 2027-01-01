@@ -50,7 +50,6 @@ function PassengerHome() {
   );
   const focused = useIsFocused(); // el home sigue montado bajo tarifa/viaje: sin GPS ni geocodificacion fuera de foco
   const camera = useRef<CameraRef>(null);
-  const mapReady = useRef(false); // la cámara nativa ya acepta órdenes
   const centered = useRef(false);
   const moved = useRef(false); // el usuario ya movio el mapa: los fixes siguientes no mueven camara ni punto
   const [perm, setPerm] = useState<Perm>('loading');
@@ -123,7 +122,8 @@ function PassengerHome() {
       if (moved.current || centered.current) return;
       centered.current = true;
       setPickup(c);
-      if (mapReady.current) camera.current?.jumpTo({ center: c, zoom: 16, padding: PADDING }); // si no, centra al terminar de cargar
+      // setStop y no jumpTo (que es void en el tipo): con la cámara nativa sin montar rechaza, y ese caso lo cubre onDidFinishLoadingMap.
+      camera.current?.setStop({ center: c, zoom: 16, padding: PADDING, duration: 0 }).catch(() => {});
     };
     // Centro instantaneo con la ultima posicion conocida (<2 min, <100 m); el watch afina el dato del punto azul.
     Location.getLastKnownPositionAsync({ maxAge: 120_000, requiredAccuracy: 100 }).then((l) => !gone && l && onFix(l.coords), () => {});
@@ -288,8 +288,10 @@ function PassengerHome() {
           setMapError(false);
           setMapLoaded(true);
           // Un fix que llegó antes que la cámara nativa se perdía: el mapa quedaba en el centro de la ciudad con la recogida en otro punto.
-          mapReady.current = true;
-          if (fix && centered.current && !moved.current) camera.current?.jumpTo({ center: fix, zoom: 16, padding: PADDING });
+          if (fix && centered.current && !moved.current) {
+            setPickup(fix); // el pin y el punto de recogida son el mismo
+            camera.current?.setStop({ center: fix, zoom: 16, padding: PADDING, duration: 0 }).catch(() => {});
+          }
         }}
         onDidFailLoadingMap={() => setMapError(true)}
         onRegionWillChange={(e) => {

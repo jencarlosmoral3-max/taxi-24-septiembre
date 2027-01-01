@@ -75,8 +75,9 @@ export default function Perfil() {
 
   const replayTours = () => {
     useOnboarding.getState().resetTours();
+    // Volver sin remontar el inicio: remontarlo pisaría el punto de recogida elegido a mano.
     if (router.canDismiss()) router.dismissAll();
-    router.replace('/');
+    else router.replace('/');
   };
 
   const confirmSignOut = () =>
@@ -153,7 +154,8 @@ export default function Perfil() {
       <Group>
         <ListRow icon="history" label="Historial" onPress={() => router.push('/historial')} />
         <ListRow icon="lifebuoy" label="Soporte" onPress={() => router.push('/soporte')} />
-        <ListRow icon="school-outline" label="Ver tutorial" onPress={replayTours} />
+        {/* En línea el tour del conductor no se abre: la fila no haría nada. */}
+        {!(mode === 'driver' && online) && <ListRow icon="school-outline" label="Ver tutorial" onPress={replayTours} />}
         <ListRow icon="logout" label="Cerrar sesión" onPress={confirmSignOut} />
       </Group>
       {deleteError && (
